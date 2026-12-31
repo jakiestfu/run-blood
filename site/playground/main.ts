@@ -15,6 +15,34 @@ const expand = document.querySelector<HTMLAnchorElement>("#expand")!;
 const embedded = new URLSearchParams(location.search).has("embed");
 document.body.classList.toggle("embedded", embedded);
 
+const workspace = document.querySelector<HTMLElement>(".workspace")!;
+const divider = document.querySelector<HTMLElement>('[role="separator"]')!;
+const stacked = matchMedia("(width < 48rem)");
+function resize(percent: number) {
+  const split = Math.max(20, Math.min(80, Math.round(percent)));
+  workspace.style.setProperty("--split", split + "%");
+  divider.setAttribute("aria-valuenow", String(split));
+  divider.setAttribute("aria-orientation", stacked.matches ? "horizontal" : "vertical");
+}
+resize(55);
+stacked.addEventListener("change", () => resize(55));
+divider.addEventListener("pointerdown", event => {
+  event.preventDefault();
+  divider.setPointerCapture(event.pointerId);
+});
+divider.addEventListener("pointermove", event => {
+  if (!divider.hasPointerCapture(event.pointerId)) return;
+  const box = workspace.getBoundingClientRect();
+  resize(100 * (stacked.matches ? (event.clientY - box.top) / box.height : (event.clientX - box.left) / box.width));
+});
+divider.addEventListener("dblclick", () => resize(55));
+divider.addEventListener("keydown", event => {
+  const [decrease, increase] = stacked.matches ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  if (event.key !== decrease && event.key !== increase) return;
+  event.preventDefault();
+  resize(Number(divider.getAttribute("aria-valuenow")) + (event.key === increase ? 5 : -5));
+});
+
 function syncScroll() {
   syntax.scrollTo(source.scrollLeft, source.scrollTop);
   lines.scrollTop = source.scrollTop;
@@ -48,7 +76,7 @@ function stop() {
   clearTimeout(timer);
   active?.abort();
   active = undefined;
-  runButton.textContent = "▶ run";
+  runButton.textContent = "run";
   status.textContent = "stopped";
 }
 
@@ -76,7 +104,7 @@ async function run() {
   active = controller;
   const options = { signal: controller.signal, filename: filename.textContent };
   let interactive = false;
-  runButton.textContent = "■ stop";
+  runButton.textContent = "stop";
   status.textContent = "running…";
   output.replaceChildren();
   output.classList.remove("blood-error");
@@ -109,7 +137,7 @@ async function run() {
     if (active === controller && !interactive) {
       status.textContent = output.classList.contains("blood-error") ? "failed" : `done · ${Math.round(performance.now() - start)} ms`;
       active = undefined;
-      runButton.textContent = "▶ run";
+      runButton.textContent = "run";
     }
   }
 }
@@ -203,10 +231,13 @@ document.addEventListener("keydown", event => {
   } else if (event.key === "Escape" && active) stop();
 });
 
+let noticeTimer: number;
 async function copy(text: string, message: string) {
   try {
     await navigator.clipboard.writeText(text);
     notice.textContent = message;
+    clearTimeout(noticeTimer);
+    noticeTimer = window.setTimeout(() => { notice.textContent = ""; }, 4000);
   } catch {
     window.prompt("Copy this text", text);
   }

@@ -555,3 +555,25 @@ test("embeds run built-in examples and keep shared edits paused until Run", asyn
   await page.goto(full.href);
   assert.equal(await page.inputValue("#source"), edited + "!");
 });
+
+test("playground fills the viewport and resizes both pane layouts", async t => {
+  const page = await openPage(t, "dist/site/playground/index.html");
+  await page.waitForSelector("#output:text('Hello from Blood!')");
+  const divider = page.getByRole("separator");
+  for (const [width, height] of [[1120, 720], [320, 650]]) {
+    await page.setViewportSize({ width, height });
+    const stacked = width < 768;
+    await page.waitForSelector('[aria-orientation="' + (stacked ? "horizontal" : "vertical") + '"]');
+    assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]), [width, height]);
+    await divider.press(stacked ? "ArrowDown" : "ArrowRight");
+    assert.equal(await divider.getAttribute("aria-valuenow"), "60");
+    const box = (await divider.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(width / 3, height / 3);
+    await page.mouse.up();
+    assert.ok(Number(await divider.getAttribute("aria-valuenow")) < 40);
+    await divider.dblclick();
+    assert.equal(await divider.getAttribute("aria-valuenow"), "55");
+  }
+});

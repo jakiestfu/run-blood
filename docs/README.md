@@ -43,6 +43,10 @@ Local files open paused and stay in your browser. Files named like
 then **Stop** or **Esc** to cancel. Click a diagnostic marked **jump to
 source** to select the offending code.
 
+The editor and output fill the screen. Drag the divider or focus it and use
+the arrow keys to resize the panes. Double-click the divider to reset it.
+On narrow screens the output moves below the editor.
+
 **Share link** copies a URL and updates the address bar. Unchanged
 examples have short links such as [the counter](https://jakiestfu.github.io/blood-script/playground/#example=counter)
 and [unit tests](https://jakiestfu.github.io/blood-script/playground/#example=tests).

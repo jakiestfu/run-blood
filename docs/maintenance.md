@@ -115,6 +115,10 @@ public loader. The root assets track main. During deployment the workflow
 also unpacks stable GitHub release tarballs into versioned directories
 such as `/blood-script/v0.1.0/`. Never replace a published release asset.
 
+Tailwind scans only the playground HTML and compiles the playground
+stylesheet during `pnpm build:site`. The landing page has its own stylesheet.
+Neither Tailwind nor the site's CSS ships in the runtime package.
+
 The playground handles `?embed` and the full editor in the same entry point.
 Keep example IDs stable. Only built-in examples run automatically. A
 `source` fragment takes priority over `example`, even in an iframe. Test

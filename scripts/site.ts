@@ -28,7 +28,6 @@ const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
 if (!filters) throw Error("Upstream ink filters missing");
 await mkdir(output + "/playground", { recursive: true });
 await copyFile("docs/assets/blood-script.svg", output + "/blood-script.svg");
-await copyFile("site/playground/style.css", output + "/playground/style.css");
 for (const [path, script] of [["", "site"], ["playground/", "playground"]]) {
   const html = await readFile("site/" + path + "index.html", "utf8");
   await writeFile(output + "/" + path + "index.html", html.replace("<!-- INK_FILTERS -->", JSON.parse(filters[1])));

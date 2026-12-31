@@ -3,61 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#120b0d">
+  <meta name="theme-color" content="#151416">
   <title>Playground — Blood Script</title>
-  <meta name="description" content="Write, run and share Blood programs and unit tests in your browser.">
+  <meta name="description" content="Write, run and share Blood programs, unit tests and Blood Web previews in your browser.">
   <link rel="icon" href="../favicon.svg">
-  <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="./style.css">
   <script defer src="./playground.js"></script>
   <script type="module" src="../auto.js"></script>
 </head>
-<body>
-  <!-- INK_FILTERS -->
-  <main>
-    <header>
-      <a href="../"><img src="../blood-script.svg" alt="Blood Script"></a>
-      <h1>playground</h1>
-      <a href="https://github.com/jakiestfu/blood-script">github ↗</a>
+<body class="bg-canvas font-sans text-sm text-stone-100 antialiased">
+  <main class="flex h-dvh flex-col">
+    <header class="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-3 sm:px-5 lg:gap-5">
+      <h1 class="full-only sm:mr-1"><a href="../"><img src="../blood-script.svg" alt="Blood Script" class="w-32 sm:w-40"></a></h1>
+      <div class="controls flex items-center gap-2 max-md:order-last max-md:w-full md:border-l md:border-line md:pl-5">
+        <select id="example" class="full-only min-w-0 max-md:flex-1" aria-label="Example"></select>
+        <select id="mode" aria-label="Mode">
+          <option value="run">Program</option>
+          <option value="test">Tests</option>
+          <option value="web">Web</option>
+        </select>
+        <label class="ml-1 flex cursor-pointer items-center gap-2 text-muted sm:ml-3">
+          <input id="live" type="checkbox" role="switch" checked>Live
+        </label>
+      </div>
+      <div class="ml-auto flex items-center gap-3">
+        <button id="share" type="button" class="full-only flex items-center gap-2 rounded-md border border-line px-3 py-2 hover:bg-white/5">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.6 1.6M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.6-1.6"/>
+          </svg>Share
+        </button>
+        <button id="run" type="button" aria-keyshortcuts="Control+Enter Meta+Enter" title="Run or stop (Ctrl / Cmd + Enter)"
+          class="min-w-16 rounded-md border border-transparent bg-crimson px-4 py-2 font-semibold text-white capitalize hover:bg-rose-600 md:min-w-22">run</button>
+      </div>
     </header>
-    <div class="toolbar">
-      <label>example <select id="example"></select></label>
-      <label>mode <select id="mode">
-        <option value="run">program</option>
-        <option value="test">tests</option>
-        <option value="web">web</option>
-      </select></label>
-      <kbd>⌘ / ctrl + enter</kbd>
-      <button id="run" class="stamp" type="button" aria-keyshortcuts="Control+Enter Meta+Enter">▶ run</button>
-    </div>
-    <div class="workspace">
-      <section>
-        <div class="heading">
-          <h2 id="filename">main.blood</h2>
-          <button id="open" type="button">open file</button>
+    <div class="workspace grid min-h-0 flex-1">
+      <section class="flex min-h-0 min-w-0 flex-col" aria-labelledby="filename">
+        <div class="pane-bar">
+          <h2 id="filename" class="truncate border-b-2 border-crimson px-1 font-mono leading-10">main.blood</h2>
+          <button id="open" class="full-only ml-auto shrink-0" type="button">Open file</button>
           <input type="file" id="file" accept=".blood" hidden>
-          <label><input id="live" type="checkbox" checked> live</label>
         </div>
-        <div class="editor">
+        <div class="editor relative flex-1 font-mono">
           <pre id="lines" aria-hidden="true"></pre>
           <pre id="syntax" aria-hidden="true"></pre>
           <textarea id="source" aria-label="Blood source" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
         </div>
       </section>
-      <section>
-        <div class="heading"><h2>output</h2><span id="status"></span></div>
-        <div id="output" aria-live="polite"></div>
+      <div role="separator" tabindex="0" aria-label="Resize editor" aria-controls="source" aria-valuemin="20" aria-valuemax="80" aria-valuenow="55" title="Drag to resize or double-click to reset"></div>
+      <section class="flex min-h-0 min-w-0 flex-col bg-[#0f0f11]" aria-labelledby="output-title">
+        <div class="pane-bar">
+          <h2 id="output-title">Output</h2>
+          <span class="ml-auto text-xs text-muted" id="status"></span>
+        </div>
+        <div id="output" class="flex-1 overflow-auto p-4 font-mono whitespace-pre-wrap wrap-anywhere md:p-6" aria-live="polite"></div>
       </section>
     </div>
-    <footer>
-      <button id="share" type="button">share link</button>
-      <button id="embed" type="button">embed</button>
-      <a id="expand" target="_blank" rel="noopener">open playground ↗</a>
-      <button id="copy" type="button">copy HTML</button>
-      <button id="download" type="button">download .blood ↓</button>
-      <span>Blood 0.0.28 · local</span>
+    <footer class="flex items-center gap-4 border-t border-line bg-panel px-3 py-3 text-xs text-muted sm:gap-6 sm:px-5 sm:text-[13px]">
+      <span class="hidden sm:inline">Blood 0.0.28</span>
+      <button id="download" class="full-only sm:ml-auto" type="button">Download</button>
+      <button id="copy" class="full-only" type="button">Copy HTML</button>
+      <button id="embed" class="full-only" type="button">Embed</button>
+      <a class="full-only ml-auto sm:ml-0 sm:border-l sm:border-line sm:pl-6" href="https://github.com/jakiestfu/blood-script/tree/main/docs" target="_blank" rel="noopener">Docs</a>
+      <a class="full-only hidden sm:block" href="https://github.com/jakiestfu/blood-script" target="_blank" rel="noopener">GitHub</a>
+      <a id="expand" class="ml-auto hidden" target="_blank" rel="noopener">Open playground</a>
     </footer>
-    <div role="status" id="notice"></div>
+    <div role="status" id="notice" class="fixed bottom-14 left-1/2 w-max max-w-[95vw] -translate-x-1/2 rounded-md border border-line bg-panel px-4 py-2 text-center text-sm shadow-xl empty:hidden"></div>
   </main>
 </body>
 </html>
