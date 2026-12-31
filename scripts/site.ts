@@ -1,7 +1,6 @@
-import { buildCounter } from "./web.ts";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
-import { extractSource } from "./engine.ts";
+import { extractSource, webRoot } from "./engine.ts";
 
 const output = "dist/site";
 const assets = ".cache/site";
@@ -19,7 +18,9 @@ await copyFile("dist/notices/LICENSE", output + "/ANOMALY-LICENSE.txt");
 await copyFile("LICENSE", output + "/LICENSE");
 await copyFile("dist/blood.js", output + "/blood.js");
 await copyFile("dist/blood-web.js", output + "/blood-web.js");
-await buildCounter(output);
+await copyFile("dist/counter.wasm", output + "/counter.wasm");
+await copyFile(webRoot + "/examples/counter/counter.blood", output + "/counter.blood");
+await copyFile("dist/notices/BLOOD-WEB-LICENSE.txt", output + "/BLOOD-WEB-LICENSE.txt");
 await copyFile("site/style.css", output + "/style.css");
 const builder = await readFile(assets + "/site/builder/main.blood", "utf8");
 const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -26,15 +26,21 @@ const platforms = {
     "9f80f1cf1a9fcbcd205a9ac1f0a73b3e979b1f21a91838969429a4fd6401c76d"]
 };
 const cache = resolve(".cache/blood");
-export const notices = ["LICENSE", "THIRD-PARTY-NOTICES.md", "UNICODE-LICENSE.txt"];
+// Last Blood Web revision targeting the same compiler.
+const webRevision = "e0bcb2ca9cf91076653179434d17bd2b7ecc718e";
+export const webRoot = resolve(".cache/web", webRevision);
+const bloodNotices = ["LICENSE", "THIRD-PARTY-NOTICES.md", "UNICODE-LICENSE.txt"];
+export const notices = [...bloodNotices, "BLOOD-WEB-LICENSE.txt"];
 
-async function digest(file: string) {
+async function digest(...files: string[]) {
   const hash = createHash("sha256");
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  for (const file of files) {
+    for await (const chunk of createReadStream(file)) hash.update(chunk);
+  }
   return hash.digest("hex");
 }
 
-export async function archive(name: string, url: string, sha: string) {
+async function archive(name: string, url: string, sha: string) {
   const file = join(cache, `${name}-${sha}.tar.gz`);
   if (existsSync(file) && await digest(file) === sha) return file;
   console.log(`Downloading ${url}`);
@@ -59,7 +65,7 @@ export async function extractSource(destination: string, files: string[]) {
     ...files.map(file => `blood-${revision}/${file}`)]);
 }
 
-export async function toolchain() {
+async function toolchain() {
   const target = `${process.platform}-${process.arch}`;
   const platform = platforms[target as keyof typeof platforms];
   if (!platform) throw Error(`Unsupported build host ${target}. Use Apple silicon or Linux x64/arm64.`);
@@ -80,7 +86,10 @@ async function buildEngine(directory: string) {
   try {
     const work = join(temp, "workspace");
     const tools = join(temp, "sdk");
-    await extractSource(work, ["compiler", "std", "pkg", ...notices]);
+    await extractSource(work, ["compiler", "std", "pkg", ...bloodNotices]);
+    await cp(join(webRoot, "pkg/web"), join(work, "web"), { recursive: true });
+    await cp(join(webRoot, "examples/counter"), join(work, "counter"), { recursive: true });
+    await copyFile(join(webRoot, "LICENSE"), join(work, "BLOOD-WEB-LICENSE.txt"));
     await mkdir(tools);
     execFileSync("tar", ["-xzf", native, "-C", temp, "blood"]);
     execFileSync("tar", ["-xzf", wasi, "-C", tools, "--strip-components=1"]);
@@ -92,7 +101,9 @@ async function buildEngine(directory: string) {
     for (const file of notices) await copyFile(join(work, file), join(directory, file));
     const asset = join(directory, "compiler.wasm.gz");
     await writeFile(asset, gzipSync(wasm, { level: 9 }));
-    await writeFile(join(directory, "sha256"), await digest(asset));
+    const counter = join(directory, "counter.wasm");
+    await copyFile(join(work, "counter.wasm"), counter);
+    await writeFile(join(directory, "sha256"), await digest(asset, counter));
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -100,18 +111,22 @@ async function buildEngine(directory: string) {
 
 export async function ensureEngine() {
   await mkdir(cache, { recursive: true });
-  const hash = createHash("sha256");
-  for (const input of ["scripts/engine.ts", "scripts/compiler.ts", "compiler/main.blood",
-    "compiler/evaluate.blood", "compiler/console.blood", "compiler/decimal.blood", "compiler/library.blood", "compiler/workspace.blood"]) {
-    hash.update(await readFile(input));
-  }
-  const directory = join(cache, hash.digest("hex"));
+  const web = await archive("web", `https://codeload.github.com/anomalyco/blood-web/tar.gz/${webRevision}`,
+    "69f16f9bf0b55a53cc3504d4e40dea4adf1e39131df12e59c755a8a6ab58f0c1");
+  await mkdir(webRoot, { recursive: true });
+  execFileSync("tar", ["-xzf", web, "-C", webRoot, "--strip-components=1"]);
+  const directory = join(cache, await digest("scripts/engine.ts", "scripts/compiler.ts",
+    "compiler/main.blood", "compiler/evaluate.blood", "compiler/console.blood",
+    "compiler/decimal.blood", "compiler/library.blood", "compiler/workspace.blood"));
   const asset = join(directory, "compiler.wasm.gz");
   const stamp = join(directory, "sha256");
-  if (!existsSync(stamp) || !existsSync(asset) || await digest(asset) !== await readFile(stamp, "utf8")) {
+  const counter = join(directory, "counter.wasm");
+  if (!existsSync(stamp) || !existsSync(asset) || !existsSync(counter) ||
+      await digest(asset, counter) !== await readFile(stamp, "utf8")) {
     await buildEngine(directory);
   }
   await mkdir("dist/notices", { recursive: true });
   for (const file of notices) await copyFile(join(directory, file), "dist/notices/" + file);
   await copyFile(asset, "dist/compiler.wasm.gz");
+  await copyFile(counter, "dist/counter.wasm");
 }

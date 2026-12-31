@@ -1,4 +1,4 @@
-import { loadWasmInstance, mountIsland } from "blood-web/core";
+import { hexToBytes, loadWasmInstance, mountIsland } from "blood-web/core";
 import type { BloodIsland, MountOptions } from "./index.js";
 
 declare const WEB_LIBRARY: string;
@@ -8,77 +8,6 @@ interface Session {
   close(): void;
 }
 type Prepare = (entry: string, libraries: Record<string, string>) => Promise<Session>;
-
-// Translate the VM's limited View operations to Blood Web's BWOP v4 format.
-// Only fixed attributes and inert elements are exposed to preview source.
-// In particular, never forward arbitrary HTML or raw opcodes from the VM.
-function frame(json: string) {
-  const tokens: string[] = JSON.parse(json);
-  if (!Array.isArray(tokens) || tokens.some(token => typeof token !== "string")) throw Error("Invalid web view.");
-  const ops: number[] = [];
-  const stack = [0];
-  let cursor = 0, nodes = 0, handlers = 0, count = 0, strings = "";
-  function read() {
-    if (cursor >= tokens.length) throw Error("Incomplete web view.");
-    return tokens[cursor++];
-  }
-  function op(code: number) { count++; ops.push(code); }
-  function word(n: number) { ops.push(n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24); }
-  function variable(n: number) {
-    while (n >= 128) { ops.push((n & 127) | 128); n >>>= 7; }
-    ops.push(n);
-  }
-  function string(s: string) {
-    variable(strings.length);
-    variable(s.length);
-    strings += s;
-  }
-  function attr(id: number, key: string, value: string) {
-    if (!value) return;
-    op(8); word(id); string(key); string(value);
-  }
-  while (cursor < tokens.length) {
-    const kind = read();
-    if (kind === "close") {
-      if (stack.length === 1) throw Error("Unexpected close in web view.");
-      stack.pop();
-      continue;
-    }
-    const parent = stack[stack.length - 1];
-    const id = ++nodes;
-    if (kind === "text") {
-      op(2); word(id); string(read());
-    } else if (kind === "open") {
-      const tag = read();
-      if (!/^(div|span|p|h[1-6]|section|main|header|footer|strong|em|small|pre|code|ul|ol|li|button)$/.test(tag)) {
-        throw Error(`Unsupported Blood Web preview element: ${tag}`);
-      }
-      op(1); word(id); string(tag); word(0); word(0);
-      attr(id, "class", read());
-      if (tag === "button") {
-        attr(id, "data-key", read());
-        attr(id, "aria-label", read());
-        attr(id, "title", read());
-        if (read() === "1") attr(id, "disabled", "disabled");
-        if (read() !== "type" || read() !== "button") throw Error("Invalid button.");
-        attr(id, "type", "button");
-        const click = read();
-        if (click !== "click" && click !== "stop") throw Error("Invalid event.");
-        op(12); word(id); ops.push(1, 0, 1, click === "stop" ? 2 : 0); word(handlers++); word(0);
-      }
-      stack.push(id);
-    } else throw Error("Unsupported web view operation.");
-    op(4); word(parent); word(id);
-  }
-  if (stack.length !== 1) throw Error("Unclosed web view.");
-  const bytes = new TextEncoder().encode(strings);
-  const result = new Uint8Array(24 + ops.length + bytes.length);
-  const header = new DataView(result.buffer);
-  [0x504f5742, 0x10004, 1, count, ops.length, bytes.length].forEach((n, i) => header.setUint32(i * 4, n, true));
-  result.set(ops, 24);
-  result.set(bytes, 24 + ops.length);
-  return result;
-}
 
 // The preview calls app() directly. Native-only derives and the final FFI
 // wrapper aren't needed. Preserve line numbers for compiler diagnostics.
@@ -123,8 +52,8 @@ export async function mount(root: HTMLElement, source: string | URL, options: Mo
   }
 
   let queue = Promise.resolve();
-  function draw(json: string) {
-    const patch = frame(json);
+  function draw(frame: string) {
+    const patch = hexToBytes(frame);
     const focused = root.contains(document.activeElement)
       ? document.activeElement?.getAttribute("data-key") : null;
     view?.unmount();
@@ -136,8 +65,8 @@ export async function mount(root: HTMLElement, source: string | URL, options: Mo
           const index = new DataView(input.buffer, input.byteOffset).getUint32(6, true);
           queue = queue.then(async () => {
             if (closed || !session) return;
-            const json = await session.send(index);
-            if (!closed) draw(json);
+            const next = await session.send(index);
+            if (!closed) draw(next);
           }).catch(error => {
             if (closed) return;
             island.unmount();
@@ -163,9 +92,9 @@ export async function mount(root: HTMLElement, source: string | URL, options: Mo
       if (closed) vm.close();
       checkOpen();
       session = vm;
-      const json = await session.send();
+      const first = await session.send();
       checkOpen();
-      draw(json);
+      draw(first);
     }
     return island;
   } catch (error) {

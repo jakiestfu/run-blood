@@ -17,7 +17,10 @@ export function compile(work: string, blood: string, sdk: string) {
     return source.slice(start, end);
   }
 
-  write("workspace.blood", 'Workspace { members: ["std", "compiler", "pkg/**"] }\n');
+  write("workspace.blood", 'Workspace { members: ["std", "compiler", "pkg/**", "web", "counter"] }\n');
+  write("web/package.blood", 'Package { name: "web", src: ".", caps: [], deps: [Dep { name: "motion" }] }\n');
+  write("compiler/package.blood", read("compiler/package.blood")
+    .replace('deps: [Dep { name: "verify" }', 'deps: [Dep { name: "web" }, Dep { name: "verify" }'));
   const fixtureFile = "compiler/check/try_catch_join_e2e_tests.blood";
   const workspace = section(fixtureFile, "let cuts = blood.store_v2.Cuts", "    let entry_id = by_name")
     .replace(/    ops.push.*src\/app\.blood.*/, `    for i in 0..sources.len() {
@@ -63,8 +66,12 @@ export function compile(work: string, blood: string, sdk: string) {
         `impl std.Json for ${type} { fn write_json(value: Self, mut out: str) { std.Show.show(value, mut out) } }`),
       ...["pop", "get", "set", "clear", "truncate"].map(name =>
         declaration("std/vec.blood", "pub fn std.Vec." + name + "<")),
-      lines("std/time.blood", /^pub (type std\.time\.Month =|fn std\.time\.days_in_month\()/),
-      ...["priv fn days_in_month_u8", "pub struct std.time.Duration", "pub fn std.time.seconds", "pub fn std.time.millis"]
+      declaration("std/text/case.blood", "pub fn std.text.is_ascii_space("),
+      ...["priv fn ws_start(", "priv fn ws_end(", "pub fn std.text.starts_with(", "pub fn std.text.ends_with("]
+        .map(prefix => declaration("std/text.blood", prefix)),
+      lines("std/time.blood", /^pub type std\.time\.Month =/),
+      section("std/time.blood", "priv const EPOCH_SHIFT_YEARS:", "/// The date `year-month-day`"),
+      ...["pub struct std.time.Duration", "pub fn std.time.seconds", "pub fn std.time.millis"]
         .map(prefix => declaration("std/time.blood", prefix))
     ].join("\n"),
     random: "namespace std;\n" + section("std/rand.blood", "pub struct std.rand.Rng", "/// Count of") +
@@ -91,14 +98,16 @@ export function compile(work: string, blood: string, sdk: string) {
   // Export main for subsequent events in a mounted VM. WASI _start runs only once.
   const linker = resolve(work, "link.sh");
   writeFileSync(linker, '#!/bin/sh\nexec "$WASM_LD" --allow-undefined --export=main --strip-all -z stack-size=16777216 --max-memory=536870912 "$@"\n', { mode: 0o755 });
-  execFileSync(blood, ["build", "blood.drive.script_main", "--dev", "--opt", "z",
+  const env = {
+    ...process.env, BLOOD_TOOLCHAIN: "local", BLOOD_TOOLCHAIN_AUTO: "0",
+    BLOOD_JOBS: "4", BLOOD_CACHE_DIR: resolve(work, "../build-cache"),
+    BLOOD_CC: resolve(sdk, "bin/clang"), BLOOD_WASM_LD: resolve(sdk, "bin/wasm-ld")
+  };
+  execFileSync(blood, ["build", "blood.drive.script_main", "--offline", "--dev", "--opt", "z",
     "--target", "wasm32-wasip1", "-o", "compiler.wasm"], {
-    cwd: work, stdio: "inherit",
-    env: {
-      ...process.env, BLOOD_TOOLCHAIN: "local", BLOOD_TOOLCHAIN_AUTO: "0",
-      BLOOD_JOBS: "4", BLOOD_CACHE_DIR: resolve(work, "../build-cache"),
-      BLOOD_CC: resolve(sdk, "bin/clang"), BLOOD_WASM_LD: linker,
-      WASM_LD: resolve(sdk, "bin/wasm-ld")
-    }
+    cwd: work, stdio: "inherit", env: { ...env, BLOOD_WASM_LD: linker, WASM_LD: env.BLOOD_WASM_LD }
   });
+  execFileSync(blood, ["build", "counter.bw_call", "--offline", "--emit", "cdylib", "--opt", "z",
+    "--lto", "full", "--target", "wasm32-unknown-unknown", "-o", "counter.wasm"],
+    { cwd: work, stdio: "inherit", env });
 }

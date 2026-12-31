@@ -6,8 +6,7 @@ pub fn script_value(program: compiler.BirModule) -> str fails { Trap, Gap } {
     let options = EvalRun { budget: Budget { max_steps: 2000000 } }
     let answer = eval_run_indexed(program, eval_callees(program), program.entry, [], mut heap, move options)?
     match answer.value {
-        .Str { s, .. } => s.clone()
-        .StrRef { id, start, len, .. } => heap_str_ref_to_owned(heap, id, start, len)?
+        .Str | .StrRef => heap_str_to_owned(heap, answer.value)?
         .Unit => ""
         _ => trace_val_in(program, program.functions[program.entry.to_u64()].function.return_type, answer.value, heap, .Preview)
     }
@@ -25,11 +24,68 @@ priv fn script_draw(mut session: ScriptSession, event: u64) -> str fails { Trap,
     let run = EvalRun { budget: Budget { max_steps: 2000000 } }
     let result = eval_run_indexed(session.program, eval_callees(session.program), session.program.entry, args, mut session.heap, move run)?
     session.previous = heap_field(session.heap, result.value, 2, 0)?
-    match heap_field(session.heap, result.value, 2, 1)? {
-        .Str { s, .. } => s.clone()
-        .StrRef { id, start, len, .. } => heap_str_ref_to_owned(session.heap, id, start, len)?
-        _ => fail Gap { what: "Invalid Blood Web frame." }
+    let nodes = heap_field(session.heap, result.value, 2, 1)?
+    script_frame(session.heap, heap_field(session.heap, nodes, 1, 0)?)?
+}
+
+priv fn script_token(heap: Heap, buf: Val, mut pos: u64) -> str fails { Gap } {
+    let token = heap_str_to_owned(heap, heap_buf_at(heap, buf, pos)?)?
+    pos += 1
+    token
+}
+
+/// Only accept inert elements and fixed attributes from guest code.
+/// Blood Web owns the binary protocol, string table and event bindings.
+priv fn script_frame(heap: Heap, buf: Val) -> str fails { Gap } {
+    let ops = web.OpBuffer.new()
+    let parents: Vec<u32> = [web.ROOT_ID]
+    let slot = 0u32
+    let i = 0u64
+    let size = heap_buf_len(heap, buf)?
+    if size > 65536 { fail Gap { what: "Web view too large." } }
+    while i < size {
+        let kind = script_token(heap, buf, mut i)?
+        if kind == "close" {
+            if parents.len() == 1 { fail Gap { what: "Unexpected close in web view." } }
+            let _ = parents.pop() ?? 0u32
+            continue
+        }
+        let id = i.to_u32()
+        let parent = parents[parents.len()-1]
+        if kind == "text" {
+            ops.create_text(id, script_token(heap, buf, mut i)?)
+        } else if kind == "open" || kind == "button" {
+            let tag = if kind == "button" { "button" } else { script_token(heap, buf, mut i)? }
+            match tag {
+                "div" | "span" | "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" |
+                "section" | "main" | "header" | "footer" | "strong" | "em" | "small" |
+                "pre" | "code" | "ul" | "ol" | "li" | "button" => ()
+                _ => fail Gap { what: "Unsupported Blood Web preview element: $tag" }
+            }
+            ops.create_el(id, tag, 0)
+            let class = script_token(heap, buf, mut i)?
+            if !class.is_empty() { ops.set_attr(id, "class", class) }
+            if tag == "button" { ops.set_attr(id, "type", "button") }
+            if kind == "button" {
+                for name in ["data-key", "aria-label", "title"] {
+                    let value = script_token(heap, buf, mut i)?
+                    if !value.is_empty() { ops.set_attr(id, name, value) }
+                }
+                if script_token(heap, buf, mut i)? == "1" { ops.set_attr(id, "disabled", "disabled") }
+                let flags = match script_token(heap, buf, mut i)? {
+                    "click" => 0u8
+                    "stop" => 2u8
+                    _ => fail Gap { what: "Invalid button event." }
+                }
+                ops.bind_event(id, web.EV_CLICK, flags, slot)
+                slot += 1
+            }
+            parents.push(id)
+        } else { fail Gap { what: "Unsupported web view operation." } }
+        ops.append(parent, id)
     }
+    if parents.len() != 1 { fail Gap { what: "Unclosed web view." } }
+    std.enc.hex_str(ops.encode().view_of())
 }
 
 pub fn script_mount(move program: compiler.BirModule) -> str fails { Trap, Gap } {

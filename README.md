@@ -30,7 +30,10 @@ prints `Hello from Blood!` below it.
 ```
 
 Blood Script is an unofficial project. The compiler runs locally in a
-Web Worker. Your code stays in the browser.
+Web Worker. Your code stays in the browser. [Blood](https://github.com/anomalyco/blood)
+checks and runs your source. [Blood Web](https://github.com/anomalyco/blood-web)
+encodes and renders interactive views. Blood Script connects them to script
+tags, browser workers and the playground.
 
 Try the [playground](https://jakiestfu.github.io/blood-script/playground/)
 to edit a program, run tests, download a `.blood` file or copy a complete
@@ -214,12 +217,13 @@ pnpm build
 Upload **`dist/blood.js`** to your site or CDN and point the script tag
 above to it. This single file (about 9.1 MiB) includes the compiler, standard
 library and notices. It makes no additional compiler requests. For Blood Web,
-also upload **`dist/blood-web.js`** alongside it (about 77 KiB). Serve both
+also upload **`dist/blood-web.js`** alongside it (about 75 KiB). Serve both
 as JavaScript and allow CORS for cross-origin module requests.
 
 The build also generates the npm module and its TypeScript declarations.
 The first build downloads about 360 MiB of verified archives from
-[Anomaly's Blood repository](https://github.com/anomalyco/blood/tree/v0.0.28)
+[Blood](https://github.com/anomalyco/blood/tree/v0.0.28),
+[Blood Web](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e)
 and the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35).
 It compiles the evaluator from source and can take several minutes.
 Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
@@ -327,7 +331,7 @@ The evaluator includes a subset of Blood 0.0.28.
 
 | Area | Examples |
 | --- | --- |
-| Text | Interpolation, `trim` (ASCII whitespace), `repeat`, `contains`, `starts_with`, `ends_with`, `split`, `replace`, `std.text.join` |
+| Text | Interpolation, `trim` (ASCII whitespace), `repeat`, `contains`, `matches_at`, `starts_with`, `ends_with`, `split`, `replace`, `std.text.join` |
 | Collections | `Vec<T>` indexing, `len`, `push`, `get`, `set`, `pop`, `clear`, `truncate` |
 | Numbers | Integer conversions, signed and floating-point `abs`, `std.f64.sqrt` and `std.f32.sqrt` |
 | JSON | `std.json.encode` for strings, booleans, integers and vectors of supported types |

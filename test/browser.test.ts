@@ -177,7 +177,15 @@ test("ESM supports shared namespaces, independent native verdicts and library he
       test "addition" { assert double(2) == 4 }
       test "bad result" { assert false }
       test "after failure" { assert std.f64.sqrt(9.0) == 3.0 }
-      test "time" { assert std.time.millis(1000).ns == std.time.seconds(1).ns }`, { libraries });
+      test "time" {
+        assert std.time.millis(1000).ns == std.time.seconds(1).ns
+        assert std.time.is_leap(2000) && !std.time.is_leap(1900)
+      }
+      test "text" {
+        let word = "  café  ".trim()
+        assert word.starts_with("ca") && word.ends_with("fé")
+        assert !word.starts_with("cafés") && !word.ends_with("cafés")
+      }`, { libraries });
     const empty = await test("namespace demo").catch((error: Error) => error.message);
     const value = await run(`namespace demo
       pub fn main() -> i64 {
@@ -196,12 +204,13 @@ test("ESM supports shared namespaces, independent native verdicts and library he
     return { report, empty, value, strings };
   });
   assert.deepEqual(report, {
-    passed: 3, failed: 1, skipped: 0,
+    passed: 4, failed: 1, skipped: 0,
     tests: [
       { name: "demo.addition", status: "pass", detail: "" },
       { name: "demo.bad result", status: "fail", detail: "assertion_failed" },
       { name: "demo.after failure", status: "pass", detail: "" },
-      { name: "demo.time", status: "pass", detail: "" }
+      { name: "demo.time", status: "pass", detail: "" },
+      { name: "demo.text", status: "pass", detail: "" }
     ]
   });
   assert.match(String(empty), /No tests found/);
@@ -401,6 +410,7 @@ test("Blood Web tags load one optional module and isolate two previews and a com
   for (const root of ["#preview", "#compiled"]) {
     await page.locator(root).getByRole("button", { name: "Increment" }).click();
     await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "1", root + " .counter__val");
+    if (root === "#preview") assert.equal(await page.locator("#preview :focus").getAttribute("aria-label"), "Increment");
     await page.locator(root).getByRole("button", { name: "Decrement" }).click();
     await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "0", root + " .counter__val");
   }
@@ -429,11 +439,15 @@ test("ESM mount skips the evaluator for Wasm and cleans up compiled and source i
     if (target.childNodes.length) throw Error("Compiled island still mounted");
     const source = await (await fetch("/dist/site/counter.blood")).text();
     const controller = new AbortController();
-    await mount(target, source.replace("0i64", "17i64").replace('label: str = ""', 'label: str = "<em>🩸</em>"'), {
-      signal: controller.signal
-    });
+    const edited = source.replace("0i64", "17i64")
+      .replace('label: str = ""', 'label: str = "<em>🩸</em>"')
+      .replace('v.cls_text("span", "counter__label"', 'v.cls_text("button", "counter__label"')
+      .replace('label: "Increment"', 'label: "Increment", title: "café 🩸", disabled: true');
+    await mount(target, edited, { signal: controller.signal });
     const initial = target.textContent;
     if (target.querySelector("em")) throw Error("Rendered source as markup");
+    if (!target.querySelector('button.counter__label[type=button]')) throw Error("Missing plain button");
+    if (!target.querySelector('button[disabled][title="café 🩸"]')) throw Error("Lost button attributes");
     controller.abort();
     const invalid = await mount(target, source.replace('v.cls("div"', 'v.cls("script"'))
       .then(() => "unexpected success", error => error.message);

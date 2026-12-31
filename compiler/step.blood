@@ -1,4 +1,4 @@
-pub fn __blood_step(move prev: Option<State>, event: u64) -> (Option<State>, str) {
+pub fn __blood_step(move prev: Option<State>, event: u64) -> (Option<State>, Vec<str>) {
     let a = app()
     let state = match move prev {
         .None => (a.init)(Props {})

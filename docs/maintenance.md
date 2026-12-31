@@ -36,13 +36,14 @@ the engine. Moving the cache aside forces a fresh download and rebuild.
 
 ## Blood Web integration
 
-[scripts/web.ts](../scripts/web.ts) verifies and extracts the pinned
+[scripts/engine.ts](../scripts/engine.ts) verifies and extracts the pinned
 [Blood Web revision](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e)
-into the ignored cache. The optional `blood-web.js` bundle includes the
-upstream browser core, its license, selected View methods and our preview
-adapter. The site build also compiles the upstream counter offline against
-the same Blood standard library and motion package. It ships both the
-original source and the resulting Wasm in the Pages artifact.
+into the ignored cache. A single offline workspace builds the evaluator
+and the upstream counter against the same Blood standard library, motion
+package and Web sources. Both Wasm files are cached together. Only the
+site includes the counter and its original source. [scripts/web.ts](../scripts/web.ts)
+bundles the upstream browser core, its license, selected View methods and
+our preview adapter in the optional `blood-web.js` module.
 
 - Compiled islands go through Blood Web's `loadWasmInstance` and
   `mountIsland`. They execute on the page and must be trusted.
@@ -50,17 +51,19 @@ original source and the resulting Wasm in the Pages artifact.
   native derive attributes and the `bw_call` wrapper, then appends
   [the step function](../compiler/step.blood). It calls the app's own
   initialization, event and draw functions. [ViewCore](../compiler/preview.blood)
-  records a limited list of view operations. The adapter converts these to
-  BWOP v4 and uses the upstream renderer and delegated events. An update
-  redraws the whole preview and restores button focus by key.
+  records a limited list of view operations. [The evaluator](../compiler/evaluate.blood)
+  checks elements and attributes before passing them to Blood Web's
+  `web.OpBuffer` encoder. The browser core applies the resulting patch
+  and delegates events. An update redraws the whole preview and restores
+  button focus by key.
 - Each source island keeps a worker and Wasm instance. The first frame
-  returns a decimal `std.hot` handle and JSON separated by a colon.
+  returns a decimal `std.hot` handle and a hex-encoded patch separated by a colon.
   The worker retains the handle as a string to preserve all 64 bits.
   Later clicks call the exported `main` with an event input, reusing the
   linked program, heap and previous state. Unmount terminates the worker.
 
 When updating Blood Web, verify the workspace toolchain, archive checksum,
-View and ButtonOptions signatures, BWOP encoding and event envelope. Test
+View and ButtonOptions signatures, OpBuffer calls and event envelope. Test
 both islands in [the example](../examples/web/) and change the increment
 in the playground to check that edits execute locally.
 

@@ -4,7 +4,7 @@ namespace std
 pub struct std.NotFound {}
 
 /// VM-compatible text operations, without raw pointers or native string views.
-priv fn at_offset(s: str, pos: u64, needle: str) -> bool {
+pub fn std.text.matches_at(s: str, pos: u64, needle: str) -> bool {
     if pos > s.len || needle.len > s.len - pos { return false }
     for i in 0..needle.len {
         if s.byte(pos+i) != needle.byte(i) { return false }
@@ -12,13 +12,9 @@ priv fn at_offset(s: str, pos: u64, needle: str) -> bool {
     true
 }
 
-pub fn std.text.starts_with(s: str, prefix: str) -> bool { at_offset(s, 0, prefix) }
-pub fn std.text.ends_with(s: str, suffix: str) -> bool {
-    suffix.len <= s.len && at_offset(s, s.len-suffix.len, suffix)
-}
 pub fn std.text.contains(s: str, needle: str) -> bool {
     for i in 0..(s.len+1) {
-        if at_offset(s, i, needle) { return true }
+        if s.matches_at(i, needle) { return true }
     }
     false
 }
@@ -28,13 +24,9 @@ pub fn std.text.repeat(s: str, n: u64) -> str {
     out
 }
 
-priv fn whitespace(b: u8) -> bool { b == 32 || (b >= 9 && b <= 13) }
 pub fn std.text.trim(s: str) -> str {
-    let start = 0u64
-    let end = s.len
-    while start < end && whitespace(s.byte(start)) { start = start + 1 }
-    while start < end && whitespace(s.byte(end-1)) { end = end - 1 }
-    s[start..end].clone()
+    let start = ws_start(s)
+    s[start..ws_end(s, start)].clone()
 }
 
 pub fn std.text.split(s: str, sep: str) -> Vec<str> {
@@ -43,7 +35,7 @@ pub fn std.text.split(s: str, sep: str) -> Vec<str> {
     let start = 0u64
     let i = 0u64
     while i < s.len {
-        if at_offset(s, i, sep) {
+        if s.matches_at(i, sep) {
             parts.push(s[start..i].clone())
             i = i + sep.len
             start = i
@@ -64,10 +56,6 @@ pub fn std.text.join(parts: Vec<str>, sep: str) -> str {
         out.push(parts[i])
     }
     out
-}
-
-pub fn std.time.is_leap(year: i32) -> bool {
-    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }
 
 /// Encode JSON directly to a string in the VM.
