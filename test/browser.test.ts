@@ -391,3 +391,86 @@ test("playground opens local files paused, selects diagnostic ranges, stops and 
   assert.equal(await page.isChecked("#live"), false);
   assert.match(await page.locator("#output").innerText(), /Review this local file/);
 });
+
+test("Blood Web tags load one optional module and isolate two previews and a compiled island", async t => {
+  const page = await openPage(t, "examples/web/index.html");
+  await page.waitForFunction(() => document.querySelectorAll("[data-bw-hydrated]").length === 3);
+  assert.equal(await page.locator(".blood-output").count(), 0);
+  assert.equal(await page.evaluate(() =>
+    performance.getEntriesByType("resource").filter(r => r.name.endsWith("/blood-web.js")).length), 1);
+  for (const root of ["#preview", "#compiled"]) {
+    await page.locator(root).getByRole("button", { name: "Increment" }).click();
+    await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "1", root + " .counter__val");
+    await page.locator(root).getByRole("button", { name: "Decrement" }).click();
+    await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "0", root + " .counter__val");
+  }
+  await page.evaluate(() => {
+    const button = document.querySelector<HTMLButtonElement>("#preview [aria-label=Increment]")!;
+    for (let i = 0; i < 25; i++) button.click();
+  });
+  await page.waitForFunction(() => document.querySelector("#preview .counter__val")?.textContent === "25");
+  assert.equal(await page.locator("#compiled .counter__val").textContent(), "0");
+  await page.getByText("+5", { exact: true }).click();
+  await page.waitForSelector(".points:text('Score: 15')");
+  await page.getByText("Reset", { exact: true }).click();
+  await page.waitForSelector(".points:text('Score: 0')");
+});
+
+test("ESM mount skips the evaluator for Wasm and cleans up compiled and source islands", async t => {
+  const page = await openPage(t, "empty.html");
+  const result = await page.evaluate(async () => {
+    const { mount } = await import("/dist/index.js");
+    const loaded = (name: string) => performance.getEntriesByType("resource").some(r => r.name.endsWith(name));
+    if (loaded("blood-web.js")) throw Error("Web package loaded eagerly");
+    const target = document.body.appendChild(document.createElement("div"));
+    const wasm = await mount(target, new URL("/dist/site/counter.wasm", location.href));
+    if (loaded("compiler.wasm.gz")) throw Error("Unexpected compiler load");
+    wasm.unmount();
+    if (target.childNodes.length) throw Error("Compiled island still mounted");
+    const source = await (await fetch("/dist/site/counter.blood")).text();
+    const controller = new AbortController();
+    await mount(target, source.replace("0i64", "17i64").replace('label: str = ""', 'label: str = "<em>🩸</em>"'), {
+      signal: controller.signal
+    });
+    const initial = target.textContent;
+    if (target.querySelector("em")) throw Error("Rendered source as markup");
+    controller.abort();
+    const invalid = await mount(target, source.replace('v.cls("div"', 'v.cls("script"'))
+      .then(() => "unexpected success", error => error.message);
+    return [initial, invalid, target.childNodes.length, target.hasAttribute("data-bw-hydrated")];
+  });
+  assert.equal(result[0], "<em>🩸</em>-17+");
+  assert.match(String(result[1]), /Unsupported Blood Web preview element/);
+  assert.deepEqual(result.slice(2), [0, false]);
+});
+
+test("Web playground runs edited Blood, supports stop and exports a working HTML mount", async t => {
+  const page = await openPage(t, "dist/site/playground/index.html#example=counter");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.waitForSelector("#output .counter");
+  const updated = (await page.inputValue("#source")).replace("+= 1i64", "+= 9i64");
+  await page.fill("#source", updated);
+  await page.getByRole("button", { name: "Increment" }).click();
+  await page.waitForSelector(".counter__val:text('9')");
+  await page.click("#run");
+  assert.equal(await page.locator("#output").textContent(), "");
+  await page.click("#copy");
+  await page.waitForSelector("#notice:text('HTML copied')");
+  const html = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(html.includes('data-package="blood-web" data-mount="#app"'));
+  await page.click("#share");
+  await page.waitForSelector("#notice:text('Link copied')");
+  await page.goto(await page.evaluate(() => navigator.clipboard.readText()));
+  await page.waitForSelector("#output:text('Review this shared source')");
+  assert.equal(await page.inputValue("#mode"), "web");
+  assert.equal(await page.isChecked("#live"), false);
+
+  await page.route("https://jakiestfu.github.io/blood-script/**", route => {
+    const file = new URL(route.request().url()).pathname.split("/").pop();
+    return route.fulfill({ path: "dist/" + file, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+  await page.route("https://example.test/embedded", route => route.fulfill({ contentType: "text/html", body: html }));
+  await page.goto("https://example.test/embedded");
+  await page.getByRole("button", { name: "Increment" }).click();
+  await page.waitForSelector(".counter__val:text('9')");
+});

@@ -12,3 +12,40 @@ pub fn script_value(program: compiler.BirModule) -> str fails { Trap, Gap } {
         _ => trace_val_in(program, program.functions[program.entry.to_u64()].function.return_type, answer.value, heap, .Preview)
     }
 }
+
+/// A dedicated worker owns one linked program, heap and guest state until unmount.
+priv struct ScriptSession {
+    program: compiler.BirModule
+    heap: Heap
+    previous: Val
+}
+
+priv fn script_draw(mut session: ScriptSession, event: u64) -> str fails { Trap, Gap } {
+    let args: Vec<Val> = [session.previous.clone(), .Bits { bits: event }]
+    let run = EvalRun { budget: Budget { max_steps: 2000000 } }
+    let result = eval_run_indexed(session.program, eval_callees(session.program), session.program.entry, args, mut session.heap, move run)?
+    session.previous = heap_field(session.heap, result.value, 2, 0)?
+    match heap_field(session.heap, result.value, 2, 1)? {
+        .Str { s, .. } => s.clone()
+        .StrRef { id, start, len, .. } => heap_str_ref_to_owned(session.heap, id, start, len)?
+        _ => fail Gap { what: "Invalid Blood Web frame." }
+    }
+}
+
+pub fn script_mount(move program: compiler.BirModule) -> str fails { Trap, Gap } {
+    let heap = heap_new()
+    let previous = heap_entry(mut heap, .Plain(.Enum { variant: 0, fields: [] }), heap_cell_bytes(0))
+    let session = ScriptSession { program: move program, heap: move heap, previous }
+    let frame = script_draw(mut session, 0)?
+    let handle = std.hot.box_new(move session)
+    "$handle:$frame"
+}
+
+pub fn script_event(handle: u64, event: u64) -> str fails { Trap, Gap } {
+    let .Some(session) = std.hot.try_box_take<ScriptSession>(handle) else {
+        fail Gap { what: "Invalid Blood Web session." }
+    }
+    let frame = script_draw(mut session, event)?
+    std.hot.box_put<ScriptSession>(handle, move session)
+    "$handle:$frame"
+}

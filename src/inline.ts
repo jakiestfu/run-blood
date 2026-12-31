@@ -44,6 +44,30 @@ export function install(runtime: BloodRuntime) {
       const filename = tag.getAttribute("src") ?? `inline-${index + 1}.blood`;
       let target: HTMLElement | undefined;
       try {
+        const pkg = tag.getAttribute("data-package");
+        if (pkg !== null && pkg !== "blood-web") throw Error(`Unknown Blood package: ${pkg}`);
+        if (pkg === "blood-web") {
+          if (library || testing || tag.hasAttribute("data-output")) {
+            throw Error("Use data-mount alone with the Blood Web package.");
+          }
+          if (missing) throw Error(`Missing Blood library: ${missing}`);
+          const selector = tag.getAttribute("data-mount");
+          const root = selector && document.querySelector(selector);
+          if (!(root instanceof HTMLElement)) throw Error("Expected data-mount to select a Blood Web container.");
+          const url = tag.hasAttribute("src") ? new URL(filename, document.baseURI) : null;
+          if (url && tag.text.trim()) throw Error("Use either src or inline Blood source.");
+          const source = url && /\.wasm$/i.test(url.pathname) ? url : await load(tag, filename);
+          const island = await runtime.mount(root, source, {
+            filename, libraries, name: tag.dataset.name,
+            onError(error) {
+              showError(root, error);
+              tag.dispatchEvent(new CustomEvent("blood:error", { bubbles: true, detail: error }));
+            }
+          });
+          tag.dispatchEvent(new CustomEvent("blood:mount", { bubbles: true, detail: island }));
+          continue;
+        }
+        if (tag.hasAttribute("data-mount")) throw Error('Use data-package="blood-web" with data-mount.');
         if (library && testing) throw Error("Choose either data-library or data-test.");
         if (library) {
           libraries[filename] = await load(tag, filename);

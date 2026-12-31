@@ -1,8 +1,9 @@
-import { run, test, type BloodRuntime, type BloodError, type TestReport } from "./index.js";
+import { run, test, mount, type BloodRuntime, type BloodError, type BloodIsland, type TestReport } from "./index.js";
 import { install } from "./inline.js";
 
 declare global {
   interface GlobalEventHandlersEventMap {
+    "blood:mount": CustomEvent<BloodIsland>;
     "blood:result": CustomEvent<string | TestReport>;
     "blood:error": CustomEvent<BloodError>;
   }
@@ -12,4 +13,4 @@ declare global {
   }
 }
 
-install({ run, test });
+install({ run, test, mount });

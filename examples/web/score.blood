@@ -1,0 +1,31 @@
+namespace score
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Props { pub start: i64 = 10i64 }
+@derive(Eq, Show, Default, web.Wire)
+pub struct State { pub points: i64 = 0i64 }
+@derive(Copy, Eq, Show)
+pub enum Msg { Add, Reset }
+
+pub fn init(move p: Props) -> State {
+    State { points: p.start }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut _cmds: web.Cmds<Msg>) {
+    match msg {
+        .Add => s.points += 5i64,
+        .Reset => s.points = 0i64,
+    }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.cls("div", "score") { v =>
+        v.cls_text("p", "points", "Score: ${s.points}")
+        v.button("add", "+5", .Add)
+        v.button("reset", "Reset", .Reset)
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("score", init, draw, on)
+}

@@ -8,21 +8,21 @@ import { pipeline } from "node:stream/promises";
 import { gzipSync } from "node:zlib";
 import { compile } from "./compiler.ts";
 
-// Blood v0.0.26. The compiler's internal APIs and the bootstrap tool must agree.
-const revision = "5e39bf1df33b6f948a10ad29dc8060682bf0233d";
+// Blood v0.0.28. The compiler's internal APIs and the bootstrap tool must agree.
+const revision = "c3b7430d145ebedb7248e0b92a86780d14c8c211";
 const source = {
   url: `https://codeload.github.com/anomalyco/blood/tar.gz/${revision}`,
-  sha: "36fb208d58bd6f8c749ca3d540fd16a3fa39a9d50f78456350c7fe72bf13f6ac"
+  sha: "b5b87eea7f4be87bf54194b66977b2acbd07c45679f7fc3d77572fec9adc9804"
 };
 const platforms = {
   "darwin-arm64": ["macos-arm64", "arm64-macos",
-    "d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028",
+    "67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1",
     "257b6c4cf1fa06006418c59e7c53a5ccf7d7020a8f18698ddef5550c17db3109"],
   "linux-x64": ["linux-x86_64", "x86_64-linux",
-    "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6",
+    "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b",
     "92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72"],
   "linux-arm64": ["linux-arm64", "arm64-linux",
-    "5dfb7513c951b806aa32caf6c2bfedefd07e509571634624f5f27062ad219870",
+    "657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce",
     "9f80f1cf1a9fcbcd205a9ac1f0a73b3e979b1f21a91838969429a4fd6401c76d"]
 };
 const cache = resolve(".cache/blood");
@@ -34,7 +34,7 @@ async function digest(file: string) {
   return hash.digest("hex");
 }
 
-async function archive(name: string, url: string, sha: string) {
+export async function archive(name: string, url: string, sha: string) {
   const file = join(cache, `${name}-${sha}.tar.gz`);
   if (existsSync(file) && await digest(file) === sha) return file;
   console.log(`Downloading ${url}`);
@@ -59,16 +59,21 @@ export async function extractSource(destination: string, files: string[]) {
     ...files.map(file => `blood-${revision}/${file}`)]);
 }
 
-async function buildEngine(directory: string) {
+export async function toolchain() {
   const target = `${process.platform}-${process.arch}`;
   const platform = platforms[target as keyof typeof platforms];
   if (!platform) throw Error(`Unsupported build host ${target}. Use Apple silicon or Linux x64/arm64.`);
   const [host, sdk, bloodHash, wasiHash] = platform;
   const [native, wasi] = await Promise.all([
-    archive("blood", `https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-${host}.tar.gz`, bloodHash),
+    archive("blood", `https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-${host}.tar.gz`, bloodHash),
     archive("wasi", `https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-${sdk}.tar.gz`, wasiHash)
   ]);
 
+  return { native, wasi };
+}
+
+async function buildEngine(directory: string) {
+  const { native, wasi } = await toolchain();
   // Blood requires its build cache outside the checkout. Use an isolated
   // workspace so the adapter never modifies the upstream archives.
   const temp = await mkdtemp(join(tmpdir(), "blood-script-"));

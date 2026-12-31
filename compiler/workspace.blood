@@ -15,7 +15,7 @@ priv fn script_verdict(program: blood.query.ClosedBundle) -> str fails { blood.e
     }
 }
 
-priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
+priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, preview: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
     let caps = 0u32
     // INSERT_WORKSPACE
     let roots: Vec<blood_core.Product> = []
@@ -31,7 +31,8 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
             _ => fail blood.eval.Gap { what: "Could not link ${entries[i]}." }
         }
         if !testing {
-            let value = blood.eval.script_value(blood.drive.link_test_main(program)?)?
+            let linked = blood.drive.link_test_main(preview, program)?
+            let value = if preview { blood.eval.script_mount(move linked)? } else { blood.eval.script_value(linked)? }
             return "+$value"
         }
         results.push(std.json.encode(entries[i]))
@@ -40,10 +41,10 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
     "+[${std.text.join(results, ",")}]"
 }
 
-pub fn script_execute(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool) -> str fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
+pub fn script_execute(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, preview: bool) -> str fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
-            script_workspace(std_files, sources, entries, testing)?
+            script_workspace(std_files, sources, entries, testing, preview)?
         }
     }
 }

@@ -2,4 +2,5 @@ import compiler from "../dist/compiler.wasm.gz";
 import { install } from "./inline.js";
 import { createRunner } from "./runtime.js";
 
-install(createRunner(() => new Response(compiler)));
+const base = (document.currentScript as HTMLScriptElement | null)?.src || document.baseURI;
+install(createRunner(() => new Response(compiler), () => import(new URL("./blood-web.js", base).href)));

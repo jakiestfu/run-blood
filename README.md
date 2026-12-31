@@ -49,6 +49,9 @@ source. Shared programs open paused.
 | Feature | Status | What works today |
 | --- | --- | --- |
 | [Standalone script](#get-started) | Supported | Load `blood.js` and run inline `text/blood` programs in a worker. |
+| [Blood Web source](#blood-web) | Preview | Run and edit interactive `.blood` components using a subset of Blood Web v4. |
+| [Blood Web Wasm](#blood-web) | Supported | Mount a trusted precompiled v4 island with the upstream browser runtime. |
+| [Optional packages](#blood-web) | Partial | Only `blood-web` is available. Its JS module loads on the first mount. |
 | [Output targets](#connect-to-a-page) | Supported | Set `data-output` to a CSS selector to choose where a result appears. |
 | [Script events](#connect-to-a-page) | Supported | Receive results, test reports and errors on the script or a parent element. |
 | [External files](#load-blood-files) | Supported | Use `src` for programs, libraries and tests. Cross-origin files require CORS. |
@@ -63,6 +66,59 @@ source. Shared programs open paused.
 | [Standard library](#browser-standard-library) | Partial | Text, vectors, numbers, JSON encoding, calendar math, seeded randomness and captured output. |
 | [npm distribution](#use-with-a-bundler) | Partial | A local tarball works with Vite. The package is unpublished. |
 | [Direct browser access](#limits) | Unsupported | Blood runs in a worker. The host page handles the DOM, events and network requests. |
+
+## Blood Web
+
+Try the [official counter](https://jakiestfu.github.io/blood-script/playground/#example=counter)
+or the [scorekeeper](https://jakiestfu.github.io/blood-script/playground/#example=score).
+Change `+= 1i64` to `+= 5i64` in the counter, then click **+**.
+The browser runs your edits locally. Each new run starts with fresh state.
+
+Paste this into an HTML page to load the official example from source.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<script defer src="https://jakiestfu.github.io/blood-script/blood.js"></script>
+<body>
+  <div id="app"></div>
+  <script type="text/blood" data-package="blood-web" data-mount="#app"
+          src="https://jakiestfu.github.io/blood-script/counter.blood"></script>
+</body>
+```
+
+- **Source preview** accepts inline Blood or a `.blood` URL. Start with
+  [score.blood](examples/web/score.blood). Define `Props` with defaults,
+  `State`, `Msg` and `app()` using `web.App.from`. The worker retains state
+  across clicks. The adapter supports `v.cls`, `v.cls_text` and `v.button`
+  with a limited set of HTML tags. It skips the example's native derives
+  and `bw_call` export, then renders through Blood Web's DOM runtime.
+  Forms, subscriptions, network commands, hydration and arbitrary framework
+  packages are outside this preview.
+- **Compiled island** uses a `.wasm` URL instead. Try replacing
+  `counter.blood` with `counter.wasm` above. This runs the real
+  `bw_call` export on the main thread. Only load trusted, zero-import
+  [Blood Web v4 modules](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e).
+  The island name defaults to the filename stem. Override it with `data-name`.
+
+Use a dedicated mount element. The script emits `blood:mount` with the
+island handle in `event.detail` and `blood:error` on failure. Call
+`unmount()` before removing the element to release the worker or Wasm
+instance. Mounting again on the same element replaces the previous island.
+
+```ts
+import { mount } from "blood-script";
+
+const root = document.querySelector<HTMLElement>("#app")!;
+const response = await fetch("./score.blood");
+const island = await mount(root, await response.text(), { filename: "score.blood" });
+// Later, when leaving the page
+island.unmount();
+```
+
+Pass a `URL` object as the second argument for compiled Wasm. For source,
+pass text and optionally `libraries`. Both modes accept an `AbortSignal`
+as `signal` to unmount, and `onError` handles subsequent preview errors.
 
 ## Connect to a page
 
@@ -156,12 +212,14 @@ pnpm build
 ```
 
 Upload **`dist/blood.js`** to your site or CDN and point the script tag
-above to it. This single file (about 9 MiB) includes the compiler, standard
-library and notices. It makes no additional compiler requests.
+above to it. This single file (about 9.1 MiB) includes the compiler, standard
+library and notices. It makes no additional compiler requests. For Blood Web,
+also upload **`dist/blood-web.js`** alongside it (about 77 KiB). Serve both
+as JavaScript and allow CORS for cross-origin module requests.
 
 The build also generates the npm module and its TypeScript declarations.
 The first build downloads about 360 MiB of verified archives from
-[Anomaly's Blood repository](https://github.com/anomalyco/blood/tree/v0.0.26)
+[Anomaly's Blood repository](https://github.com/anomalyco/blood/tree/v0.0.28)
 and the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35).
 It compiles the evaluator from source and can take several minutes.
 Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
@@ -218,7 +276,7 @@ console.log(value, report.passed, report.failed, report.skipped);
 // report.tests contains { name, status, detail } for each test.
 ```
 
-The npm package ships one separate 6.7 MiB `compiler.wasm.gz` asset and
+The npm package ships the optional Web module and a 6.8 MiB `compiler.wasm.gz` asset and
 excludes the standalone bundle. Vite handles the asset automatically.
 Other bundlers need support for `new URL("./compiler.wasm.gz", import.meta.url)`.
 The first valid call loads the asset from your site. Calls share the
@@ -250,7 +308,7 @@ The promise rejects with the signal's reason, which defaults to an
 ## Runtime behavior
 
 - The standalone script and `blood-script/auto` install
-  `window.BloodInline.run` and `window.BloodInline.test` and scan the page
+  `run`, `test` and `mount` on `window.BloodInline` and scan the page
   once when the DOM is ready. Programs need a namespace and public `main`.
 - Tags run in order. By default each result appears as plain text in a
   `<pre class="blood-output">` after its tag. Errors add the `blood-error`
@@ -265,7 +323,7 @@ The promise rejects with the signal's reason, which defaults to an
 
 ## Browser standard library
 
-The evaluator includes a subset of Blood 0.0.26.
+The evaluator includes a subset of Blood 0.0.28.
 
 | Area | Examples |
 | --- | --- |
@@ -279,12 +337,14 @@ The evaluator includes a subset of Blood 0.0.26.
 
 ## Limits
 
-- Programs have no direct access to the DOM, filesystem, network, system
+- Interpreted programs have no direct access to the DOM, filesystem, network, system
   clock or JavaScript. The library omits JSON decoding and OS randomness.
 - Use trusted snippets. Each run accepts up to 64 files of at most 64 KiB
   each, encoded as UTF-8 without NUL bytes. Combined input including framing
   and compiler output are each limited to 256 KiB. Each worker has a
-  12-second timeout after compiler loading and a 512 MiB Wasm memory ceiling.
+  12-second timeout per evaluation after compiler loading and a 512 MiB Wasm
+  memory ceiling. The Web preview adapter counts toward the input limits.
+  These worker limits do not apply to precompiled islands.
 - Requires WebAssembly, Blob workers and DecompressionStream. A restrictive
   Content Security Policy may block the worker or Wasm compilation.
 
@@ -304,4 +364,4 @@ compiler revision and release checks.
 ## License
 
 Blood Script is [MIT licensed](LICENSE). The compiler has its own
-[license and third-party notices](https://github.com/anomalyco/blood/blob/v0.0.26/THIRD-PARTY-NOTICES.md).
+[license and third-party notices](https://github.com/anomalyco/blood/blob/v0.0.28/THIRD-PARTY-NOTICES.md).

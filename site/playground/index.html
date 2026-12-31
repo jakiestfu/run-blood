@@ -25,6 +25,7 @@
       <label>mode <select id="mode">
         <option value="run">program</option>
         <option value="test">tests</option>
+        <option value="web">web</option>
       </select></label>
       <kbd>⌘ / ctrl + enter</kbd>
       <button id="run" class="stamp" type="button" aria-keyshortcuts="Control+Enter Meta+Enter">▶ run</button>
@@ -45,14 +46,14 @@
       </section>
       <section>
         <div class="heading"><h2>output</h2><span id="status"></span></div>
-        <pre id="output" aria-live="polite"></pre>
+        <div id="output" aria-live="polite"></div>
       </section>
     </div>
     <footer>
       <button id="share" type="button">share link</button>
       <button id="copy" type="button">copy HTML</button>
       <button id="download" type="button">download .blood ↓</button>
-      <span>Blood 0.0.26 · local</span>
+      <span>Blood 0.0.28 · local</span>
     </footer>
     <div role="status" id="notice"></div>
   </main>

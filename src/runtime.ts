@@ -33,30 +33,6 @@ async function abortable<T>(task: Promise<T>, signal?: AbortSignal): Promise<T> 
   }
 }
 
-async function evaluate(input: Evaluation, signal?: AbortSignal): Promise<string> {
-  const script = new Blob([WORKER_SOURCE], { type: "text/javascript" });
-  const url = URL.createObjectURL(script);
-  let worker: Worker | undefined;
-  let timer: number | undefined;
-  try {
-    const instance = new Worker(url);
-    worker = instance;
-    return await abortable(new Promise<string>((resolve, reject) => {
-      timer = window.setTimeout(() => reject(Error("Blood timed out after 12 seconds.")), 12000);
-      instance.onerror = event => reject(Error(event.message || "Worker failed to start."));
-      instance.onmessage = ({ data }: MessageEvent<Result>) => {
-        if ("error" in data) reject(Error(data.error));
-        else resolve(data.value);
-      };
-      instance.postMessage(input);
-    }), signal);
-  } finally {
-    window.clearTimeout(timer);
-    worker?.terminate();
-    URL.revokeObjectURL(url);
-  }
-}
-
 type Source = [filename: string, text: string];
 
 // Blood spans count UTF-8 bytes, while the DOM indexes UTF-16 strings.
@@ -99,9 +75,9 @@ function report(value: string): TestReport {
   return result;
 }
 
-export function createRunner(load: LoadCompiler): BloodRuntime {
+export function createRunner(load: LoadCompiler, loadWeb: () => Promise<typeof import("./blood-web.js")>): BloodRuntime {
   let compiled: Promise<WebAssembly.Module> | undefined;
-  async function execute(mode: "run" | "test", source: string, options: RunOptions = {}) {
+  async function prepare(mode: "run" | "test" | "web", source: string, options: RunOptions = {}) {
     const { signal } = options;
     signal?.throwIfAborted();
     const files: Source[] = [[options.filename ?? "main.blood", source], ...Object.entries(options.libraries ?? {})];
@@ -122,16 +98,57 @@ export function createRunner(load: LoadCompiler): BloodRuntime {
     });
     const module = await abortable(compiled, signal);
     signal?.throwIfAborted();
+    const input: Evaluation = { module, source: [mode, ...files.map(([, text]) => text)].join("\0") };
+    const url = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: "text/javascript" }));
+    let worker: Worker;
     try {
-      return await evaluate({ module, source: [mode, ...files.map(([, text]) => text)].join("\0") }, signal);
-    } catch (error) {
-      signal?.throwIfAborted();
-      if (error instanceof Error) throw diagnostic(error.message, files);
-      throw error;
+      worker = new Worker(url);
+    } finally {
+      URL.revokeObjectURL(url);
     }
+    // Each worker has at most one outstanding request. Web previews keep
+    // the same instance for later events and serialize them in blood-web.ts.
+    let cancel: ((error: Error) => void) | undefined;
+    async function send(event?: number) {
+      signal?.throwIfAborted();
+      let timer: number | undefined;
+      try {
+        return await abortable(new Promise<string>((resolve, reject) => {
+          cancel = reject;
+          timer = window.setTimeout(() => reject(Error("Blood timed out after 12 seconds.")), 12000);
+          worker.onerror = e => reject(Error(e.message || "Worker failed to start."));
+          worker.onmessage = ({ data }: MessageEvent<Result>) => {
+            if ("error" in data) reject(diagnostic(data.error, files));
+            else resolve(data.value);
+          };
+          worker.postMessage(event ?? input);
+        }), signal);
+      } finally {
+        cancel = undefined;
+        window.clearTimeout(timer);
+      }
+    }
+    function close() {
+      worker.terminate();
+      cancel?.(new DOMException("Worker closed.", "AbortError"));
+    }
+    return { send, close };
   }
+  async function execute(mode: "run" | "test", source: string, options?: RunOptions) {
+    const session = await prepare(mode, source, options);
+    try { return await session.send(); }
+    finally { session.close(); }
+  }
+
   return {
     run: (source, options) => execute("run", source, options),
-    test: async (source, options) => report(await execute("test", source, options))
+    test: async (source, options) => report(await execute("test", source, options)),
+    async mount(root, source, options = {}) {
+      options.signal?.throwIfAborted();
+      const web = await abortable(loadWeb(), options.signal);
+      options.signal?.throwIfAborted();
+      return web.mount(root, source, options, (entry, libraries) =>
+        prepare("web", entry, { ...options, libraries }));
+    }
   };
 }

@@ -1,0 +1,66 @@
+namespace web
+
+// The preview adapter supplies a small ViewCore. The public View methods
+// and ButtonOptions come from the pinned Blood Web package.
+pub struct Cmds<M> {}
+pub struct Attrs {
+    pub key: str = ""
+    pub class: str = ""
+    pub label: str = ""
+    pub title: str = ""
+    pub disabled: bool = false
+}
+pub struct ViewCore { nodes: Vec<str> }
+pub const EV_CLICK: u8 = 1
+
+priv fn open_cls(mut c: ViewCore, tag: str, class: str) {
+    c.nodes.push("open")
+    c.nodes.push(tag.clone())
+    c.nodes.push(class.clone())
+}
+priv fn emit_cls_text(mut c: ViewCore, tag: str, class: str, text: str) {
+    open_cls(mut c, tag, class)
+    c.push_text(text)
+    c.close_el(false)
+}
+pub fn ViewCore.open_el(mut c: ViewCore, tag: str, a: Attrs) -> bool {
+    open_cls(mut c, tag, a.class)
+    c.nodes.push(a.key.clone())
+    c.nodes.push(a.label.clone())
+    c.nodes.push(a.title.clone())
+    c.nodes.push(if a.disabled { "1" } else { "0" })
+    false
+}
+pub fn ViewCore.push_text(mut c: ViewCore, text: str) {
+    c.nodes.push("text")
+    c.nodes.push(text.clone())
+}
+pub fn ViewCore.close_el(mut c: ViewCore, _key: bool) { c.nodes.push("close") }
+pub fn ViewCore.set_attr_known(mut c: ViewCore, name: str, value: str) {
+    c.nodes.push(name.clone())
+    c.nodes.push(value.clone())
+}
+pub fn ViewCore.register_handler(mut c: ViewCore, _ev: u8, flags: u8) -> bool {
+    c.nodes.push(if flags == 0 { "click" } else { "stop" })
+    true
+}
+pub fn View.route_done<M>(_v: View<M>) -> bool { false }
+
+pub struct App<S, M, P> {
+    pub init: fn(move P) -> S
+    pub draw: fn(S, mut View<M>) -> ()
+    pub on: fn(mut S, move M, mut Cmds<M>) -> ()
+}
+pub fn App.from<S, M, P>(
+    _name: str,
+    init: fn(move P) -> S,
+    draw: fn(S, mut View<M>) -> (),
+    on: fn(mut S, move M, mut Cmds<M>) -> (),
+) -> App<S, M, P> {
+    App { init, draw, on }
+}
+
+pub fn std.text.is_empty(s: str) -> bool { s.len == 0 }
+pub fn preview<M>() -> View<M> { View<M> { core: ViewCore { nodes: [] }, routed: [] } }
+pub fn View.frame<M>(v: View<M>) -> str { std.json.encode(v.core.nodes) }
+pub fn View.message<M: std.Clone>(v: View<M>, i:u64) -> M { v.routed[i].clone() }

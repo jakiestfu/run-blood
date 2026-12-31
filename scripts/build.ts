@@ -1,8 +1,10 @@
+import { buildWeb } from "./web.ts";
 import { readFile } from "node:fs/promises";
 import { build, type BuildOptions } from "esbuild";
 import { ensureEngine, notices } from "./engine.ts";
 
 await ensureEngine();
+await buildWeb();
 const license = await readFile("LICENSE", "utf8");
 const worker = await build({
   entryPoints: ["src/evaluator.worker.ts"],
@@ -19,7 +21,7 @@ const options: BuildOptions = {
   target: "es2022",
   loader: { ".gz": "binary" }
 };
-await build({ ...options, entryPoints: ["src/index.ts"], format: "esm", outdir: "dist" });
+await build({ ...options, entryPoints: ["src/index.ts"], format: "esm", outdir: "dist", external: ["./blood-web.js"] });
 // Keep the auto entry on the same module cache as an explicit import of run.
 await build({
   ...options, entryPoints: ["src/auto.ts"], format: "esm", outdir: "dist",

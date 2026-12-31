@@ -7,7 +7,7 @@ The first build needs network access, a few GiB of scratch space and a
 supported build host. The resulting Wasm is independent of that host.
 
 1. [scripts/engine.ts](../scripts/engine.ts) pins Blood
-   [0.0.26](https://github.com/anomalyco/blood/tree/5e39bf1df33b6f948a10ad29dc8060682bf0233d)
+   [0.0.28](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211)
    and WASI SDK 35. It verifies the SHA-256 of each downloaded archive before
    extracting it. The native compiler and SDK run in a temporary workspace
    outside the checkout. No global Blood installation is required.
@@ -34,6 +34,36 @@ Archives in `.cache/blood/` are named by checksum. The compiled engine is
 keyed by the build scripts and adapter sources. An input change recompiles
 the engine. Moving the cache aside forces a fresh download and rebuild.
 
+## Blood Web integration
+
+[scripts/web.ts](../scripts/web.ts) verifies and extracts the pinned
+[Blood Web revision](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e)
+into the ignored cache. The optional `blood-web.js` bundle includes the
+upstream browser core, its license, selected View methods and our preview
+adapter. The site build also compiles the upstream counter offline against
+the same Blood standard library and motion package. It ships both the
+original source and the resulting Wasm in the Pages artifact.
+
+- Compiled islands go through Blood Web's `loadWasmInstance` and
+  `mountIsland`. They execute on the page and must be trusted.
+- For source previews, [the adapter](../src/blood-web.ts) omits recognized
+  native derive attributes and the `bw_call` wrapper, then appends
+  [the step function](../compiler/step.blood). It calls the app's own
+  initialization, event and draw functions. [ViewCore](../compiler/preview.blood)
+  records a limited list of view operations. The adapter converts these to
+  BWOP v4 and uses the upstream renderer and delegated events. An update
+  redraws the whole preview and restores button focus by key.
+- Each source island keeps a worker and Wasm instance. The first frame
+  returns a decimal `std.hot` handle and JSON separated by a colon.
+  The worker retains the handle as a string to preserve all 64 bits.
+  Later clicks call the exported `main` with an event input, reusing the
+  linked program, heap and previous state. Unmount terminates the worker.
+
+When updating Blood Web, verify the workspace toolchain, archive checksum,
+View and ButtonOptions signatures, BWOP encoding and event envelope. Test
+both islands in [the example](../examples/web/) and change the increment
+in the playground to check that edits execute locally.
+
 ## Updating Blood
 
 - Update the source commit, release URLs, versions and verified archive
@@ -54,7 +84,7 @@ in `dist/site/`. Both run the standalone script offered for download.
 Copy buttons use the public script URL so snippets work on a separate origin.
 
 The layout, mark, ink filters and typefaces come from the pinned
-[Blood website source](https://github.com/anomalyco/blood/tree/v0.0.26/site).
+[Blood website source](https://github.com/anomalyco/blood/tree/v0.0.28/site).
 The site build copies Anomaly's MIT notice and the OpenMono and Anton
 font licenses alongside the page. Keep those files with the site.
 

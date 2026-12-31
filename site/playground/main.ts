@@ -72,12 +72,29 @@ async function run() {
   const controller = new AbortController();
   active = controller;
   const options = { signal: controller.signal, filename: filename.textContent };
+  let interactive = false;
   runButton.textContent = "■ stop";
   status.textContent = "running…";
   output.replaceChildren();
   output.classList.remove("blood-error");
   const start = performance.now();
   try {
+    if (mode.value === "web") {
+      await window.BloodInline.mount(output, source.value, {
+        ...options,
+        onError(error) {
+          if (active !== controller) return;
+          stop();
+          status.textContent = "failed";
+          showDiagnostic(error);
+        }
+      });
+      if (active === controller) {
+        interactive = true;
+        status.textContent = "web preview";
+      }
+      return;
+    }
     const execute = mode.value === "test" ? window.BloodInline.test : window.BloodInline.run;
     const result = await execute(source.value, options);
     if (active !== controller) return;
@@ -86,7 +103,7 @@ async function run() {
   } catch (error) {
     if (active === controller) showDiagnostic(error);
   } finally {
-    if (active === controller) {
+    if (active === controller && !interactive) {
       status.textContent = output.classList.contains("blood-error") ? "failed" : `done · ${Math.round(performance.now() - start)} ms`;
       active = undefined;
       runButton.textContent = "▶ run";
@@ -106,19 +123,19 @@ function changed() {
 
 function loadExample() {
   const item = examples[example.selectedIndex];
-  filename.textContent = "main.blood";
+  filename.textContent = (item.web ?? "main") + ".blood";
   source.value = item.source;
-  mode.value = item.tests ? "test" : "run";
+  mode.value = item.web ? "web" : item.tests ? "test" : "run";
   highlight();
   changed();
   if (live.checked) void run();
 }
 
-function review(text: string, name: string, label: "Local file" | "Shared code", testing: boolean) {
+function review(text: string, name: string, label: "Local file" | "Shared code", selected: string) {
   live.checked = false;
   filename.textContent = name;
   source.value = text;
-  mode.value = testing ? "test" : "run";
+  mode.value = selected;
   if (example.length > examples.length) example.remove(examples.length);
   const custom = new Option(label);
   custom.disabled = true;
@@ -142,7 +159,9 @@ async function openFile(file: File) {
       notice.textContent = "Choose a nonempty Blood file without NUL bytes.";
       return;
     }
-    review(text, file.name, "Local file", /(?:^|[._-])tests?\.blood$/i.test(file.name));
+    const selected = /(?:^|[._-])tests?\.blood$/i.test(file.name) ? "test"
+      : /\bweb\.App\b/.test(text) ? "web" : "run";
+    review(text, file.name, "Local file", selected);
   } catch {
     notice.textContent = "Could not read this file.";
   }
@@ -200,12 +219,14 @@ document.querySelector("#copy")!.addEventListener("click", () => {
     notice.textContent = "This source contains HTML script delimiters. Download it and use src instead.";
     return;
   }
+  const web = mode.value === "web";
+  const attributes = web ? ' data-package="blood-web" data-mount="#app"' : mode.value === "test" ? " data-test" : "";
   const html = `<!doctype html>
 <meta charset="utf-8">
 <title>Blood Script</title>
 <script defer src="https://jakiestfu.github.io/blood-script/blood.js"></script>
 <body>
-<script type="text/blood"${mode.value === "test" ? " data-test" : ""}>
+${web ? '<div id="app"></div>\n' : ""}<script type="text/blood"${attributes}>
 ${source.value}
 </script>
 </body>`;
@@ -222,10 +243,11 @@ document.querySelector("#download")!.addEventListener("click", () => {
 function openLink() {
   const params = new URLSearchParams(location.hash.slice(1));
   if (!params.has("source")) {
-    example.selectedIndex = 0;
+    example.selectedIndex = Math.max(0, examples.findIndex(item => item.web === params.get("example")));
     return loadExample();
   }
-  review(params.get("source")!, "main.blood", "Shared code", params.get("mode") === "test");
+  const selected = params.get("mode");
+  review(params.get("source")!, "main.blood", "Shared code", selected === "web" || selected === "test" ? selected : "run");
 }
 
 examples.forEach(item => example.add(new Option(item.name)));

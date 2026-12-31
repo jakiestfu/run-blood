@@ -26,6 +26,7 @@
   ],
   "files": [
     "dist/index.js",
+    "dist/blood-web.js",
     "dist/index.d.ts",
     "dist/auto.js",
     "dist/auto.d.ts",

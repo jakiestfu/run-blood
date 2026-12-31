@@ -37,6 +37,7 @@ jobs:
           name: blood-script
           path: |
             dist/blood.js
+            dist/blood-web.js
             dist/compiler.wasm.gz
             dist/notices/
             LICENSE

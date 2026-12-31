@@ -40,7 +40,9 @@ export function compile(work: string, blood: string, sdk: string) {
   write("compiler/check/script.blood", adapter("workspace.blood")
     .replace("// INSERT_WORKSPACE", workspace).replace("// INSERT_CHECK", check));
   write("compiler/drive/script_link.blood", section("compiler/drive/defer_e2e_tests.blood",
-    "namespace blood.drive;", "priv fn dfr_run_entry") +
+    "namespace blood.drive;", "priv fn dfr_run_entry")
+      .replace("link_test_main(prog:", "link_test_main(preview: bool, prog:")
+      .replace("compiler.EntryAbi.Report", "if preview { compiler.EntryAbi.Library } else { compiler.EntryAbi.Report }") +
     section("compiler/drive/query_v2_tests.blood", "fn evidence_request()", "\ntest "));
   write("compiler/diag/script.blood", "namespace blood.diag;\n" +
     section("compiler/diag/render_tests.blood", "priv fn render_diag_human_names(", "priv fn render_diag_json_inner("));
@@ -86,8 +88,9 @@ export function compile(work: string, blood: string, sdk: string) {
   write("compiler/drive/script_library.blood",
     `namespace blood.drive\npriv fn script_library() -> Vec<(str, str)> { [\n${files}\n] }\n`);
 
+  // Export main for subsequent events in a mounted VM. WASI _start runs only once.
   const linker = resolve(work, "link.sh");
-  writeFileSync(linker, '#!/bin/sh\nexec "$WASM_LD" --allow-undefined --strip-all -z stack-size=16777216 --max-memory=536870912 "$@"\n', { mode: 0o755 });
+  writeFileSync(linker, '#!/bin/sh\nexec "$WASM_LD" --allow-undefined --export=main --strip-all -z stack-size=16777216 --max-memory=536870912 "$@"\n', { mode: 0o755 });
   execFileSync(blood, ["build", "blood.drive.script_main", "--dev", "--opt", "z",
     "--target", "wasm32-wasip1", "-o", "compiler.wasm"], {
     cwd: work, stdio: "inherit",

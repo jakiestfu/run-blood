@@ -21,10 +21,17 @@ priv fn script_source(source: str, parsed: blood.Surface) -> str {
 /// NUL separates mode, entry file and libraries. Only built-ins have std privileges.
 priv fn script_run(input: str) -> str {
     let parts = input.split("\u{0}")
+    let preview = parts[0] == "web"
     let testing = parts[0] == "test"
     let sources: Vec<str> = []
     let entries: Vec<str> = []
     try {
+        if parts[0] == "event" && parts.len() == 3 {
+            let handle = parts[1].parse_u64() ?? return "!Invalid handle."
+            let event = parts[2].parse_u64() ?? return "!Invalid event."
+            let frame = blood.eval.script_event(handle, event)?
+            return "+$frame"
+        }
         for i in 1..parts.len() {
             let source = parts[i]
             let parsed = try { blood.parse(source)? } catch {
@@ -46,13 +53,14 @@ priv fn script_run(input: str) -> str {
                 if entries.len() == 0 { return "!No tests found." }
             }
             if i == 1 && !testing {
-                entries.push("${parsed.ns}.main")
-                sources.push(script_source(source, parsed))
+                let name = if preview { "__blood_step" } else { "main" }
+                entries.push("${parsed.ns}.$name")
+                sources.push(if preview { source.clone() } else { script_source(source, parsed) })
             } else {
                 sources.push(source.clone())
             }
         }
-        blood.check.script_execute(script_library(), sources, entries, testing)?
+        blood.check.script_execute(script_library(), sources, entries, testing, preview)?
     } catch {
         blood.Rejected { diags } => {
             if diags.len() == 0 { return "!Duplicate declaration or invalid program." }

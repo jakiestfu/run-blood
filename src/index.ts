@@ -27,13 +27,27 @@ export interface TestReport {
   tests: TestResult[];
 }
 
+export interface BloodIsland {
+  unmount(): void;
+}
+
+export interface MountOptions extends RunOptions {
+  /** Island name for a compiled module. Defaults to the file stem. */
+  name?: string;
+  /** Errors in a later UI event, after mount() has resolved. */
+  onError?: (error: Error) => void;
+}
+
 export interface BloodRuntime {
+  /** Preview Blood Web source or mount a trusted precompiled .wasm URL. */
+  mount(root: HTMLElement, source: string | URL, options?: MountOptions): Promise<BloodIsland>;
   /** Run a program in an isolated browser worker. Rejects on diagnostics. */
   run(source: string, options?: RunOptions): Promise<string>;
   /** Run the entry file's unit tests. Assertion failures are returned in the report. */
   test(source: string, options?: RunOptions): Promise<TestReport>;
 }
 
-export const { run, test }: BloodRuntime = createRunner(() =>
-  fetch(new URL("./compiler.wasm.gz", import.meta.url))
+export const { run, test, mount }: BloodRuntime = createRunner(
+  () => fetch(new URL("./compiler.wasm.gz", import.meta.url)),
+  () => import("./blood-web.js")
 );

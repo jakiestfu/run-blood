@@ -6,7 +6,7 @@ function reply(result: Result) {
 self.onmessage = ({ data: { module, source } }: MessageEvent<Evaluation>) => {
   try {
     const encoder = new TextEncoder();
-    const input = encoder.encode(source);
+    let input = encoder.encode(source);
     const output = new Uint8Array(256 * 1024);
     let read = 0, written = 0;
     let memory: WebAssembly.Memory;
@@ -47,11 +47,37 @@ self.onmessage = ({ data: { module, source } }: MessageEvent<Evaluation>) => {
       }
     });
     memory = exports.memory as WebAssembly.Memory;
-    try { (exports._start as () => void)(); } catch (e) { if (e !== exit) throw e; }
     const decoder = new TextDecoder();
-    const response = decoder.decode(output.subarray(0, written));
-    if (response.startsWith("+")) return reply({ value: response.slice(1) });
-    throw Error(response.replace(/^!/, "") || "No compiler output.");
+    let handle = "";
+    function execute() {
+      read = written = 0;
+      try {
+        if (handle) {
+          // Re-enter the evaluator without repeating WASI startup.
+          const code = (exports.main as (argc: number, argv: number) => number)(0, 0);
+          if (code) throw Error("Compiler exit code " + code);
+        } else {
+          (exports._start as () => void)();
+        }
+      } catch (e) { if (e !== exit) throw e; }
+      const response = decoder.decode(output.subarray(0, written));
+      if (!response.startsWith("+")) throw Error(response.replace(/^!/, "") || "No compiler output.");
+      if (!source.startsWith("web\0")) return reply({ value: response.slice(1) });
+      const frame = /^\+(\d+):(.*)$/s.exec(response);
+      if (!frame) throw Error("Invalid Blood Web response.");
+      handle = frame[1];
+      reply({ value: frame[2] });
+    }
+    self.onmessage = ({ data }: MessageEvent<number>) => {
+      try {
+        if (!handle || !Number.isSafeInteger(data) || data < 0) throw Error("Invalid Blood Web event.");
+        input = encoder.encode(["event", handle, data].join("\0"));
+        execute();
+      } catch (error) {
+        reply({ error: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    execute();
   } catch (error) {
     reply({ error: error instanceof Error ? error.message : String(error) });
   }

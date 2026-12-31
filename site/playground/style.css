@@ -42,13 +42,13 @@ section + section { border-left: 1px solid #563138; }
 .keyword { color: #ff526a; }
 .number { color: #dca790; }
 .comment { color: #9d858a; }
-#output { padding: 18px; overflow: auto; line-height: 1.7; }
+#output { white-space: pre-wrap; overflow-wrap: anywhere; padding: 18px; overflow: auto; line-height: 1.7; }
 .blood-error { color: #ff687b; }
 mark { background: #ff526a; color: black; }
-#output button { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; width: 100%; color: inherit; }
-#output button::before { content: "↖ jump to source"; display: block; font-size: .85em; color: #d1bc8c; }
-#output button::after { content: ""; }
-#output button:hover::before, #output button:focus-visible::before { text-decoration: underline; }
+#output.blood-error button { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; width: 100%; color: inherit; }
+#output.blood-error button::before { content: "↖ jump to source"; display: block; font-size: .85em; color: #d1bc8c; }
+#output.blood-error button::after { content: ""; }
+#output.blood-error button:hover::before, #output.blood-error button:focus-visible::before { text-decoration: underline; }
 #notice { min-height: 1.65em; margin-top: -10px; color: #d1bc8c; }
 @media (max-width: 860px) {
   kbd { display: none; }
@@ -75,3 +75,15 @@ mark { background: #ff526a; color: black; }
   footer button::before, footer button::after { content: ""; }
   footer { justify-content: space-between; }
 }
+#output[data-bw-hydrated] { white-space: normal; }
+#output[data-bw-hydrated] button {
+  padding: .3em .8em;
+  background: #dc1f3a;
+  color: #0a0a0a;
+  font-weight: 700;
+  margin: .3em;
+}
+#output[data-bw-hydrated] button:hover { background: #ff526a; }
+#output[data-bw-hydrated] button::before, #output[data-bw-hydrated] button::after { content: ""; }
+#output .counter, #output .score { margin: 2em auto; text-align: center; }
+#output .counter__val, #output .points { font-size: 2em; padding: 0 .5em; vertical-align: middle; }

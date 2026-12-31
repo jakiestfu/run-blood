@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blood Web in Blood Script</title>
+<script defer src="../../dist/blood.js"></script>
+<body>
+  <h2>Editable Blood source</h2>
+  <div id="score"></div>
+  <script type="text/blood" data-package="blood-web" data-mount="#score" src="./score.blood"></script>
+
+  <h2>Official counter from source</h2>
+  <div id="preview"></div>
+  <script type="text/blood" data-package="blood-web" data-mount="#preview" src="../../dist/site/counter.blood"></script>
+
+  <h2>Official compiled counter</h2>
+  <div id="compiled"></div>
+  <script type="text/blood" data-package="blood-web" data-mount="#compiled" src="../../dist/site/counter.wasm"></script>
+</body>

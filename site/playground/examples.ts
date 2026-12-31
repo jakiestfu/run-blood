@@ -1,3 +1,6 @@
+declare const COUNTER_SOURCE: string;
+declare const SCORE_SOURCE: string;
+
 export const examples = [
   {
     name: "Hello Blood",
@@ -12,6 +15,8 @@ pub fn main() -> str {
     out
 }`
   },
+  { name: "Web counter", web: "counter", source: COUNTER_SOURCE },
+  { name: "Web score", web: "score", source: SCORE_SOURCE },
   {
     name: "Dice & JSON",
     source: `namespace dice

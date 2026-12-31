@@ -1,3 +1,4 @@
+import { buildCounter } from "./web.ts";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { extractSource } from "./engine.ts";
@@ -17,6 +18,8 @@ await copyFile(assets + "/site/public/favicon.svg", output + "/favicon.svg");
 await copyFile("dist/notices/LICENSE", output + "/ANOMALY-LICENSE.txt");
 await copyFile("LICENSE", output + "/LICENSE");
 await copyFile("dist/blood.js", output + "/blood.js");
+await copyFile("dist/blood-web.js", output + "/blood-web.js");
+await buildCounter(output);
 await copyFile("site/style.css", output + "/style.css");
 const builder = await readFile(assets + "/site/builder/main.blood", "utf8");
 const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
@@ -27,5 +30,12 @@ await copyFile("site/playground/style.css", output + "/playground/style.css");
 for (const [path, script] of [["", "site"], ["playground/", "playground"]]) {
   const html = await readFile("site/" + path + "index.html", "utf8");
   await writeFile(output + "/" + path + "index.html", html.replace("<!-- INK_FILTERS -->", JSON.parse(filters[1])));
-  await build({ entryPoints: ["site/" + path + "main.ts"], bundle: true, outfile: output + "/" + path + script + ".js" });
+  const webExample = path ? {
+    banner: { js: "/*!\n" + await readFile(output + "/BLOOD-WEB-LICENSE.txt", "utf8") + "\n*/" },
+    define: {
+      COUNTER_SOURCE: JSON.stringify(await readFile(output + "/counter.blood", "utf8")),
+      SCORE_SOURCE: JSON.stringify(await readFile("examples/web/score.blood", "utf8"))
+    }
+  } : {};
+  await build({ ...webExample, entryPoints: ["site/" + path + "main.ts"], bundle: true, outfile: output + "/" + path + script + ".js" });
 }
