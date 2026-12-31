@@ -4,7 +4,7 @@
 
 **The easiest way to run Blood in the browser.**
 
-[Playground](https://jakiestfu.github.io/blood-script/playground/) · [Website](https://jakiestfu.github.io/blood-script/) · [Get started](#get-started) · [JavaScript API](#javascript-api) · [Examples](examples/) · [Download](https://jakiestfu.github.io/blood-script/blood.js)
+[Playground](https://jakiestfu.github.io/blood-script/playground/) · [Website](https://jakiestfu.github.io/blood-script/) · [Get started](#get-started) · [Feature matrix](#feature-matrix) · [JavaScript API](#javascript-api) · [Examples](examples/) · [Download](https://jakiestfu.github.io/blood-script/blood.js)
 
 </div>
 
@@ -37,6 +37,35 @@ to edit a program, run tests, download a `.blood` file or copy a complete
 HTML page. Press **Ctrl/⌘ + Enter** to run manually. Shared links put the
 source and mode in the URL fragment. Anyone with the link can read the
 source. Shared programs open paused.
+
+## Feature matrix
+
+| Feature | Status | What works today |
+| --- | --- | --- |
+| [Standalone script](#get-started) | Supported | Load `blood.js` and run inline `text/blood` programs in a worker. |
+| [External files](#load-blood-files) | Supported | Use `src` for programs, libraries and tests. Cross-origin files require CORS. |
+| [Multi-file programs](examples/files/) | Supported | Share declarations with later tags using `data-library`, or pass `libraries` from JavaScript. |
+| [JavaScript API](#javascript-api) | Supported | `run()` returns text and `test()` returns individual verdicts and totals. Both support TypeScript. |
+| [Playground](https://jakiestfu.github.io/blood-script/playground/) | Supported | Edit one file, run examples and tests, share a link, copy HTML or download source. |
+| [Diagnostics](#runtime-behavior) | Partial | Errors show the file, line, column and highlighted excerpt when Blood supplies a source range. |
+| [Native tests](#run-tests) | Partial | Parameterless unit tests run in the entry file. Property and parameterized tests are unsupported. |
+| [Standard library](#browser-standard-library) | Partial | Text, vectors, numbers, JSON encoding, calendar math, seeded randomness and captured output. |
+| [npm distribution](#use-with-a-bundler) | Partial | A local tarball works with Vite. The package is unpublished. |
+| [Direct browser access](#limits) | Unsupported | Blood runs in a worker. The host page handles the DOM, events and network requests. |
+
+### Proposed improvements
+
+These are ranked by expected usefulness for the amount of code involved.
+The API names are suggestions. As each feature ships, move it into the
+matrix above and link its example or [browser test](test/browser.test.ts).
+
+| Priority | Feature | Done when |
+| --- | --- | --- |
+| 1 | Choose an output element | `data-output="#answer"` writes plain text into an existing element. Tags without it keep their default output. |
+| 2 | Listen for results | A page can listen for `blood:result` and `blood:error` on a script tag and receive the value, test report or error. |
+| 3 | Jump to an error | Clicking a playground diagnostic selects the offending source when a range is available. |
+| 4 | Open a local file | The playground opens a downloaded `.blood` file for review with live execution paused. |
+| 5 | Cancel a run | A playground Stop button and an `AbortSignal` option for `run()` and `test()` stop one execution without affecting other runs. |
 
 ## Load Blood files
 
