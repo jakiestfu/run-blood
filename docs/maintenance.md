@@ -90,22 +90,53 @@ and scans the page. The compiler URL resolves against `index.js`, and
 and `notices/` together. The classic `blood.js` bundle still embeds the
 compiler. Never include both loaders on the same page.
 
-To cut a stable release, update the package version and the pinned URLs in
-the [guide](README.md). Run the build, tests and packaging checks above on
-the release commit. Use the same tested archive for GitHub and npm.
+### npm setup
+
+The 0.1.0 archive is distributed through GitHub. The existing npm package
+`bloodscript` belongs to another project. Check [npm's naming rules](https://blog.npmjs.org/post/168978377570/new-package-moniker-rules.html)
+before the first registry release. A missing exact name can still conflict
+with a punctuation variant.
+
+The [Publish to npm workflow](../.github/workflows/publish.yml) uses
+[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
+The first registry release requires an authenticated maintainer. Set
+`archive` to the local tarball path, starting with `./`. Publish it
+from the release commit, then authorize this repository
+and workflow for future releases with the [npm CLI](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
+
+```sh
+npm whoami
+npm publish "$archive" --access public
+npm trust github --repo jakiestfu/blood-script --file publish.yml --allow-publish
+npm trust list
+```
+
+Never put an npm token in Git. The workflow requests a short-lived identity
+from GitHub Actions. Keep the workflow filename and repository in sync with
+the trusted publisher on npm.
+
+### Stable releases
+
+Update the package version and pinned URLs in the [guide](README.md).
+Run the build and tests above on the release commit. Upload exactly one
+package archive with each stable release.
 
 ```sh
 version=$(node -p 'require("./package.json").version')
 archive="./dist/blood-script-$version.tgz"
+pnpm pack --out "$archive"
 npm publish "$archive" --dry-run --access public
 gh release create "v$version" "$archive" --target "$(git rev-parse HEAD)" --generate-notes
 gh workflow run pages.yml --ref main
 ```
 
-Once signed in to the intended npm account, check `npm whoami`, publish
-with `npm publish "$archive" --access public`, and verify the version with
-`npm view "blood-script@$version" version`. Never put registry tokens in Git.
-Check the GitHub release download and the versioned loader in a clean browser.
+Publishing a stable GitHub release triggers the workflow. It validates the
+archive against the tagged manifest, publishes with provenance and checks
+npm's integrity value against the uploaded bytes. Rerunning a published
+version only checks whether the archives match. Drafts, prereleases and
+ordinary pushes do not publish. For a manual check, select **Publish to npm**
+in Actions, run from `main`, enter a stable tag and leave **dry_run** enabled.
+Check the GitHub release download and versioned loader in a clean browser.
 
 ## GitHub Pages
 

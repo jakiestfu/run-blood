@@ -1,0 +1,71 @@
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag (vX.Y.Z)
+        required: true
+        type: string
+      dry_run:
+        description: Validate the release without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: npm-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'release' && !github.event.release.prerelease)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Download the stable GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" == false ]]
+          gh api "repos/$GH_REPO/contents/package.json?ref=$TAG" -H 'Accept: application/vnd.github.raw+json' > tagged.json
+          name=$(jq -er --arg tag "$TAG" 'select(("v" + .version) == $tag) |
+            .name | select(test("^(@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$"))' tagged.json)
+          gh release download "$TAG" --pattern "*.tgz" --output package.tgz
+          tar -xOf package.tgz package/package.json | jq -e --arg tag "$TAG" --arg name "$name" --arg repo "$GH_REPO" '
+            .name == $name and ("v" + .version) == $tag and
+            .repository.url == ("git+https://github.com/" + $repo + ".git")'
+          echo "PACKAGE_NAME=$name" >> "$GITHUB_ENV"
+      - name: Publish the same archive using npm trusted publishing
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [[ "$DRY_RUN" == true ]]; then
+            npm publish ./package.tgz --access public --ignore-scripts --dry-run
+            exit 0
+          fi
+          version="${TAG#v}"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/${PACKAGE_NAME//\//%2f}/$version")
+          case "$status" in
+            404) npm publish ./package.tgz --access public --ignore-scripts --provenance ;;
+            200) echo "Checking already published $PACKAGE_NAME@$version" ;;
+            *) echo "npm metadata request failed (HTTP $status)" >&2; exit 1 ;;
+          esac
+          expected="sha512-$(openssl dgst -sha512 -binary package.tgz | openssl base64 -A)"
+          actual=$(npm view "$PACKAGE_NAME@$version" dist.integrity --prefer-online)
+          [[ "$actual" == "$expected" ]] || { echo 'Registry archive differs from release' >&2; exit 1; }

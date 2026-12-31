@@ -222,7 +222,9 @@ as `signal` to unmount, and `onError` handles subsequent preview errors.
 Download [blood-script-0.1.0.tgz](https://github.com/jakiestfu/blood-script/releases/download/v0.1.0/blood-script-0.1.0.tgz)
 from the [GitHub release](https://github.com/jakiestfu/blood-script/releases/tag/v0.1.0)
 into your project folder. Install the local archive with npm. The package
-name is `blood-script`. Registry publication is pending.
+name inside the 0.1.0 archive is `blood-script`. This version is available
+from GitHub. The similarly named `bloodscript` on npm installs a different
+language and compiler.
 
 ```sh
 npm install ./blood-script-0.1.0.tgz

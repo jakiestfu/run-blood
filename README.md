@@ -79,6 +79,13 @@ Yes. Blood's compiler and evaluator run as WebAssembly in a worker. Source
 runs use an interpreter and a subset of the standard library. They do not
 predict native performance.
 
+**Is this the `bloodscript` package on npm?**
+
+No. [BloodScript](https://github.com/Indosaram/bloodscript) is a separate
+language with a compiler written in Blood. This project runs `.blood`
+source directly. See the [installation guide](docs/README.md#use-with-a-bundler)
+for the current package.
+
 **Does every visitor download the compiler?**
 
 The lightweight loader fetches it on the first source run. A compiled
