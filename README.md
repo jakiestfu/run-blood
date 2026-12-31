@@ -33,11 +33,12 @@ Blood Script's integration. They do not describe limitations of the upstream pro
 - [x] Inline and external `.blood` scripts on static pages
 - [x] Lightweight module loader with on-demand compiler loading
 - [x] Single-file standalone runtime with the compiler included
-- [x] [Installable npm tarball and TypeScript API](docs/README.md#use-with-a-bundler) for bundlers
+- [x] [Installable `run-blood` tarball](docs/README.md#use-with-a-bundler)
+- [ ] Install by name from the public npm registry
+- [x] [TypeScript API and automatic script loading](docs/README.md#use-with-a-bundler) for bundlers
 - [x] Browser workers, cancellation, output targets and DOM events
 - [x] [Editable embeds](docs/README.md#playground-and-embeds) and shareable URLs for programs, tests and Web previews
 - [x] Local file editing, diagnostic jumps, HTML export and source downloads
-- [ ] Install by name from the public npm registry
 - [ ] Multi-file editing and sharing in the playground
 
 ### Running Blood source
@@ -83,7 +84,7 @@ predict native performance.
 
 No. [BloodScript](https://github.com/Indosaram/bloodscript) is a separate
 language with a compiler written in Blood. This project runs `.blood`
-source directly. See the [installation guide](docs/README.md#use-with-a-bundler)
+source directly. Its package name is `run-blood`. See the [installation guide](docs/README.md#use-with-a-bundler)
 for the current package.
 
 **Does every visitor download the compiler?**

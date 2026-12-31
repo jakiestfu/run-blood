@@ -204,7 +204,7 @@ island handle in `event.detail` and `blood:error` on failure. Call
 instance. Mounting again on the same element replaces the previous island.
 
 ```ts
-import { mount } from "blood-script";
+import { mount } from "run-blood";
 
 const root = document.querySelector<HTMLElement>("#app")!;
 const response = await fetch("./score.blood");
@@ -219,23 +219,30 @@ as `signal` to unmount, and `onError` handles subsequent preview errors.
 
 ## Use with a bundler
 
-Download [blood-script-0.1.0.tgz](https://github.com/jakiestfu/blood-script/releases/download/v0.1.0/blood-script-0.1.0.tgz)
-from the [GitHub release](https://github.com/jakiestfu/blood-script/releases/tag/v0.1.0)
-into your project folder. Install the local archive with npm. The package
-name inside the 0.1.0 archive is `blood-script`. This version is available
-from GitHub. The similarly named `bloodscript` on npm installs a different
-language and compiler.
+Blood Script's package name is `run-blood`. While registry publication is
+pending, install the tested package from a local checkout. After following
+[the build instructions](#build-for-a-public-site), run this in the repository.
 
 ```sh
-npm install ./blood-script-0.1.0.tgz
+pnpm pack --pack-destination dist
 ```
+
+Then install the archive in your application.
+
+```sh
+npm install /path/to/blood-script/dist/run-blood-0.1.1.tgz
+```
+
+If you installed the original GitHub 0.1.0 tarball, replace the
+`blood-script` dependency and imports with `run-blood`. The browser global
+remains `window.BloodInline`. Existing script tags and shared links still work.
 
 Run `pnpm dev` to try the [Vite example](../examples/vite) in this repository.
 For the same inline tag behavior as the standalone script, add this import
 to your browser entry point.
 
 ```ts
-import "blood-script/auto";
+import "run-blood/auto";
 ```
 
 ### JavaScript API
@@ -244,7 +251,7 @@ For a button or editor, import the programmatic API. This entry leaves
 the DOM and globals alone.
 
 ```ts
-import { run } from "blood-script";
+import { run } from "run-blood";
 
 const result = await run(`
   namespace math
@@ -257,7 +264,7 @@ Both `run` and `test` accept optional filenames and libraries. Pass the
 source text for each file. The names identify files in diagnostics.
 
 ```ts
-import { run, test } from "blood-script";
+import { run, test } from "run-blood";
 
 const libraries = {
   "math.blood": "namespace math\npub fn double(n: i64) -> i64 { n * 2 }"
@@ -285,7 +292,7 @@ Pass a signal to either `run` or `test`. Aborting stops that invocation
 even while it waits for the shared compiler. Other callers can keep running.
 
 ```ts
-import { run } from "blood-script";
+import { run } from "run-blood";
 
 const controller = new AbortController();
 const source = "namespace app\npub fn main() -> i64 { 6 * 7 }";
@@ -333,7 +340,7 @@ Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
 
 ## Runtime behavior
 
-- The module loader, standalone script and `blood-script/auto` install
+- The module loader, standalone script and `run-blood/auto` install
   `run`, `test` and `mount` on `window.BloodInline` and scan the page
   once when the DOM is ready. Programs need a namespace and public `main`.
 - Tags run in order. By default each result appears as plain text in a
