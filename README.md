@@ -34,8 +34,14 @@ Web Worker. Your code stays in the browser.
 
 Try the [playground](https://jakiestfu.github.io/blood-script/playground/)
 to edit a program, run tests, download a `.blood` file or copy a complete
-HTML page. Press **Ctrl/⌘ + Enter** to run manually. Shared links put the
-source and mode in the URL fragment. Anyone with the link can read the
+HTML page. Use **Open file** or drop a `.blood` file onto the editor.
+Local files open paused and stay in your browser. Files named like
+`math_tests.blood` open in test mode. Press **Ctrl/⌘ + Enter** to run,
+then **Stop** or **Esc** to cancel. Click a diagnostic marked **jump to
+source** to select the offending code.
+
+Shared links put the source and mode in the URL fragment.
+Anyone with the link can read the
 source. Shared programs open paused.
 
 ## Feature matrix
@@ -43,29 +49,51 @@ source. Shared programs open paused.
 | Feature | Status | What works today |
 | --- | --- | --- |
 | [Standalone script](#get-started) | Supported | Load `blood.js` and run inline `text/blood` programs in a worker. |
+| [Output targets](#connect-to-a-page) | Supported | Set `data-output` to a CSS selector to choose where a result appears. |
+| [Script events](#connect-to-a-page) | Supported | Receive results, test reports and errors on the script or a parent element. |
 | [External files](#load-blood-files) | Supported | Use `src` for programs, libraries and tests. Cross-origin files require CORS. |
 | [Multi-file programs](examples/files/) | Supported | Share declarations with later tags using `data-library`, or pass `libraries` from JavaScript. |
 | [JavaScript API](#javascript-api) | Supported | `run()` returns text and `test()` returns individual verdicts and totals. Both support TypeScript. |
-| [Playground](https://jakiestfu.github.io/blood-script/playground/) | Supported | Edit one file, run examples and tests, share a link, copy HTML or download source. |
-| [Diagnostics](#runtime-behavior) | Partial | Errors show the file, line, column and highlighted excerpt when Blood supplies a source range. |
+| [Cancellation](#cancel-a-run) | Supported | Stop a program or test suite with an `AbortSignal` or the playground Stop button. |
+| [Playground](https://jakiestfu.github.io/blood-script/playground/) | Supported | Edit one file, run examples and tests, share a link and copy HTML. |
+| [Local files](#get-started) | Supported | Open, drop and download a `.blood` file in the playground. |
+| [Jump to source](#get-started) | Supported | Select the diagnostic range in the editor with a click or keyboard activation. |
+| [Diagnostics](#runtime-behavior) | Partial | File, line, column and highlighted excerpts depend on the compiler supplying a range. |
 | [Native tests](#run-tests) | Partial | Parameterless unit tests run in the entry file. Property and parameterized tests are unsupported. |
 | [Standard library](#browser-standard-library) | Partial | Text, vectors, numbers, JSON encoding, calendar math, seeded randomness and captured output. |
 | [npm distribution](#use-with-a-bundler) | Partial | A local tarball works with Vite. The package is unpublished. |
 | [Direct browser access](#limits) | Unsupported | Blood runs in a worker. The host page handles the DOM, events and network requests. |
 
-### Proposed improvements
+## Connect to a page
 
-These are ranked by expected usefulness for the amount of code involved.
-The API names are suggestions. As each feature ships, move it into the
-matrix above and link its example or [browser test](test/browser.test.ts).
+Use `data-output` to write plain text into the first matching element.
+Attach listeners before the runtime scans the page.
 
-| Priority | Feature | Done when |
-| --- | --- | --- |
-| 1 | Choose an output element | `data-output="#answer"` writes plain text into an existing element. Tags without it keep their default output. |
-| 2 | Listen for results | A page can listen for `blood:result` and `blood:error` on a script tag and receive the value, test report or error. |
-| 3 | Jump to an error | Clicking a playground diagnostic selects the offending source when a range is available. |
-| 4 | Open a local file | The playground opens a downloaded `.blood` file for review with live execution paused. |
-| 5 | Cancel a run | A playground Stop button and an `AbortSignal` option for `run()` and `test()` stop one execution without affecting other runs. |
+```html
+<script defer src="https://jakiestfu.github.io/blood-script/blood.js"></script>
+<body>
+  <h1 id="answer" aria-live="polite"></h1>
+  <script type="text/blood" id="demo" data-output="#answer">
+    namespace hello
+    pub fn main() -> str { "Hello from Blood!" }
+  </script>
+  <script>
+    const demo = document.querySelector("#demo");
+    demo.addEventListener("blood:result", event => console.log(event.detail));
+    demo.addEventListener("blood:error", event => console.error(event.detail.message));
+  </script>
+</body>
+```
+
+Choose an existing text container whose contents can be replaced. Missing,
+invalid or unsafe targets produce an error beside the script. Without
+`data-output`, the runtime creates the usual output block.
+
+Both events bubble from the script tag after rendering. A `blood:result`
+event carries the result string or the entire test report in `event.detail`,
+including failed assertions. A `blood:error` event carries the error for
+loading, compilation or execution failures. Successful library tags are
+silent. Direct JavaScript calls return promises without dispatching events.
 
 ## Load Blood files
 
@@ -197,15 +225,39 @@ The first valid call loads the asset from your site. Calls share the
 compiled module and can retry a failed load. Keep `dist/notices/` with
 the compiler when distributing it separately.
 
+### Cancel a run
+
+Pass a signal to either `run` or `test`. Aborting stops that invocation
+even while it waits for the shared compiler. Other callers can keep running.
+
+```ts
+import { run } from "blood-script";
+
+const controller = new AbortController();
+const source = "namespace app\npub fn main() -> i64 { 6 * 7 }";
+const pending = run(source, { signal: controller.signal });
+controller.abort();
+try {
+  await pending;
+} catch (error) {
+  if (error !== controller.signal.reason) throw error;
+}
+```
+
+The promise rejects with the signal's reason, which defaults to an
+`AbortError`. Use a fresh controller for the next run.
+
 ## Runtime behavior
 
 - The standalone script and `blood-script/auto` install
   `window.BloodInline.run` and `window.BloodInline.test` and scan the page
   once when the DOM is ready. Programs need a namespace and public `main`.
-- Tags run in order. Each result appears as plain text in a
+- Tags run in order. By default each result appears as plain text in a
   `<pre class="blood-output">` after its tag. Errors add the `blood-error`
   class. When the compiler provides a source range, the diagnostic includes
-  the filename, line, column, highlighted source and caret. A failed program
+  the filename, line, column, highlighted source and caret. The optional
+  `error.location` provides `filename`, one-based `line` and `column`, and
+  UTF-16 offsets `start` and `end` for `setSelectionRange`. A failed program
   leaves later tags free to run. A failed library fetch blocks dependent tags.
 - `run(source)` returns a `Promise<string>` and rejects on invalid input,
   compiler diagnostics or worker failure. Call it for dynamically added

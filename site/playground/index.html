@@ -31,7 +31,12 @@
     </div>
     <div class="workspace">
       <section>
-        <div class="heading"><h2>main.blood</h2><label><input id="live" type="checkbox" checked> live</label></div>
+        <div class="heading">
+          <h2 id="filename">main.blood</h2>
+          <button id="open" type="button">open file</button>
+          <input type="file" id="file" accept=".blood" hidden>
+          <label><input id="live" type="checkbox" checked> live</label>
+        </div>
         <div class="editor">
           <pre id="lines" aria-hidden="true"></pre>
           <pre id="syntax" aria-hidden="true"></pre>

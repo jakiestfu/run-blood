@@ -1,3 +1,4 @@
+import type { BloodError } from "../../src/index.js";
 import { showError, showTests } from "../../src/display.js";
 import { examples } from "./examples.ts";
 
@@ -33,50 +34,71 @@ function highlight() {
   syncScroll();
 }
 
-// Edits during execution supersede the old result. Only one worker runs at a time.
-let revision = 0;
+const runButton = document.querySelector<HTMLButtonElement>("#run")!;
+const filename = document.querySelector("#filename")!;
+const picker = document.querySelector<HTMLInputElement>("#file")!;
+let active: AbortController | undefined;
 let timer: number;
-let busy = false;
-let pending = false;
+let revision = 0;
+
+function stop() {
+  clearTimeout(timer);
+  active?.abort();
+  active = undefined;
+  runButton.textContent = "▶ run";
+  status.textContent = "stopped";
+}
+
+function showDiagnostic(error: unknown) {
+  const location = (error as BloodError)?.location;
+  if (!location) return showError(output, error);
+  const jump = document.createElement("button");
+  jump.type = "button";
+  jump.title = "Jump to source";
+  showError(jump, error);
+  output.classList.add("blood-error");
+  output.replaceChildren(jump);
+  jump.addEventListener("click", () => {
+    source.focus();
+    source.setSelectionRange(location.start, location.end);
+    const height = parseFloat(getComputedStyle(source).lineHeight);
+    source.scrollTop = (location.line - 1) * height - source.clientHeight / 2;
+    syncScroll();
+  });
+}
 
 async function run() {
-  clearTimeout(timer);
-  if (busy) {
-    pending = true;
-    return;
-  }
-  busy = true;
-  const current = revision;
+  stop();
+  const controller = new AbortController();
+  active = controller;
+  const options = { signal: controller.signal, filename: filename.textContent };
+  runButton.textContent = "■ stop";
   status.textContent = "running…";
   output.replaceChildren();
   output.classList.remove("blood-error");
   const start = performance.now();
   try {
-    if (mode.value === "test") {
-      const result = await window.BloodInline.test(source.value);
-      if (current === revision) showTests(output, result);
-    } else {
-      const result = await window.BloodInline.run(source.value);
-      if (current === revision) output.textContent = result;
-    }
+    const execute = mode.value === "test" ? window.BloodInline.test : window.BloodInline.run;
+    const result = await execute(source.value, options);
+    if (active !== controller) return;
+    if (typeof result === "string") output.textContent = result;
+    else showTests(output, result);
   } catch (error) {
-    if (current === revision) showError(output, error);
+    if (active === controller) showDiagnostic(error);
   } finally {
-    if (current === revision) {
+    if (active === controller) {
       status.textContent = output.classList.contains("blood-error") ? "failed" : `done · ${Math.round(performance.now() - start)} ms`;
-    }
-    busy = false;
-    if (pending) {
-      pending = false;
-      void run();
+      active = undefined;
+      runButton.textContent = "▶ run";
     }
   }
 }
 
 function changed() {
   revision++;
-  pending = false;
-  clearTimeout(timer);
+  stop();
+  output.replaceChildren();
+  output.classList.remove("blood-error");
   status.textContent = live.checked ? "waiting…" : "paused";
   notice.textContent = "";
   if (live.checked) timer = window.setTimeout(run, 450);
@@ -84,25 +106,78 @@ function changed() {
 
 function loadExample() {
   const item = examples[example.selectedIndex];
+  filename.textContent = "main.blood";
   source.value = item.source;
   mode.value = item.tests ? "test" : "run";
   highlight();
   changed();
   if (live.checked) void run();
-  else output.replaceChildren();
 }
+
+function review(text: string, name: string, label: "Local file" | "Shared code", testing: boolean) {
+  live.checked = false;
+  filename.textContent = name;
+  source.value = text;
+  mode.value = testing ? "test" : "run";
+  if (example.length > examples.length) example.remove(examples.length);
+  const custom = new Option(label);
+  custom.disabled = true;
+  example.add(custom);
+  example.selectedIndex = examples.length;
+  highlight();
+  changed();
+  output.textContent = `Review this ${label === "Local file" ? "local file" : "shared source"}, then press run.`;
+}
+
+async function openFile(file: File) {
+  if (!/\.blood$/i.test(file.name) || file.size > 65536) {
+    notice.textContent = "Choose a .blood file up to 64 KiB.";
+    return;
+  }
+  const current = ++revision;
+  try {
+    const text = await file.text();
+    if (current !== revision) return;
+    if (!text.trim() || text.includes("\0")) {
+      notice.textContent = "Choose a nonempty Blood file without NUL bytes.";
+      return;
+    }
+    review(text, file.name, "Local file", /(?:^|[._-])tests?\.blood$/i.test(file.name));
+  } catch {
+    notice.textContent = "Could not read this file.";
+  }
+}
+
+document.querySelector("#open")!.addEventListener("click", () => picker.click());
+picker.addEventListener("change", () => {
+  const file = picker.files?.[0];
+  picker.value = "";
+  if (file) void openFile(file);
+});
+source.addEventListener("dragover", event => {
+  if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+});
+source.addEventListener("drop", event => {
+  const file = event.dataTransfer?.files[0];
+  if (!file) return;
+  event.preventDefault();
+  void openFile(file);
+});
 
 source.addEventListener("scroll", syncScroll);
 source.addEventListener("input", () => { highlight(); changed(); });
 live.addEventListener("change", changed);
 mode.addEventListener("change", changed);
 example.addEventListener("change", loadExample);
-document.querySelector("#run")!.addEventListener("click", run);
+runButton.addEventListener("click", () => {
+  if (active) stop();
+  else void run();
+});
 document.addEventListener("keydown", event => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     void run();
-  }
+  } else if (event.key === "Escape" && active) stop();
 });
 
 async function copy(text: string, message: string) {
@@ -139,7 +214,7 @@ ${source.value}
 document.querySelector("#download")!.addEventListener("click", () => {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([source.value], { type: "text/plain;charset=utf-8" }));
-  link.download = "main.blood";
+  link.download = filename.textContent;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
@@ -150,18 +225,7 @@ function openLink() {
     example.selectedIndex = 0;
     return loadExample();
   }
-  live.checked = false;
-  source.value = params.get("source")!;
-  mode.value = params.get("mode") === "test" ? "test" : "run";
-  if (example.length === examples.length) {
-    const shared = new Option("Shared code");
-    shared.disabled = true;
-    example.add(shared);
-  }
-  example.selectedIndex = examples.length;
-  highlight();
-  changed();
-  output.textContent = "Review this shared source, then press run.";
+  review(params.get("source")!, "main.blood", "Shared code", params.get("mode") === "test");
 }
 
 examples.forEach(item => example.add(new Option(item.name)));

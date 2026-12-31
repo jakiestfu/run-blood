@@ -250,3 +250,144 @@ test("playground examples, editing, tests, sharing, HTML export and download", a
   await page.goto("https://example.test/copied");
   assert.match((await outputs(page, 1))[0], /FAIL  math.doubles.*assertion_failed/);
 });
+
+test("data-output routes plain text and bubbling events identify results and errors", { timeout: 20000 }, async t => {
+  const page = await openPage(t, "empty.html");
+  const events = await page.evaluate(async () => {
+    document.body.innerHTML = `
+      <h1 id="answer"></h1><pre id="report"></pre>
+      <script id="hello" type="text/blood" data-output="#answer">
+        namespace hello
+        pub fn main() -> str { "<em>hello</em>" }
+      </script>
+      <script id="checks" type="text/blood" data-output="#report" data-test>
+        namespace checks
+        test "failure" { assert false }
+      </script>
+      <script id="missing" type="text/blood" data-output="#nowhere">ignored</script>
+      <script id="invalid" type="text/blood" data-output="[">ignored</script>
+      <script id="bad" type="text/blood">
+        namespace bad
+        pub fn main() -> i64 { "no" }
+      </script>
+      <script id="after" type="text/blood">
+        namespace after
+        pub fn main() -> i64 { 42 }
+      </script>`;
+    const events: unknown[] = [];
+    const done = new Promise<void>(resolve => {
+      document.addEventListener("blood:result", event => {
+        const id = (event.target as HTMLElement).id;
+        events.push([id, typeof event.detail === "string" ? event.detail : event.detail.failed]);
+        if (id === "after") resolve();
+      });
+      document.addEventListener("blood:error", event => {
+        events.push([(event.target as HTMLElement).id, event.detail instanceof Error, event.detail.location?.line ?? null]);
+      });
+      document.querySelector<HTMLScriptElement>("#hello")!.addEventListener("blood:result", () => {
+        events.push(document.querySelector("#answer")!.textContent);
+      });
+    });
+    await import("/dist/auto.js");
+    await done;
+    return events;
+  });
+  assert.deepEqual(events, [
+    "<em>hello</em>", ["hello", "<em>hello</em>"], ["checks", 1], ["missing", true, null],
+    ["invalid", true, null], ["bad", true, 3], ["after", "42"]
+  ]);
+  assert.equal(await page.locator("#answer em").count(), 0);
+  assert.match(await page.locator("#report.blood-tests.blood-error").innerText(), /1 failed/);
+  assert.equal(await page.locator(".blood-output").count(), 4);
+  assert.equal(await page.locator(".blood-output").last().textContent(), "42");
+});
+
+test("cancellation during compiler loading leaves concurrent callers intact", async t => {
+  const page = await openPage(t, "empty.html");
+  let requests = 0;
+  await page.route("**/compiler.wasm.gz", async route => {
+    requests++;
+    await page.evaluate(() => window.dispatchEvent(new Event("cancel-load")));
+    await route.fallback();
+  });
+  const values = await page.evaluate(async () => {
+    const { run, test } = await import("/dist/index.js");
+    const source = "namespace example\npub fn main() -> i64 { 42 }";
+    const canceled = await run(source, { signal: AbortSignal.abort() }).catch(e => e.name);
+    const controller = new AbortController();
+    window.addEventListener("cancel-load", () => controller.abort("stop loading"), { once: true });
+    const suite = test('namespace example\ntest "ok" { assert true }', { signal: controller.signal });
+    return [canceled, ...await Promise.all([suite.catch(error => error), run(source)])];
+  });
+  assert.deepEqual(values, ["AbortError", "stop loading", "42"]);
+  assert.equal(requests, 1);
+});
+
+test("aborting an active worker terminates it and a subsequent run succeeds", async t => {
+  const page = await openPage(t, "empty.html");
+  const results = await page.evaluate(async () => {
+    const { run } = await import("/dist/index.js");
+    const controller = new AbortController();
+    let stopped = 0;
+    const Original = Worker;
+    window.Worker = class extends Original {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        queueMicrotask(() => controller.abort());
+      }
+      terminate() { stopped++; super.terminate(); }
+    };
+    const source = "namespace demo\npub fn main() -> i64 { 42 }";
+    const name = await run(source, { signal: controller.signal }).catch(e => e.name);
+    window.Worker = Original;
+    return [name, stopped, await run(source)];
+  });
+  assert.deepEqual(results, ["AbortError", 1, "42"]);
+});
+
+test("playground opens local files paused, selects diagnostic ranges, stops and reruns", async t => {
+  const page = await openPage(t, "dist/site/playground/index.html");
+  await page.waitForFunction(() => document.querySelector("#output")!.textContent.includes("Hello from Blood!"));
+  const source = 'namespace demo\n' + '// café 💧\n'.repeat(32) + 'pub fn main() -> i64 { "érr" }';
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.click("#open")]);
+  await chooser.setFiles({ name: "demo.blood", mimeType: "text/plain", buffer: Buffer.from(source) });
+  await page.waitForSelector("#output:text('Review this local file')");
+  assert.equal(await page.isChecked("#live"), false);
+  assert.equal(await page.inputValue("#source"), source);
+  assert.equal(await page.locator("#filename").textContent(), "demo.blood");
+  await page.click("#run");
+  await page.click("#output mark");
+  assert.match(await page.locator("#output").innerText(), /demo\.blood:34:24/);
+  const selection = await page.locator("#source").evaluate((el: HTMLTextAreaElement) =>
+    [document.activeElement === el, el.value.slice(el.selectionStart, el.selectionEnd), el.scrollTop > 0]);
+  assert.deepEqual(selection, [true, '"érr"', true]);
+  await page.fill("#source", source.replace('"érr"', "42"));
+  assert.equal(await page.locator("#output button").count(), 0);
+  await page.evaluate(() => {
+    const button = document.querySelector<HTMLButtonElement>("#run")!;
+    button.click();
+    if (!button.textContent.includes("stop")) throw Error("No Stop button");
+    button.click();
+  });
+  assert.equal(await page.locator("#status").textContent(), "stopped");
+  await page.click("#run");
+  await page.waitForFunction(() => document.querySelector("#output")!.textContent === "42");
+  await page.setInputFiles("#file", { name: "large.blood", mimeType: "text/plain", buffer: Buffer.alloc(65537) });
+  assert.match(await page.locator("#notice").innerText(), /64 KiB/);
+  assert.equal(await page.inputValue("#source"), source.replace('"érr"', "42"));
+  await page.setInputFiles("#file", { name: "demo_tests.blood", mimeType: "text/plain",
+    buffer: Buffer.from('namespace demo\ntest "ok" { assert true }') });
+  await page.waitForSelector("#filename:text('demo_tests.blood')");
+  assert.equal(await page.inputValue("#mode"), "test");
+  await page.click("#run");
+  await page.waitForSelector("#output:text('1 passed')");
+  await page.locator("#source").evaluate(element => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["namespace app\npub fn main() -> i64 { 7 }"], "drop.blood"));
+    element.dispatchEvent(new DragEvent("drop", { dataTransfer, cancelable: true }));
+  });
+  await page.waitForSelector("#filename:text('drop.blood')");
+  assert.equal(await page.inputValue("#mode"), "run");
+  assert.equal(await page.isChecked("#live"), false);
+  assert.match(await page.locator("#output").innerText(), /Review this local file/);
+});

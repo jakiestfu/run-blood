@@ -1,4 +1,4 @@
-import type { BloodRuntime, RunOptions, TestReport } from "./index.js";
+import type { BloodError, BloodRuntime, RunOptions, TestReport } from "./index.js";
 import type { Evaluation, Result } from "./protocol.js";
 
 // esbuild injects the compiled worker so a page can load from any origin.
@@ -18,7 +18,22 @@ async function compile(load: LoadCompiler): Promise<WebAssembly.Module> {
   }));
 }
 
-async function evaluate(input: Evaluation): Promise<string> {
+// Keep the shared compiler alive when a single caller stops waiting.
+async function abortable<T>(task: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return task;
+  let cancel: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    cancel = () => reject(signal.reason);
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+  try {
+    return await Promise.race([task, aborted]);
+  } finally {
+    signal.removeEventListener("abort", cancel!);
+  }
+}
+
+async function evaluate(input: Evaluation, signal?: AbortSignal): Promise<string> {
   const script = new Blob([WORKER_SOURCE], { type: "text/javascript" });
   const url = URL.createObjectURL(script);
   let worker: Worker | undefined;
@@ -26,7 +41,7 @@ async function evaluate(input: Evaluation): Promise<string> {
   try {
     const instance = new Worker(url);
     worker = instance;
-    return await new Promise<string>((resolve, reject) => {
+    return await abortable(new Promise<string>((resolve, reject) => {
       timer = window.setTimeout(() => reject(Error("Blood timed out after 12 seconds.")), 12000);
       instance.onerror = event => reject(Error(event.message || "Worker failed to start."));
       instance.onmessage = ({ data }: MessageEvent<Result>) => {
@@ -34,7 +49,7 @@ async function evaluate(input: Evaluation): Promise<string> {
         else resolve(data.value);
       };
       instance.postMessage(input);
-    });
+    }), signal);
   } finally {
     window.clearTimeout(timer);
     worker?.terminate();
@@ -45,7 +60,7 @@ async function evaluate(input: Evaluation): Promise<string> {
 type Source = [filename: string, text: string];
 
 // Blood spans count UTF-8 bytes, while the DOM indexes UTF-16 strings.
-function diagnostic(message: string, files: Source[]): Error {
+function diagnostic(message: string, files: Source[]): BloodError {
   const match = /^@(?:src\/)?(\d+)(?:\.blood)?:(\d+):(\d+) (.*)$/s.exec(message);
   const file = match && files[Number(match[1])];
   if (!match || !file) {
@@ -54,18 +69,20 @@ function diagnostic(message: string, files: Source[]): Error {
   }
   const [name, text] = file;
   const bytes = new TextEncoder().encode(text);
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
   const start = Number(match[2]);
   const prefix = decoder.decode(bytes.subarray(0, start));
   const line = prefix.split("\n").length;
   const before = prefix.slice(prefix.lastIndexOf("\n") + 1);
   const source = text.slice(prefix.length - before.length).split(/\r?\n/, 1)[0];
-  const span = decoder.decode(bytes.subarray(start, Number(match[3]))).split(/\r?\n/, 1)[0];
+  const range = decoder.decode(bytes.subarray(start, Number(match[3])));
+  const span = range.split(/\r?\n/, 1)[0];
   const column = Array.from(before).length + 1;
   const indent = before.replace(/[^\t]/gu, " ");
   const caret = "^".repeat(Math.max(1, Array.from(span).length));
   const heading = `${name}:${line}:${column}\n${match[4]}\n`;
   return Object.assign(Error(`${heading}${source}\n${indent}${caret}`), {
+    location: { filename: name, line, column, start: prefix.length, end: prefix.length + range.length },
     highlight: { start: heading.length + before.length, length: span.length }
   });
 }
@@ -85,6 +102,8 @@ function report(value: string): TestReport {
 export function createRunner(load: LoadCompiler): BloodRuntime {
   let compiled: Promise<WebAssembly.Module> | undefined;
   async function execute(mode: "run" | "test", source: string, options: RunOptions = {}) {
+    const { signal } = options;
+    signal?.throwIfAborted();
     const files: Source[] = [[options.filename ?? "main.blood", source], ...Object.entries(options.libraries ?? {})];
     if (files.length > 64) throw Error("Use at most 64 Blood files.");
     const encoder = new TextEncoder();
@@ -97,13 +116,16 @@ export function createRunner(load: LoadCompiler): BloodRuntime {
       size += 1 + length;
     }
     if (size > 262144) throw Error("Combined Blood input exceeds 256 KiB.");
-    const module = await (compiled ??= compile(load).catch(error => {
+    compiled ??= compile(load).catch(error => {
       compiled = undefined;
       throw error;
-    }));
+    });
+    const module = await abortable(compiled, signal);
+    signal?.throwIfAborted();
     try {
-      return await evaluate({ module, source: [mode, ...files.map(([, text]) => text)].join("\0") });
+      return await evaluate({ module, source: [mode, ...files.map(([, text]) => text)].join("\0") }, signal);
     } catch (error) {
+      signal?.throwIfAborted();
       if (error instanceof Error) throw diagnostic(error.message, files);
       throw error;
     }

@@ -5,6 +5,13 @@ export interface RunOptions {
   filename?: string;
   /** Additional Blood files keyed by display name. */
   libraries?: Record<string, string>;
+  /** Cancel just this invocation, including its wait for the shared compiler. */
+  signal?: AbortSignal;
+}
+
+export interface BloodError extends Error {
+  /** UTF-16 offsets into the original file, suitable for setSelectionRange. */
+  location?: { filename: string; line: number; column: number; start: number; end: number };
 }
 
 export interface TestResult {

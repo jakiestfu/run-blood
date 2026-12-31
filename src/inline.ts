@@ -12,6 +12,27 @@ async function load(tag: HTMLScriptElement, filename: string) {
   return response.text();
 }
 
+function defaultOutput(tag: HTMLScriptElement) {
+  const target = document.createElement("pre");
+  target.className = "blood-output";
+  target.setAttribute("aria-live", "polite");
+  if (document.head.contains(tag)) document.body.append(target);
+  else tag.after(target);
+  return target;
+}
+
+function outputFor(tag: HTMLScriptElement) {
+  const selector = tag.getAttribute("data-output");
+  if (selector === null) return defaultOutput(tag);
+  const target = document.querySelector(selector);
+  // Never put source or results into an executable context or erase a script.
+  if (!(target instanceof HTMLElement) || target.matches("script, style, html, head, body") ||
+      target.querySelector("script")) {
+    throw Error(`Expected data-output to select an existing text container: ${selector}`);
+  }
+  return target;
+}
+
 export function install(runtime: BloodRuntime) {
   async function start() {
     const libraries: Record<string, string> = Object.create(null);
@@ -21,28 +42,28 @@ export function install(runtime: BloodRuntime) {
       const library = tag.hasAttribute("data-library");
       const testing = tag.hasAttribute("data-test");
       const filename = tag.getAttribute("src") ?? `inline-${index + 1}.blood`;
-      const target = document.createElement("pre");
-      target.className = "blood-output";
-      target.setAttribute("aria-live", "polite");
-      if (document.head.contains(tag)) document.body.append(target);
-      else tag.after(target);
-      target.textContent = "Running…";
+      let target: HTMLElement | undefined;
       try {
         if (library && testing) throw Error("Choose either data-library or data-test.");
-        if (!library && missing) throw Error(`Missing Blood library: ${missing}`);
-        const source = await load(tag, filename);
         if (library) {
-          libraries[filename] = source;
-          target.remove();
-        } else if (testing) {
-          target.classList.add("blood-tests");
-          showTests(target, await runtime.test(source, { filename, libraries }));
-        } else {
-          target.textContent = await runtime.run(source, { filename, libraries });
+          libraries[filename] = await load(tag, filename);
+          continue;
         }
+        target = outputFor(tag);
+        target.classList.remove("blood-error");
+        target.classList.toggle("blood-tests", testing);
+        target.textContent = "Running…";
+        if (missing) throw Error(`Missing Blood library: ${missing}`);
+        const source = await load(tag, filename);
+        const result = await (testing ? runtime.test : runtime.run)(source, { filename, libraries });
+        if (typeof result === "string") target.textContent = result;
+        else showTests(target, result);
+        tag.dispatchEvent(new CustomEvent("blood:result", { bubbles: true, detail: result }));
       } catch (error) {
         if (library) missing = filename;
-        showError(target, error);
+        const detail = error instanceof Error ? error : Error(String(error));
+        showError(target ?? defaultOutput(tag), detail);
+        tag.dispatchEvent(new CustomEvent("blood:error", { bubbles: true, detail }));
       }
     }
   }
