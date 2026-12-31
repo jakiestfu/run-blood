@@ -1,14 +1,12 @@
-// Blood Inline · community demo, adapted from Awesome Blood's playground (CC0).
-// https://github.com/awesome-blood/awesome-blood/tree/f211a0e3c669361237699a2dadae2d82235fe3e3/src/playground
 import type { Evaluation, Result } from "./protocol.js";
 
 function reply(result: Result) {
   postMessage(result);
 }
-self.onmessage = ({ data: { module, source, library } }: MessageEvent<Evaluation>) => {
+self.onmessage = ({ data: { module, source } }: MessageEvent<Evaluation>) => {
   try {
     const encoder = new TextEncoder();
-    const input = encoder.encode([source, ...library].join("\0"));
+    const input = encoder.encode(source);
     const output = new Uint8Array(256 * 1024);
     let read = 0, written = 0;
     let memory: WebAssembly.Memory;

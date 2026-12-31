@@ -1,0 +1,28 @@
+namespace std.sys
+
+pub struct IoError {}
+pub service Stdio {
+    fn write_out(text: str) fails { IoError }
+    fn println(text: str)
+    fn output() -> str
+}
+
+@interior_mut
+priv struct Buffer { priv text: str }
+priv fn location(buffer: Buffer) -> u64 = @intrinsic("atomic_addr")
+priv fn read<T>(address: u64) -> T = @intrinsic("cell_load_at")
+priv fn write<T>(address: u64, move value: T) = @intrinsic("cell_store_at")
+
+priv fn append(buffer: Buffer, text: str, newline: bool) {
+    let current = read<str>(location(buffer))
+    current.push(text)
+    if newline { current.push("\n") }
+    write<str>(location(buffer), move current)
+}
+
+pub layer Capture(): Stdio {
+    let buffer: Buffer = Buffer { text: "" }
+    fn write_out(text: str) fails { IoError } { append(buffer, text, false) }
+    fn println(text: str) { append(buffer, text, true) }
+    fn output() -> str { read<str>(location(buffer)) }
+}

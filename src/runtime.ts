@@ -1,15 +1,8 @@
 import type { Evaluation, Result } from "./protocol.js";
-import rt from "../vendor/rt.blood";
-import std from "../vendor/std.blood";
-import stdio from "../vendor/stdio.blood";
-import text from "../vendor/text.blood";
 
 // esbuild injects the compiled worker so a page can load from any origin.
 declare const WORKER_SOURCE: string;
 type LoadCompiler = () => Response | Promise<Response>;
-
-// The evaluator reads these files in order after the program, separated by NUL.
-const library = [rt, std, stdio, text];
 
 async function compile(load: LoadCompiler): Promise<WebAssembly.Module> {
   const response = await load();
@@ -59,6 +52,6 @@ export function createRunner(load: LoadCompiler) {
       compiled = undefined;
       throw error;
     }));
-    return evaluate({ module, source, library });
+    return evaluate({ module, source });
   };
 }

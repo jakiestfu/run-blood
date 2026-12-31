@@ -5,3 +5,4 @@ dist/
 *.wasm.gz
 *.tsbuildinfo
 .DS_Store
+.cache/

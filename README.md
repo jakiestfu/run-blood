@@ -2,11 +2,12 @@
 
 Run [Blood](https://blood-lang.org/) directly in a browser with a script
 tag. Each program runs locally in its own Web Worker. This unofficial
-runtime uses the Blood playground evaluator and returns plain text.
+runtime runs Blood’s evaluator in WebAssembly and returns plain text.
 
 ## Build for a public site
 
-Use Node 24 and pnpm 12.9.1.
+Build on Apple silicon (macOS 15+) or Linux (x64 or arm64) with Node 24,
+pnpm 12.9.1 and tar.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -30,13 +31,16 @@ it at `/assets/blood.js`, this entire page prints `Hello from Blood!`.
 ```
 
 The standalone script includes the compiler, standard library and notices
-in one file (about 9 MiB). The browser makes no additional compiler
+in one file (about 8.9 MiB). The browser makes no additional compiler
 requests. You can replace the script path with an absolute HTTPS URL.
 See [the standalone example](examples/standalone/index.html).
 
 The build also generates the npm module and its TypeScript declarations.
-On the first build it downloads the pinned compiler from GitHub, verifies
-its SHA-256 and caches it in `dist/`. Later builds verify and reuse it.
+The first build downloads about 360 MiB of verified archives from
+[Anomaly's Blood repository](https://github.com/anomalyco/blood/tree/v0.0.26)
+and the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35).
+It compiles the evaluator from source and can take several minutes.
+Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
 
 ## Use with a bundler
 
@@ -69,7 +73,7 @@ const result = await run(`
 console.log(result); // "42"
 ```
 
-The npm package ships one separate 6.8 MiB `compiler.wasm.gz` asset and
+The npm package ships one separate 6.6 MiB `compiler.wasm.gz` asset and
 excludes the standalone bundle. Vite handles the asset automatically.
 Other bundlers need support for `new URL("./compiler.wasm.gz", import.meta.url)`.
 The first valid call loads the asset from your site. Calls share the
@@ -90,9 +94,8 @@ the compiler when distributing it separately.
 
 ## Limits
 
-- The [Awesome Blood playground](https://awesome-blood.com/playground/)
-  evaluator uses Blood 0.0.26 with a small standard library. Programs have
-  no direct access to the DOM, filesystem, network or JavaScript.
+- The evaluator uses Blood 0.0.26 with a small standard library. Programs
+  have no direct access to the DOM, filesystem, network or JavaScript.
 - Use trusted snippets. Input is limited to 64 KiB of UTF-8 without NUL
   bytes and compiler output to 256 KiB. The 12-second worker timeout excludes
   compiler loading. There is no explicit memory limit.
@@ -114,4 +117,4 @@ compiler revision and release checks.
 ## License
 
 Blood Script is [MIT licensed](LICENSE). The compiler has its own
-[license and third-party notices](vendor/THIRD-PARTY-NOTICES.md).
+[license and third-party notices](https://github.com/anomalyco/blood/blob/v0.0.26/THIRD-PARTY-NOTICES.md).

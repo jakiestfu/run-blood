@@ -119,3 +119,17 @@ test("a public site can load a single classic script from another origin", async
   assert.deepEqual(await outputs(page, 1), ["42"]);
   assert.deepEqual(requests, ["https://app.example.test/", "https://static.example.test/blood.js"]);
 });
+
+test("the compiled-in Blood library formats values and isolates captured output", async t => {
+  const page = await openPage(t, "empty.html");
+  const output = await page.evaluate(async () => {
+    const { run } = await import("/dist/index.js");
+    const print = (n: number) => run(`namespace demo
+      pub fn main() needs { std.sys.Stdio } {
+        let value: i64 = ${n}
+        std.sys.Stdio.println("value $value")
+      }`);
+    return [await print(-42), await print(17)];
+  });
+  assert.deepEqual(output, ["value -42\n", "value 17\n"]);
+});

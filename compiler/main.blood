@@ -1,0 +1,53 @@
+namespace blood.drive
+
+/// A program requesting stdio runs with an in-memory provider. Rename the
+/// parsed declaration only, leaving comments and string literals untouched.
+priv fn script_source(source: str, parsed: blood.Surface) -> str {
+    for item in parsed.items {
+        if item.name != "main" { continue }
+        if item.kind is blood.SurfaceItemKind.Fn { needs_row, fails_row, .. } {
+            if needs_row is .None && fails_row is .None { break }
+            let pos = item.name_span.lo.to_u64()
+            let renamed = "${source[0..pos]}__script_entry${source[pos+4..]}"
+            let call = if fails_row is .None { "__script_entry()" } else {
+                "try { __script_entry()? } catch { _ => return \"main returned an error.\" }"
+            }
+            return "$renamed\npub fn main() -> str { provide { std.sys.Capture } { $call; std.sys.Stdio.output() } }\n"
+        }
+    }
+    source.clone()
+}
+
+/// One UTF-8 program per process. Prefix successful results with +, faults
+/// with !, and diagnostics with @ followed by a byte offset.
+priv fn script_run(source: str) -> str {
+    try {
+        let parsed = blood.parse(source)?
+        let entry = "${parsed.ns}.main"
+        let program = blood.check.check_k2_link(script_library(), script_source(source, parsed), entry)?
+        let value = blood.eval.script_value(program)?
+        "+$value"
+    } catch {
+        blood.Rejected { diags } => {
+            if diags.len() == 0 { return "!Invalid program." }
+            let diag = diags[0]
+            "@${blood.parse_offset(diag)} ${blood.diag.render_diag_human(diag)}"
+        }
+        CloseFault.Check { fault } => "!${blood.diag.render_fault(fault, .Compact)}"
+        CloseFault.MissingRuntime { missing } => "!Unavailable in the browser: ${std.text.join(missing, ", ")}"
+        blood.eval.Trap { kind, detail, .. } => "!${compiler.trap_name(kind)}: $detail"
+        blood.eval.Gap { what } => "!$what"
+        NotFound { .. } => "!Define a public main function with no arguments."
+        _ => "!Could not build this Blood program."
+    }
+}
+
+pub fn script_main() -> u8 {
+    provide { std.sys.SystemStdio } {
+        try {
+            let bytes = std.sys.Stdio.read_all_bytes(65537)?
+            std.sys.Stdio.write_out(script_run(bytes.to_str() ?? ""))?
+            0u8
+        } catch { _ => 1u8 }
+    }
+}

@@ -1,0 +1,14 @@
+namespace blood.eval
+
+/// Keep strings intact and use the VM's type-aware formatting for scalars.
+pub fn script_value(program: compiler.BirModule) -> str fails { Trap, Gap } {
+    let heap = heap_new()
+    let options = EvalRun { budget: Budget { max_steps: 2000000 } }
+    let answer = eval_run_indexed(program, eval_callees(program), program.entry, [], mut heap, move options)?
+    match answer.value {
+        .Str { s, .. } => s.clone()
+        .StrRef { id, start, len, .. } => heap_str_ref_to_owned(heap, id, start, len)?
+        .Unit => ""
+        _ => trace_val_in(program, program.functions[program.entry.to_u64()].function.return_type, answer.value, heap, .Preview)
+    }
+}
