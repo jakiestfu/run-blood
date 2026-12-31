@@ -43,3 +43,20 @@ the engine. Moving the cache aside forces a fresh download and rebuild.
   Check that it contains one compressed evaluator and no standalone bundle.
   The standalone example must load from a separate origin without a Wasm
   request.
+
+## GitHub Pages
+
+`pnpm build:site` assembles the single-page demo in `dist/site/`. The page
+runs the same standalone script it offers for download. The copy button
+uses the public script URL so the snippet works on a separate origin.
+
+The layout, mark, ink filters and typefaces come from the pinned
+[Blood website source](https://github.com/anomalyco/blood/tree/v0.0.26/site).
+The site build copies Anomaly's MIT notice and the OpenMono and Anton
+font licenses alongside the page. Keep those files with the site.
+
+The Pages workflow builds and tests the runtime on pushes to main, archives
+the runtime and deploys only the site directory. See the
+[workflow runs](https://github.com/jakiestfu/blood-script/actions/workflows/pages.yml).
+The README hero is a screenshot of the deployed page at 840 × 690 CSS
+pixels, captured at 2× after the fonts and live example have loaded.

@@ -1,8 +1,36 @@
-# Blood Script
+<div align="center">
 
-Run [Blood](https://blood-lang.org/) directly in a browser with a script
-tag. Each program runs locally in its own Web Worker. This unofficial
-runtime runs Blood’s evaluator in WebAssembly and returns plain text.
+<a href="https://jakiestfu.github.io/blood-script/"><img src="docs/assets/blood-script.svg" alt="Blood Script" width="360"></a>
+
+**The easiest way to run Blood in the browser.**
+
+[Website](https://jakiestfu.github.io/blood-script/) · [Get started](#get-started) · [JavaScript API](#javascript-api) · [Examples](examples/) · [Download](https://jakiestfu.github.io/blood-script/blood.js)
+
+</div>
+
+[![Blood Script running a live inline Blood program in the browser](docs/assets/hero.jpg)](https://jakiestfu.github.io/blood-script/)
+
+## Get started
+
+Paste this into an HTML file and open it in a browser. One script tag
+loads the runtime. The next runs [Blood](https://blood-lang.org/) and
+prints `Hello from Blood!` below it.
+
+```html
+<!doctype html>
+<meta charset="utf-8">
+<title>Blood Script</title>
+<script defer src="https://jakiestfu.github.io/blood-script/blood.js"></script>
+<body>
+  <script type="text/blood">
+    namespace hello
+    pub fn main() -> str { "Hello from Blood!" }
+  </script>
+</body>
+```
+
+Blood Script is an unofficial project. The compiler runs locally in a
+Web Worker. Your code stays in the browser.
 
 ## Build for a public site
 
@@ -14,26 +42,9 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-Upload **`dist/blood.js`** to your site or CDN. For example, if you serve
-it at `/assets/blood.js`, this entire page prints `Hello from Blood!`.
-
-```html
-<!doctype html>
-<meta charset="utf-8">
-<title>Blood Script</title>
-<script defer src="/assets/blood.js"></script>
-<body>
-  <script type="text/blood">
-    namespace hello
-    pub fn main() -> str { "Hello from Blood!" }
-  </script>
-</body>
-```
-
-The standalone script includes the compiler, standard library and notices
-in one file (about 8.9 MiB). The browser makes no additional compiler
-requests. You can replace the script path with an absolute HTTPS URL.
-See [the standalone example](examples/standalone/index.html).
+Upload **`dist/blood.js`** to your site or CDN and point the script tag
+above to it. This single file (about 8.9 MiB) includes the compiler, standard
+library and notices. It makes no additional compiler requests.
 
 The build also generates the npm module and its TypeScript declarations.
 The first build downloads about 360 MiB of verified archives from
@@ -59,6 +70,8 @@ to your browser entry point.
 ```ts
 import "blood-script/auto";
 ```
+
+### JavaScript API
 
 For a button or editor, import the programmatic API. This entry leaves
 the DOM and globals alone.
@@ -111,6 +124,7 @@ pnpm test
 
 The tests build both distributions, check TypeScript and run in Chromium.
 With Chrome installed, `PLAYWRIGHT_CHANNEL=chrome pnpm test` also works.
+Run `pnpm build:site` to build the GitHub Pages demo in `dist/site/`.
 See [maintenance notes](docs/maintenance.md) for the source layout,
 compiler revision and release checks.
 
