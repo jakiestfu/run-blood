@@ -1,3 +1,4 @@
+import type { BloodRuntime, RunOptions, TestReport } from "./index.js";
 import type { Evaluation, Result } from "./protocol.js";
 
 // esbuild injects the compiled worker so a page can load from any origin.
@@ -41,17 +42,74 @@ async function evaluate(input: Evaluation): Promise<string> {
   }
 }
 
-export function createRunner(load: LoadCompiler) {
+type Source = [filename: string, text: string];
+
+// Blood spans count UTF-8 bytes, while the DOM indexes UTF-16 strings.
+function diagnostic(message: string, files: Source[]): Error {
+  const match = /^@(?:src\/)?(\d+)(?:\.blood)?:(\d+):(\d+) (.*)$/s.exec(message);
+  const file = match && files[Number(match[1])];
+  if (!match || !file) {
+    const reason = message.replace(/src\/(\d+)\.blood/g, (path, id) => files[Number(id)]?.[0] ?? path);
+    return Error(files[0][0] + ": " + reason);
+  }
+  const [name, text] = file;
+  const bytes = new TextEncoder().encode(text);
+  const decoder = new TextDecoder();
+  const start = Number(match[2]);
+  const prefix = decoder.decode(bytes.subarray(0, start));
+  const line = prefix.split("\n").length;
+  const before = prefix.slice(prefix.lastIndexOf("\n") + 1);
+  const source = text.slice(prefix.length - before.length).split(/\r?\n/, 1)[0];
+  const span = decoder.decode(bytes.subarray(start, Number(match[3]))).split(/\r?\n/, 1)[0];
+  const column = Array.from(before).length + 1;
+  const indent = before.replace(/[^\t]/gu, " ");
+  const caret = "^".repeat(Math.max(1, Array.from(span).length));
+  const heading = `${name}:${line}:${column}\n${match[4]}\n`;
+  return Object.assign(Error(`${heading}${source}\n${indent}${caret}`), {
+    highlight: { start: heading.length + before.length, length: span.length }
+  });
+}
+
+function report(value: string): TestReport {
+  const pairs: string[] = JSON.parse(value);
+  const result: TestReport = { passed: 0, failed: 0, skipped: 0, tests: [] };
+  for (let i = 0; i < pairs.length; i += 2) {
+    const [status, ...detail] = pairs[i + 1].split(" ");
+    if (status !== "pass" && status !== "fail" && status !== "skip") throw Error("Invalid test verdict.");
+    result[status === "pass" ? "passed" : status === "fail" ? "failed" : "skipped"]++;
+    result.tests.push({ name: pairs[i], status, detail: detail.join(" ") });
+  }
+  return result;
+}
+
+export function createRunner(load: LoadCompiler): BloodRuntime {
   let compiled: Promise<WebAssembly.Module> | undefined;
-  return async function run(source: string): Promise<string> {
-    if (typeof source !== "string" || source.length > 65536 || !source.trim() || source.includes("\0") ||
-        new TextEncoder().encode(source).length > 65536) {
-      throw Error("Expected one nonempty Blood program of at most 64 KiB without NUL bytes.");
+  async function execute(mode: "run" | "test", source: string, options: RunOptions = {}) {
+    const files: Source[] = [[options.filename ?? "main.blood", source], ...Object.entries(options.libraries ?? {})];
+    if (files.length > 64) throw Error("Use at most 64 Blood files.");
+    const encoder = new TextEncoder();
+    let size = mode.length;
+    for (const [name, text] of files) {
+      const length = typeof text === "string" && text.length <= 65536 ? encoder.encode(text).length : Infinity;
+      if (length > 65536 || !text.trim() || text.includes("\0")) {
+        throw Error(`${name}: expected nonempty Blood source of at most 64 KiB without NUL bytes.`);
+      }
+      size += 1 + length;
     }
+    if (size > 262144) throw Error("Combined Blood input exceeds 256 KiB.");
     const module = await (compiled ??= compile(load).catch(error => {
       compiled = undefined;
       throw error;
     }));
-    return evaluate({ module, source });
+    try {
+      return await evaluate({ module, source: [mode, ...files.map(([, text]) => text)].join("\0") });
+    } catch (error) {
+      if (error instanceof Error) throw diagnostic(error.message, files);
+      throw error;
+    }
+  }
+  return {
+    run: (source, options) => execute("run", source, options),
+    test: async (source, options) => report(await execute("test", source, options))
   };
 }

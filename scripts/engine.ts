@@ -97,7 +97,7 @@ export async function ensureEngine() {
   await mkdir(cache, { recursive: true });
   const hash = createHash("sha256");
   for (const input of ["scripts/engine.ts", "scripts/compiler.ts", "compiler/main.blood",
-    "compiler/evaluate.blood", "compiler/console.blood", "compiler/decimal.blood"]) {
+    "compiler/evaluate.blood", "compiler/console.blood", "compiler/decimal.blood", "compiler/library.blood", "compiler/workspace.blood"]) {
     hash.update(await readFile(input));
   }
   const directory = join(cache, hash.digest("hex"));

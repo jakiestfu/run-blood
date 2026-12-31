@@ -37,7 +37,7 @@
     "build:site": "pnpm build && node scripts/site.ts",
     "dev": "pnpm build && pnpm --filter blood-script-example dev",
     "typecheck": "tsc --noEmit",
-    "test": "pnpm build && pnpm typecheck && node --test test/*.test.ts",
+    "test": "pnpm build:site && pnpm typecheck && node --test test/*.test.ts",
     "prepack": "npm run build"
   },
   "packageManager": "pnpm@12.9.1",

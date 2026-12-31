@@ -1,0 +1,49 @@
+namespace blood.check
+
+priv fn script_verdict(program: blood.query.ClosedBundle) -> str fails { blood.eval.Gap } {
+    let vm = blood.runner.vm_test_module(program)?
+    let index = blood.eval.test_index_gapped(vm.module, vm.gaps)
+    let budget = blood.eval.Budget { max_steps: 2000000 }
+    match blood.eval.eval_test_case_in(vm.module, mut index, 0, [], budget, .None) {
+        .Pass { .. } => "pass"
+        .Skipped { reason, .. } => "skip $reason"
+        .Fail { kind, detail, .. } => if detail.len == 0 {
+            "fail ${compiler.trap_name(kind)}"
+        } else { "fail ${compiler.trap_name(kind)}: $detail" }
+        .Errored { .. } => "fail test returned an error"
+        .Gap { what } => "fail $what"
+    }
+}
+
+priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
+    let caps = 0u32
+    // INSERT_WORKSPACE
+    let roots: Vec<blood_core.Product> = []
+    for name in entries {
+        let id = by_name.get_cloned(name) ?? fail NotFound {}
+        let phase: blood_core.Phase = if testing { .Test } else { .Link }
+        roots.push(blood.query.member_product(id, phase))
+    }
+    // INSERT_CHECK
+    let results: Vec<str> = []
+    for i in 0..roots.len() {
+        let program = try { cs.closed(roots[i])? } catch {
+            _ => fail blood.eval.Gap { what: "Could not link ${entries[i]}." }
+        }
+        if !testing {
+            let value = blood.eval.script_value(blood.drive.link_test_main(program)?)?
+            return "+$value"
+        }
+        results.push(std.json.encode(entries[i]))
+        results.push(std.json.encode(script_verdict(program)?))
+    }
+    "+[${std.text.join(results, ",")}]"
+}
+
+pub fn script_execute(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool) -> str fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
+    provide { std.sim.SimDisk } {
+        provide { std.sys.SimFs, std.sys.Process.Test } {
+            script_workspace(std_files, sources, entries, testing)?
+        }
+    }
+}

@@ -51,11 +51,6 @@ self.onmessage = ({ data: { module, source } }: MessageEvent<Evaluation>) => {
     const decoder = new TextDecoder();
     const response = decoder.decode(output.subarray(0, written));
     if (response.startsWith("+")) return reply({ value: response.slice(1) });
-    const diagnostic = /^@(\d+) (.*)$/s.exec(response);
-    if (diagnostic) {
-      const lines = decoder.decode(input.subarray(0, Number(diagnostic[1]))).split("\n");
-      throw Error("main.blood:" + lines.length + ":" + (lines[lines.length - 1].length + 1) + "\n" + diagnostic[2]);
-    }
     throw Error(response.replace(/^!/, "") || "No compiler output.");
   } catch (error) {
     reply({ error: error instanceof Error ? error.message : String(error) });

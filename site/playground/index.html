@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#120b0d">
+  <title>Playground — Blood Script</title>
+  <meta name="description" content="Write, run and share Blood programs and unit tests in your browser.">
+  <link rel="icon" href="../favicon.svg">
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./playground.js"></script>
+  <script defer src="../blood.js"></script>
+</head>
+<body>
+  <!-- INK_FILTERS -->
+  <main>
+    <header>
+      <a href="../"><img src="../blood-script.svg" alt="Blood Script"></a>
+      <h1>playground</h1>
+      <a href="https://github.com/jakiestfu/blood-script">github ↗</a>
+    </header>
+    <div class="toolbar">
+      <label>example <select id="example"></select></label>
+      <label>mode <select id="mode">
+        <option value="run">program</option>
+        <option value="test">tests</option>
+      </select></label>
+      <kbd>⌘ / ctrl + enter</kbd>
+      <button id="run" class="stamp" type="button" aria-keyshortcuts="Control+Enter Meta+Enter">▶ run</button>
+    </div>
+    <div class="workspace">
+      <section>
+        <div class="heading"><h2>main.blood</h2><label><input id="live" type="checkbox" checked> live</label></div>
+        <div class="editor">
+          <pre id="lines" aria-hidden="true"></pre>
+          <pre id="syntax" aria-hidden="true"></pre>
+          <textarea id="source" aria-label="Blood source" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+        </div>
+      </section>
+      <section>
+        <div class="heading"><h2>output</h2><span id="status"></span></div>
+        <pre id="output" aria-live="polite"></pre>
+      </section>
+    </div>
+    <footer>
+      <button id="share" type="button">share link</button>
+      <button id="copy" type="button">copy HTML</button>
+      <button id="download" type="button">download .blood ↓</button>
+      <span>Blood 0.0.26 · local</span>
+    </footer>
+    <div role="status" id="notice"></div>
+  </main>
+</body>
+</html>

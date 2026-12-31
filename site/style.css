@@ -106,3 +106,4 @@ footer span { margin-left: auto; color: #888; }
   :root { --gap: 14px; }
   body { font-size: 13px; }
 }
+footer .play { color: #ff526a; }

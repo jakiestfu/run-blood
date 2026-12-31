@@ -8,9 +8,9 @@ priv fn script_source(source: str, parsed: blood.Surface) -> str {
         if item.kind is blood.SurfaceItemKind.Fn { needs_row, fails_row, .. } {
             if needs_row is .None && fails_row is .None { break }
             let pos = item.name_span.lo.to_u64()
-            let renamed = "${source[0..pos]}__script_entry${source[pos+4..]}"
-            let call = if fails_row is .None { "__script_entry()" } else {
-                "try { __script_entry()? } catch { _ => return \"main returned an error.\" }"
+            let renamed = "${source[0..pos]}__bs${source[pos+4..]}"
+            let call = if fails_row is .None { "__bs()" } else {
+                "try { __bs()? } catch { _ => return \"main returned an error.\" }"
             }
             return "$renamed\npub fn main() -> str { provide { std.sys.Capture } { $call; std.sys.Stdio.output() } }\n"
         }
@@ -18,26 +18,51 @@ priv fn script_source(source: str, parsed: blood.Surface) -> str {
     source.clone()
 }
 
-/// One UTF-8 program per process. Prefix successful results with +, faults
-/// with !, and diagnostics with @ followed by a byte offset.
-priv fn script_run(source: str) -> str {
+/// NUL separates mode, entry file and libraries. Only built-ins have std privileges.
+priv fn script_run(input: str) -> str {
+    let parts = input.split("\u{0}")
+    let testing = parts[0] == "test"
+    let sources: Vec<str> = []
+    let entries: Vec<str> = []
     try {
-        let parsed = blood.parse(source)?
-        let entry = "${parsed.ns}.main"
-        let program = blood.check.check_k2_link(script_library(), script_source(source, parsed), entry)?
-        let value = blood.eval.script_value(program)?
-        "+$value"
+        for i in 1..parts.len() {
+            let source = parts[i]
+            let parsed = try { blood.parse(source)? } catch {
+                blood.Rejected { diags } => {
+                    if diags.len() == 0 { return "!Invalid program." }
+                    let diag = diags[0]
+                    let reason = blood.diag.render_diag_human(diag)
+                    if diag.site is blood.Site.Text { lo, hi } { return "@${i-1}:$lo:$hi $reason" }
+                    return "!$reason"
+                }
+            }
+            if i == 1 && testing {
+                for item in parsed.items {
+                    if item.kind is blood.SurfaceItemKind.Test { params, is_prop, .. } {
+                        if is_prop || params.len() != 0 { return "!Only parameterless tests are supported." }
+                        entries.push(blood.declared_join(item.ns, item.name))
+                    }
+                }
+                if entries.len() == 0 { return "!No tests found." }
+            }
+            if i == 1 && !testing {
+                entries.push("${parsed.ns}.main")
+                sources.push(script_source(source, parsed))
+            } else {
+                sources.push(source.clone())
+            }
+        }
+        blood.check.script_execute(script_library(), sources, entries, testing)?
     } catch {
         blood.Rejected { diags } => {
-            if diags.len() == 0 { return "!Invalid program." }
-            let diag = diags[0]
-            "@${blood.parse_offset(diag)} ${blood.diag.render_diag_human(diag)}"
+            if diags.len() == 0 { return "!Duplicate declaration or invalid program." }
+            "!${blood.diag.render_diag_human(diags[0])}"
         }
         CloseFault.Check { fault } => "!${blood.diag.render_fault(fault, .Compact)}"
         CloseFault.MissingRuntime { missing } => "!Unavailable in the browser: ${std.text.join(missing, ", ")}"
         blood.eval.Trap { kind, detail, .. } => "!${compiler.trap_name(kind)}: $detail"
         blood.eval.Gap { what } => "!$what"
-        NotFound { .. } => "!Define a public main function with no arguments."
+        NotFound { .. } => "!Entry point not found: ${std.text.join(entries, ", ")}"
         _ => "!Could not build this Blood program."
     }
 }
@@ -45,7 +70,7 @@ priv fn script_run(source: str) -> str {
 pub fn script_main() -> u8 {
     provide { std.sys.SystemStdio } {
         try {
-            let bytes = std.sys.Stdio.read_all_bytes(65537)?
+            let bytes = std.sys.Stdio.read_all_bytes(262145)?
             std.sys.Stdio.write_out(script_run(bytes.to_str() ?? ""))?
             0u8
         } catch { _ => 1u8 }

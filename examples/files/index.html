@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blood Script — multiple files</title>
+<script defer src="../../dist/blood.js"></script>
+<body>
+  <script type="text/blood" src="./math.blood" data-library></script>
+  <script type="text/blood" src="./main.blood"></script>
+  <script type="text/blood" data-test>
+    namespace checks
+
+    test "addition" { assert math.add(20, 22) == 42 }
+  </script>
+</body>

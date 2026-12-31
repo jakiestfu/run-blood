@@ -21,6 +21,11 @@ await copyFile("site/style.css", output + "/style.css");
 const builder = await readFile(assets + "/site/builder/main.blood", "utf8");
 const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
 if (!filters) throw Error("Upstream ink filters missing");
-const html = await readFile("site/index.html", "utf8");
-await writeFile(output + "/index.html", html.replace("<!-- INK_FILTERS -->", JSON.parse(filters[1])));
-await build({ entryPoints: ["site/main.ts"], bundle: true, outfile: output + "/site.js" });
+await mkdir(output + "/playground", { recursive: true });
+await copyFile("docs/assets/blood-script.svg", output + "/blood-script.svg");
+await copyFile("site/playground/style.css", output + "/playground/style.css");
+for (const [path, script] of [["", "site"], ["playground/", "playground"]]) {
+  const html = await readFile("site/" + path + "index.html", "utf8");
+  await writeFile(output + "/" + path + "index.html", html.replace("<!-- INK_FILTERS -->", JSON.parse(filters[1])));
+  await build({ entryPoints: ["site/" + path + "main.ts"], bundle: true, outfile: output + "/" + path + script + ".js" });
+}

@@ -4,7 +4,7 @@
 
 **The easiest way to run Blood in the browser.**
 
-[Website](https://jakiestfu.github.io/blood-script/) · [Get started](#get-started) · [JavaScript API](#javascript-api) · [Examples](examples/) · [Download](https://jakiestfu.github.io/blood-script/blood.js)
+[Playground](https://jakiestfu.github.io/blood-script/playground/) · [Website](https://jakiestfu.github.io/blood-script/) · [Get started](#get-started) · [JavaScript API](#javascript-api) · [Examples](examples/) · [Download](https://jakiestfu.github.io/blood-script/blood.js)
 
 </div>
 
@@ -32,6 +32,62 @@ prints `Hello from Blood!` below it.
 Blood Script is an unofficial project. The compiler runs locally in a
 Web Worker. Your code stays in the browser.
 
+Try the [playground](https://jakiestfu.github.io/blood-script/playground/)
+to edit a program, run tests, download a `.blood` file or copy a complete
+HTML page. Press **Ctrl/⌘ + Enter** to run manually. Shared links put the
+source and mode in the URL fragment. Anyone with the link can read the
+source. Shared programs open paused.
+
+## Load Blood files
+
+Use `src` for an [external program](examples/files/). Add `data-library`
+to share a file with all programs and tests that follow it.
+
+```html
+<script defer src="https://jakiestfu.github.io/blood-script/blood.js"></script>
+<body>
+  <script type="text/blood" data-library src="./math.blood"></script>
+  <script type="text/blood" src="./main.blood"></script>
+</body>
+```
+
+**math.blood**
+
+```blood
+namespace math
+pub fn add(a: i64, b: i64) -> i64 { a + b }
+```
+
+**main.blood**
+
+```blood
+namespace app
+pub fn main() -> i64 { math.add(20, 22) }
+```
+
+Serve the files over HTTP or HTTPS. Relative paths use the document's
+base URL. Cross-origin sources need CORS permission. Files can extend
+the same namespace or call public functions across namespaces. Each
+entry runs in a fresh worker. Only declarations are shared.
+
+## Run tests
+
+After the library tag above, add a test tag inline or use
+`<script type="text/blood" data-test src="./math_tests.blood"></script>`.
+
+```html
+<script type="text/blood" data-test>
+  namespace checks
+  test "addition" { assert math.add(20, 22) == 42 }
+  test "zero" { assert math.add(0, 0) == 0 }
+</script>
+```
+
+Blood's test runner executes parameterless unit tests in the entry file.
+The report lists each verdict and totals for passed, failed and skipped
+tests. A failed assertion lets the remaining tests run. Compiler errors
+stop that suite. Property tests and parameterized tests are unsupported.
+
 ## Build for a public site
 
 Build on Apple silicon (macOS 15+) or Linux (x64 or arm64) with Node 24,
@@ -43,7 +99,7 @@ pnpm build
 ```
 
 Upload **`dist/blood.js`** to your site or CDN and point the script tag
-above to it. This single file (about 8.9 MiB) includes the compiler, standard
+above to it. This single file (about 9 MiB) includes the compiler, standard
 library and notices. It makes no additional compiler requests.
 
 The build also generates the npm module and its TypeScript declarations.
@@ -86,7 +142,26 @@ const result = await run(`
 console.log(result); // "42"
 ```
 
-The npm package ships one separate 6.6 MiB `compiler.wasm.gz` asset and
+Both `run` and `test` accept optional filenames and libraries. Pass the
+source text for each file. The names identify files in diagnostics.
+
+```ts
+import { run, test } from "blood-script";
+
+const libraries = {
+  "math.blood": "namespace math\npub fn double(n: i64) -> i64 { n * 2 }"
+};
+const value = await run("namespace app\npub fn main() -> i64 { math.double(21) }", {
+  filename: "main.blood", libraries
+});
+const report = await test('namespace checks\ntest "answer" { assert math.double(21) == 42 }', {
+  filename: "checks.blood", libraries
+});
+console.log(value, report.passed, report.failed, report.skipped);
+// report.tests contains { name, status, detail } for each test.
+```
+
+The npm package ships one separate 6.7 MiB `compiler.wasm.gz` asset and
 excludes the standalone bundle. Vite handles the asset automatically.
 Other bundlers need support for `new URL("./compiler.wasm.gz", import.meta.url)`.
 The first valid call loads the asset from your site. Calls share the
@@ -96,22 +171,39 @@ the compiler when distributing it separately.
 ## Runtime behavior
 
 - The standalone script and `blood-script/auto` install
-  `window.BloodInline.run` and scan the page once when the DOM is ready.
-  Each inline tag is a complete program with a namespace and public `main`.
+  `window.BloodInline.run` and `window.BloodInline.test` and scan the page
+  once when the DOM is ready. Programs need a namespace and public `main`.
 - Tags run in order. Each result appears as plain text in a
   `<pre class="blood-output">` after its tag. Errors add the `blood-error`
-  class and execution continues with the next tag.
+  class. When the compiler provides a source range, the diagnostic includes
+  the filename, line, column, highlighted source and caret. A failed program
+  leaves later tags free to run. A failed library fetch blocks dependent tags.
 - `run(source)` returns a `Promise<string>` and rejects on invalid input,
   compiler diagnostics or worker failure. Call it for dynamically added
-  programs. External Blood script URLs are unsupported.
+  programs. `test(source)` resolves with a report even when assertions fail.
+
+## Browser standard library
+
+The evaluator includes a subset of Blood 0.0.26.
+
+| Area | Examples |
+| --- | --- |
+| Text | Interpolation, `trim` (ASCII whitespace), `repeat`, `contains`, `starts_with`, `ends_with`, `split`, `replace`, `std.text.join` |
+| Collections | `Vec<T>` indexing, `len`, `push`, `get`, `set`, `pop`, `clear`, `truncate` |
+| Numbers | Integer conversions, signed and floating-point `abs`, `std.f64.sqrt` and `std.f32.sqrt` |
+| JSON | `std.json.encode` for strings, booleans, integers and vectors of supported types |
+| Time | `std.time.is_leap`, `days_in_month`, `seconds`, `millis` |
+| Random | `std.rand.seeded(42)` and `rng.next()` for reproducible sequences |
+| Output | Captured `std.sys.Stdio.println` and `write_out` |
 
 ## Limits
 
-- The evaluator uses Blood 0.0.26 with a small standard library. Programs
-  have no direct access to the DOM, filesystem, network or JavaScript.
-- Use trusted snippets. Input is limited to 64 KiB of UTF-8 without NUL
-  bytes and compiler output to 256 KiB. The 12-second worker timeout excludes
-  compiler loading. There is no explicit memory limit.
+- Programs have no direct access to the DOM, filesystem, network, system
+  clock or JavaScript. The library omits JSON decoding and OS randomness.
+- Use trusted snippets. Each run accepts up to 64 files of at most 64 KiB
+  each, encoded as UTF-8 without NUL bytes. Combined input including framing
+  and compiler output are each limited to 256 KiB. Each worker has a
+  12-second timeout after compiler loading and a 512 MiB Wasm memory ceiling.
 - Requires WebAssembly, Blob workers and DecompressionStream. A restrictive
   Content Security Policy may block the worker or Wasm compilation.
 

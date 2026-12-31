@@ -18,8 +18,27 @@ export function compile(work: string, blood: string, sdk: string) {
   }
 
   write("workspace.blood", 'Workspace { members: ["std", "compiler", "pkg/**"] }\n');
-  write("compiler/check/script.blood", section("compiler/check/try_catch_join_e2e_tests.blood",
-    "namespace blood.check;", "/// Load, check, close, link, and run"));
+  const fixtureFile = "compiler/check/try_catch_join_e2e_tests.blood";
+  const workspace = section(fixtureFile, "let cuts = blood.store_v2.Cuts", "    let entry_id = by_name")
+    .replace(/    ops.push.*src\/app\.blood.*/, `    for i in 0..sources.len() {
+        ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: "src/$i.blood", batch: "app", text: sources[i].clone() } })
+    }`);
+  const check = section(fixtureFile, "let target0 = blood.query.CloseTarget", "    let link = try { cs.selected_link")
+    .replace(".Roots([prod])", ".Roots(roots.clone())")
+    .replace("let first_fault:", "let location = \"\"\n        let first_fault:")
+    .replace("first_fault = .Some", `for row in catalog {
+                        if row.id != issue.member { continue }
+                        let .Some(ctx) = sites.context(row.name) else { continue }
+                        let .Some(site) = blood.drive_core.why_site(f.why) else { continue }
+                        let .Some(found) = blood.diag.resolve_store_site(ctx, site) else { continue }
+                        let (lo, hi) = blood.diag.anchored_file_bytes(found.span.start, found.span.end, ctx.anchor)
+                        location = "@\${ctx.path}:$lo:$hi "
+                    }
+                    first_fault = .Some`)
+    .replace("fail blood.drive.CloseFault.Check { fault }",
+      'return "${location}${blood.diag.render_fault(fault, .Compact)}"');
+  write("compiler/check/script.blood", adapter("workspace.blood")
+    .replace("// INSERT_WORKSPACE", workspace).replace("// INSERT_CHECK", check));
   write("compiler/drive/script_link.blood", section("compiler/drive/defer_e2e_tests.blood",
     "namespace blood.drive;", "priv fn dfr_run_entry") +
     section("compiler/drive/query_v2_tests.blood", "fn evidence_request()", "\ntest "));
@@ -32,14 +51,31 @@ export function compile(work: string, blood: string, sdk: string) {
   const fixture = (file: string, name: string) =>
     section("compiler/check/" + file, `priv const ${name}: str = """\n`, '"""').split('"""\n')[1];
   const lines = (file: string, pattern: RegExp) => read(file).split("\n").filter(line => pattern.test(line)).join("\n");
+  const declaration = (file: string, prefix: string) =>
+    section(file, prefix, "\n}") + "\n}";
   const library = {
+    asserts: 'namespace std; pub service std.r#test.Asserts { fn check(site: u64, ok: bool); } pub layer std.r#test.RecordAsserts: std.r#test.Asserts { fn check(site: u64, ok: bool) = @intrinsic("test_check"); }',
+    extra: [
+      adapter("library.blood"),
+      ...["bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"].map(type =>
+        `impl std.Json for ${type} { fn write_json(value: Self, mut out: str) { std.Show.show(value, mut out) } }`),
+      ...["pop", "get", "set", "clear", "truncate"].map(name =>
+        declaration("std/vec.blood", "pub fn std.Vec." + name + "<")),
+      lines("std/time.blood", /^pub (type std\.time\.Month =|fn std\.time\.days_in_month\()/),
+      ...["priv fn days_in_month_u8", "pub struct std.time.Duration", "pub fn std.time.seconds", "pub fn std.time.millis"]
+        .map(prefix => declaration("std/time.blood", prefix))
+    ].join("\n"),
+    random: "namespace std;\n" + section("std/rand.blood", "pub struct std.rand.Rng", "/// Count of") +
+      section("std/rand.blood", "@overflow(wrap)\npub fn std.rand.splitmix_word", "/// An upper bound"),
     rt: fixture("fixture_tests.blood", "FX_STD_RT"),
-    vec: fixture("catch_e2e_tests.blood", "CE_VEC_STD"),
+    vec: fixture("catch_e2e_tests.blood", "CE_VEC_STD").replace(/pub fn std\.(buf|Vec)\.len<T>/g, "pub fn std.$1.len<T: ?Discard>"),
     options: fixture("catch_e2e_tests.blood", "CE_STD"),
     core: [
       "namespace std;",
       section("std/core.blood", "@prelude\npub trait std.Show", "/// An `f64`"),
       lines("std/copy.blood", /^@prelude pub trait std\./),
+      lines("std/num.blood", /^pub fn std\.(?:[ui]\d+\.abs|f\d+\.(?:sqrt|abs))\(/),
+      lines("std/vec.blood", /^pub fn std\.buf\.(get|set|pop|truncate)</),
       lines("std/num.blood", /^pub fn std\.[ui]\d+\.to_[ui]\d+\(/)
     ].join("\n"),
     text: adapter("decimal.blood") + lines("std/text.blood", /^pub fn std\.text\.(byte|len|concat|push)\(/),

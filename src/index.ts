@@ -1,6 +1,32 @@
 import { createRunner } from "./runtime.js";
 
-/** Run one complete Blood program in an isolated browser worker. Rejects on diagnostics. */
-export const run: (source: string) => Promise<string> = createRunner(() =>
+export interface RunOptions {
+  /** Display name for diagnostics. Defaults to main.blood. */
+  filename?: string;
+  /** Additional Blood files keyed by display name. */
+  libraries?: Record<string, string>;
+}
+
+export interface TestResult {
+  name: string;
+  status: "pass" | "fail" | "skip";
+  detail: string;
+}
+
+export interface TestReport {
+  passed: number;
+  failed: number;
+  skipped: number;
+  tests: TestResult[];
+}
+
+export interface BloodRuntime {
+  /** Run a program in an isolated browser worker. Rejects on diagnostics. */
+  run(source: string, options?: RunOptions): Promise<string>;
+  /** Run the entry file's unit tests. Assertion failures are returned in the report. */
+  test(source: string, options?: RunOptions): Promise<TestReport>;
+}
+
+export const { run, test }: BloodRuntime = createRunner(() =>
   fetch(new URL("./compiler.wasm.gz", import.meta.url))
 );

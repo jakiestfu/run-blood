@@ -1,10 +1,10 @@
-import { run } from "./index.js";
+import { run, test, type BloodRuntime } from "./index.js";
 import { install } from "./inline.js";
 
 declare global {
   interface Window {
-    BloodInline: Readonly<{ run: typeof run }>;
+    BloodInline: Readonly<BloodRuntime>;
   }
 }
 
-install(run);
+install({ run, test });

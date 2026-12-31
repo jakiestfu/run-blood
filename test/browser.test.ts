@@ -133,3 +133,120 @@ test("the compiled-in Blood library formats values and isolates captured output"
   });
   assert.deepEqual(output, ["value -42\n", "value 17\n"]);
 });
+
+test("src resolves relative to the document and libraries are shared by programs and tests", async t => {
+  const page = await openPage(t, "examples/files/index.html");
+  assert.deepEqual(await outputs(page, 2), ["42", "PASS  checks.addition\n\n1 passed, 0 failed, 0 skipped"]);
+  assert.equal(await page.locator(".blood-tests").count(), 1);
+  await page.route("**/main.blood", route => route.fulfill({ status: 404 }));
+  await page.reload();
+  const [error, tests] = await outputs(page, 2);
+  assert.match(error, /main\.blood.*HTTP 404/);
+  assert.match(tests, /1 passed/);
+  await page.route("**/math.blood", route => route.fulfill({ status: 503 }));
+  await page.reload();
+  const failures = await outputs(page, 3);
+  assert.match(failures[0], /math\.blood.*HTTP 503/);
+  assert.ok(failures.slice(1).every(message => message.includes("Missing Blood library")));
+});
+
+test("diagnostics name the library, count Unicode and highlight the exact source range safely", async t => {
+  const page = await openPage(t, "examples/files/index.html");
+  await page.route("**/math.blood", route => route.fulfill({ body: `namespace math
+// café
+pub fn add(a: i64, b: i64) -> i64 {
+    "é<em>"
+}` }));
+  await page.reload();
+  const [error] = await outputs(page, 2);
+  assert.match(error, /^\.\/math\.blood:4:5\n.*type_mismatch.*\n    "é<em>"\n    \^{7}$/);
+  assert.equal(await page.locator("mark").first().textContent(), '"é<em>"');
+  assert.equal(await page.locator("em").count(), 0);
+  const parse = await page.evaluate(() =>
+    window.BloodInline.run("namespace app\npub fn main() -> i64 { 1", { filename: "app.blood" })
+      .catch((error: Error) => error.message));
+  assert.match(parse, /^app\.blood:2:22\n.*unclosed_delimiter/);
+});
+
+test("ESM supports shared namespaces, independent native verdicts and library helpers", async t => {
+  const page = await openPage(t, "empty.html");
+  const { report, empty, value, strings } = await page.evaluate(async () => {
+    const { run, test } = await import("/dist/index.js");
+    const libraries = { "helpers.blood": "namespace demo\npub fn double(x: i64) -> i64 { x * 2 }" };
+    const report = await test(`namespace demo
+      test "addition" { assert double(2) == 4 }
+      test "bad result" { assert false }
+      test "after failure" { assert std.f64.sqrt(9.0) == 3.0 }
+      test "time" { assert std.time.millis(1000).ns == std.time.seconds(1).ns }`, { libraries });
+    const empty = await test("namespace demo").catch((error: Error) => error.message);
+    const value = await run(`namespace demo
+      pub fn main() -> i64 {
+        let items: Vec<i64> = [1, 2]
+        items.set(0, 21) ?? ()
+        let last = items.pop() ?? 0
+        let first = items.get(0) ?? 0
+        items.clear()
+        double(first) + last
+      }`, { libraries });
+    const strings = await run(String.raw`namespace demo
+      pub fn main() -> str {
+        let words: Vec<str> = ["café", "a\"b", "one\ntwo", " hi ".trim().repeat(2)]
+        std.json.encode(words)
+      }`);
+    return { report, empty, value, strings };
+  });
+  assert.deepEqual(report, {
+    passed: 3, failed: 1, skipped: 0,
+    tests: [
+      { name: "demo.addition", status: "pass", detail: "" },
+      { name: "demo.bad result", status: "fail", detail: "assertion_failed" },
+      { name: "demo.after failure", status: "pass", detail: "" },
+      { name: "demo.time", status: "pass", detail: "" }
+    ]
+  });
+  assert.match(String(empty), /No tests found/);
+  assert.equal(value, "44");
+  assert.deepEqual(JSON.parse(strings), ["café", 'a"b', "one\ntwo", "hihi"]);
+});
+
+test("playground examples, editing, tests, sharing, HTML export and download", async t => {
+  const page = await openPage(t, "dist/site/playground/index.html");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const waitFor = async (part: string) => {
+    await page.waitForFunction(part => document.querySelector("#output")!.textContent.includes(part), part);
+  };
+  await waitFor("Hello from Blood!");
+  for (const [label, expected] of [
+    ["Dice & JSON", "[2,2,1,1,5,1]"], ["Strings", "red + green + blue"],
+    ["Leap years", "29"], ["Type error", "type_mismatch"], ["Unit tests", "2 passed"]
+  ]) {
+    await page.selectOption("#example", { label });
+    await waitFor(expected);
+  }
+  const edited = (await page.inputValue("#source")).replace("== 42", "== 41");
+  await page.fill("#source", edited);
+  await waitFor("1 passed, 1 failed");
+  await page.click("#copy");
+  await page.waitForSelector("#notice:text('HTML copied')");
+  const html = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(html.includes('type="text/blood" data-test') && html.includes(edited));
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#download")]);
+  assert.equal(download.suggestedFilename(), "main.blood");
+  const { readFile } = await import("node:fs/promises");
+  assert.equal(await readFile(await download.path(), "utf8"), edited);
+
+  await page.click("#share");
+  await page.waitForSelector("#notice:text('Link copied')");
+  const shared = await page.evaluate(() => navigator.clipboard.readText());
+  await page.goto(shared);
+  await waitFor("Review this shared source");
+  assert.equal(await page.isChecked("#live"), false);
+  assert.equal(await page.inputValue("#source"), edited);
+  await page.keyboard.press("Control+Enter");
+  await waitFor("1 passed, 1 failed");
+
+  await page.route("https://jakiestfu.github.io/blood-script/blood.js", route => route.fulfill({ path: "dist/blood.js" }));
+  await page.route("https://example.test/copied", route => route.fulfill({ contentType: "text/html", body: html }));
+  await page.goto("https://example.test/copied");
+  assert.match((await outputs(page, 1))[0], /FAIL  math.doubles.*assertion_failed/);
+});
