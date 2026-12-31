@@ -93,7 +93,6 @@ footer span { margin-left: auto; color: #888; }
   footer span { margin-left: 0; width: 100%; }
 }
 @media (max-width: 780px) {
-  .src { display: block; padding-left: 2ch; }
   pre:has(code) { font-size: clamp(11.5px, 2.65vw, 13px); }
 }
 @media (max-height: 670px) {

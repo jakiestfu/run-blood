@@ -1,5 +1,7 @@
 # Maintaining Blood Script
 
+[User guide](README.md) · [Feature checklist](../README.md#feature-matrix)
+
 ## Building the evaluator
 
 `pnpm build` generates both the standalone browser script and the npm module.
@@ -80,11 +82,43 @@ in the playground to check that edits execute locally.
   The standalone example must load from a separate origin without a Wasm
   request.
 
+## Distribution
+
+The hosted loader reuses the npm entry points. `auto.js` imports `index.js`
+and scans the page. The compiler URL resolves against `index.js`, and
+`blood-web.js` is a dynamic import. Keep the three files, `compiler.wasm.gz`
+and `notices/` together. The classic `blood.js` bundle still embeds the
+compiler. Never include both loaders on the same page.
+
+To cut a stable release, update the package version and the pinned URLs in
+the [guide](README.md). Run the build, tests and packaging checks above on
+the release commit. Use the same tested archive for GitHub and npm.
+
+```sh
+version=$(node -p 'require("./package.json").version')
+archive="./dist/blood-script-$version.tgz"
+npm publish "$archive" --dry-run --access public
+gh release create "v$version" "$archive" --target "$(git rev-parse HEAD)" --generate-notes
+gh workflow run pages.yml --ref main
+```
+
+Once signed in to the intended npm account, check `npm whoami`, publish
+with `npm publish "$archive" --access public`, and verify the version with
+`npm view "blood-script@$version" version`. Never put registry tokens in Git.
+Check the GitHub release download and the versioned loader in a clean browser.
+
 ## GitHub Pages
 
 `pnpm build:site` assembles the landing page and [playground](../site/playground/)
-in `dist/site/`. Both run the standalone script offered for download.
-Copy buttons use the public script URL so snippets work on a separate origin.
+in `dist/site/`. Both use the lightweight loader. Copied HTML points at the
+public loader. The root assets track main. During deployment the workflow
+also unpacks stable GitHub release tarballs into versioned directories
+such as `/blood-script/v0.1.0/`. Never replace a published release asset.
+
+The playground handles `?embed` and the full editor in the same entry point.
+Keep example IDs stable. Only built-in examples run automatically. A
+`source` fragment takes priority over `example`, even in an iframe. Test
+old links without a filename and links containing Unicode or HTML delimiters.
 
 The layout, mark, ink filters and typefaces come from the pinned
 [Blood website source](https://github.com/anomalyco/blood/tree/v0.0.28/site).
@@ -94,5 +128,5 @@ font licenses alongside the page. Keep those files with the site.
 The Pages workflow builds and tests the runtime on pushes to main, archives
 the runtime and deploys only the site directory. See the
 [workflow runs](https://github.com/jakiestfu/blood-script/actions/workflows/pages.yml).
-The README hero is a screenshot of the deployed page at 840 × 690 CSS
+The README hero is a screenshot of the built page at 840 × 690 CSS
 pixels, captured at 2× after the fonts and live example have loaded.

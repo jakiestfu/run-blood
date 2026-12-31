@@ -247,14 +247,15 @@ test("playground examples, editing, tests, sharing, HTML export and download", a
   await page.click("#share");
   await page.waitForSelector("#notice:text('Link copied')");
   const shared = await page.evaluate(() => navigator.clipboard.readText());
-  await page.goto(shared);
+  assert.equal(page.url(), shared);
+  await page.reload();
   await waitFor("Review this shared source");
   assert.equal(await page.isChecked("#live"), false);
   assert.equal(await page.inputValue("#source"), edited);
   await page.keyboard.press("Control+Enter");
   await waitFor("1 passed, 1 failed");
 
-  await page.route("https://jakiestfu.github.io/blood-script/blood.js", route => route.fulfill({ path: "dist/blood.js" }));
+  await serveLoader(page);
   await page.route("https://example.test/copied", route => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto("https://example.test/copied");
   assert.match((await outputs(page, 1))[0], /FAIL  math.doubles.*assertion_failed/);
@@ -474,17 +475,83 @@ test("Web playground runs edited Blood, supports stop and exports a working HTML
   assert.ok(html.includes('data-package="blood-web" data-mount="#app"'));
   await page.click("#share");
   await page.waitForSelector("#notice:text('Link copied')");
-  await page.goto(await page.evaluate(() => navigator.clipboard.readText()));
+  assert.equal(page.url(), await page.evaluate(() => navigator.clipboard.readText()));
+  await page.reload();
   await page.waitForSelector("#output:text('Review this shared source')");
   assert.equal(await page.inputValue("#mode"), "web");
   assert.equal(await page.isChecked("#live"), false);
 
-  await page.route("https://jakiestfu.github.io/blood-script/**", route => {
-    const file = new URL(route.request().url()).pathname.split("/").pop();
-    return route.fulfill({ path: "dist/" + file, headers: { "Access-Control-Allow-Origin": "*" } });
-  });
+  await serveLoader(page);
   await page.route("https://example.test/embedded", route => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto("https://example.test/embedded");
   await page.getByRole("button", { name: "Increment" }).click();
   await page.waitForSelector(".counter__val:text('9')");
+});
+
+async function serveLoader(page: Page) {
+  await page.route("https://jakiestfu.github.io/blood-script/**", route => {
+    const file = new URL(route.request().url()).pathname.split("/").pop();
+    return route.fulfill({ path: "dist/site/" + file, headers: { "Access-Control-Allow-Origin": "*" } });
+  });
+}
+
+test("cross-origin module loader skips the compiler for Wasm and shares it for source", async t => {
+  const page = await openPage(t, "empty.html");
+  await serveLoader(page);
+  const files: string[] = [];
+  page.on("request", req => files.push(new URL(req.url()).pathname.split("/").pop()!));
+  const base = "https://jakiestfu.github.io/blood-script/v0.1.0/";
+  await page.route("https://example.test/native", route => route.fulfill({
+    contentType: "text/html", body: `<!doctype html>
+      <script type="module" src="${base}auto.js"></script>
+      <div id="app"></div>
+      <script type="text/blood" data-package="blood-web" data-mount="#app" src="/dist/site/counter.wasm"></script>`
+  }));
+  await page.goto("https://example.test/native");
+  await page.getByRole("button", { name: "Increment" }).click();
+  await page.waitForSelector(".counter__val:text('1')");
+  assert.deepEqual(files, ["native", "auto.js", "index.js", "blood-web.js", "counter.wasm"]);
+  const values = await page.evaluate(() => Promise.all([1, 2].map(i =>
+    window.BloodInline.run(`namespace demo\npub fn main() -> i64 { ${i} }`))));
+  assert.deepEqual(values, ["1", "2"]);
+  assert.equal(files.filter(file => file === "compiler.wasm.gz").length, 1);
+});
+
+test("embeds run built-in examples and keep shared edits paused until Run", async t => {
+  const page = await openPage(t, "dist/site/playground/index.html#example=counter");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.waitForSelector("#output .counter");
+  const embed = async () => {
+    await page.click("#embed");
+    await page.waitForSelector("#notice:text('Embed copied')");
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  const demo = await embed();
+  assert.ok(demo.includes("?embed#example=counter"));
+  const edited = (await page.inputValue("#source")).replace("+= 1i64", "+= 8i64") + '\n// & # + 🩸 </script>';
+  await page.fill("#source", edited);
+  const custom = await embed();
+  assert.ok(!custom.includes("</script>"));
+  await page.route("https://example.test/article", r => r.fulfill({
+    contentType: "text/html", body: `<!doctype html><div style="width:360px">${custom}</div>${demo}`
+  }));
+  await page.goto("https://example.test/article");
+  const frame = page.frameLocator("iframe").first();
+  const builtIn = page.frameLocator("iframe").last();
+  await builtIn.getByRole("button", { name: "Increment" }).click();
+  await builtIn.locator(".counter__val:text('1')").waitFor();
+  assert.equal(await frame.locator("#source").inputValue(), edited);
+  assert.equal(await frame.locator("#filename").textContent(), "counter.blood");
+  assert.equal(await frame.locator("#live").isChecked(), false);
+  assert.equal(await frame.locator("body").evaluate(() => performance.getEntriesByType("resource")
+    .some(r => r.name.endsWith("/compiler.wasm.gz"))), false);
+  await frame.locator("#run").click();
+  await frame.getByRole("button", { name: "Increment" }).click();
+  await frame.locator(".counter__val:text('8')").waitFor();
+  await frame.locator("#source").fill(edited + "!");
+  const full = new URL((await frame.locator("#expand").getAttribute("href"))!);
+  assert.equal(full.search, "");
+  assert.equal(new URLSearchParams(full.hash.slice(1)).get("source"), edited + "!");
+  await page.goto(full.href);
+  assert.equal(await page.inputValue("#source"), edited + "!");
 });

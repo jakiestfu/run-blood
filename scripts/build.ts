@@ -9,12 +9,14 @@ const license = await readFile("LICENSE", "utf8");
 const worker = await build({
   entryPoints: ["src/evaluator.worker.ts"],
   bundle: true,
+  minify: true,
   format: "iife",
   target: "es2022",
   write: false
 });
 
 const options: BuildOptions = {
+  minify: true,
   define: { WORKER_SOURCE: JSON.stringify(worker.outputFiles[0].text) },
   bundle: true,
   banner: { js: "/*!\n" + license + "*/" },

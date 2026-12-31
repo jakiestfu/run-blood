@@ -11,6 +11,9 @@ const live = document.querySelector<HTMLInputElement>("#live")!;
 const output = document.querySelector<HTMLElement>("#output")!;
 const status = document.querySelector("#status")!;
 const notice = document.querySelector("#notice")!;
+const expand = document.querySelector<HTMLAnchorElement>("#expand")!;
+const embedded = new URLSearchParams(location.search).has("embed");
+document.body.classList.toggle("embedded", embedded);
 
 function syncScroll() {
   syntax.scrollTo(source.scrollLeft, source.scrollTop);
@@ -118,12 +121,13 @@ function changed() {
   output.classList.remove("blood-error");
   status.textContent = live.checked ? "waiting…" : "paused";
   notice.textContent = "";
+  if (embedded) expand.href = shareURL().href;
   if (live.checked) timer = window.setTimeout(run, 450);
 }
 
 function loadExample() {
   const item = examples[example.selectedIndex];
-  filename.textContent = (item.web ?? "main") + ".blood";
+  filename.textContent = (item.web ? item.id : "main") + ".blood";
   source.value = item.source;
   mode.value = item.web ? "web" : item.tests ? "test" : "run";
   highlight();
@@ -208,10 +212,29 @@ async function copy(text: string, message: string) {
   }
 }
 
-document.querySelector("#share")!.addEventListener("click", () => {
+// Only our built-in examples run automatically. A custom fragment is data.
+function shareURL(embed = false) {
   const url = new URL(location.href);
-  url.hash = new URLSearchParams({ mode: mode.value, source: source.value }).toString();
+  url.search = embed ? "?embed" : "";
+  const item = examples[example.selectedIndex];
+  url.hash = item?.source === source.value && mode.value === (item.web ? "web" : item.tests ? "test" : "run")
+    ? "example=" + item.id
+    : new URLSearchParams({ mode: mode.value, file: filename.textContent, source: source.value }).toString();
+  return url;
+}
+
+document.querySelector("#share")!.addEventListener("click", () => {
+  const url = shareURL();
+  history.replaceState(null, "", url);
   void copy(url.href, "Link copied. Anyone with the link can read your code.");
+});
+document.querySelector("#embed")!.addEventListener("click", () => {
+  const frame = document.createElement("iframe");
+  frame.title = "Blood Script playground";
+  frame.loading = "lazy";
+  frame.style.cssText = "width:100%;height:480px;border:0";
+  frame.src = shareURL(true).href;
+  void copy(frame.outerHTML, "Embed copied. Paste the iframe into your page.");
 });
 document.querySelector("#copy")!.addEventListener("click", () => {
   // Don't allow source to break out of the HTML raw-text element.
@@ -224,7 +247,7 @@ document.querySelector("#copy")!.addEventListener("click", () => {
   const html = `<!doctype html>
 <meta charset="utf-8">
 <title>Blood Script</title>
-<script defer src="https://jakiestfu.github.io/blood-script/blood.js"></script>
+<script type="module" src="https://jakiestfu.github.io/blood-script/auto.js"></script>
 <body>
 ${web ? '<div id="app"></div>\n' : ""}<script type="text/blood"${attributes}>
 ${source.value}
@@ -243,11 +266,14 @@ document.querySelector("#download")!.addEventListener("click", () => {
 function openLink() {
   const params = new URLSearchParams(location.hash.slice(1));
   if (!params.has("source")) {
-    example.selectedIndex = Math.max(0, examples.findIndex(item => item.web === params.get("example")));
+    example.selectedIndex = Math.max(0, examples.findIndex(item => item.id === params.get("example")));
+    live.checked = true;
     return loadExample();
   }
   const selected = params.get("mode");
-  review(params.get("source")!, "main.blood", "Shared code", selected === "web" || selected === "test" ? selected : "run");
+  const name = params.get("file") ?? "";
+  review(params.get("source")!, /^[\p{L}\p{N} _.-]{1,200}\.blood$/iu.test(name) ? name : "main.blood",
+    "Shared code", selected === "web" || selected === "test" ? selected : "run");
 }
 
 examples.forEach(item => example.add(new Option(item.name)));

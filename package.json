@@ -2,6 +2,11 @@
   "name": "blood-script",
   "version": "0.1.0",
   "description": "The easiest way to run Blood in the browser.",
+  "homepage": "https://jakiestfu.github.io/blood-script/",
+  "bugs": "https://github.com/jakiestfu/blood-script/issues",
+  "publishConfig": {
+    "access": "public"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",

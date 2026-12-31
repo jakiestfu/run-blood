@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { extractSource, webRoot } from "./engine.ts";
 
@@ -16,9 +16,10 @@ for (const file of files) await copyFile(assets + "/" + fonts + file, output + "
 await copyFile(assets + "/site/public/favicon.svg", output + "/favicon.svg");
 await copyFile("dist/notices/LICENSE", output + "/ANOMALY-LICENSE.txt");
 await copyFile("LICENSE", output + "/LICENSE");
-await copyFile("dist/blood.js", output + "/blood.js");
-await copyFile("dist/blood-web.js", output + "/blood-web.js");
-await copyFile("dist/counter.wasm", output + "/counter.wasm");
+for (const file of ["auto.js", "index.js", "compiler.wasm.gz", "blood.js", "blood-web.js", "counter.wasm"]) {
+  await copyFile("dist/" + file, output + "/" + file);
+}
+await cp("dist/notices", output + "/notices", { recursive: true });
 await copyFile(webRoot + "/examples/counter/counter.blood", output + "/counter.blood");
 await copyFile("dist/notices/BLOOD-WEB-LICENSE.txt", output + "/BLOOD-WEB-LICENSE.txt");
 await copyFile("site/style.css", output + "/style.css");

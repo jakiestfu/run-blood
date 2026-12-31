@@ -3,7 +3,7 @@ declare const SCORE_SOURCE: string;
 
 export const examples = [
   {
-    name: "Hello Blood",
+    id: "hello", name: "Hello Blood",
     source: `namespace hello
 
 pub fn main() -> str {
@@ -15,10 +15,10 @@ pub fn main() -> str {
     out
 }`
   },
-  { name: "Web counter", web: "counter", source: COUNTER_SOURCE },
-  { name: "Web score", web: "score", source: SCORE_SOURCE },
+  { id: "counter", name: "Web counter", web: true, source: COUNTER_SOURCE },
+  { id: "score", name: "Web score", web: true, source: SCORE_SOURCE },
   {
-    name: "Dice & JSON",
+    id: "dice", name: "Dice & JSON",
     source: `namespace dice
 
 pub fn main() -> str {
@@ -32,7 +32,7 @@ pub fn main() -> str {
 }`
   },
   {
-    name: "Strings",
+    id: "strings", name: "Strings",
     source: `namespace colors
 
 pub fn main() -> str {
@@ -42,7 +42,7 @@ pub fn main() -> str {
 }`
   },
   {
-    name: "Leap years",
+    id: "calendar", name: "Leap years",
     source: `namespace calendar
 
 pub fn main() -> u8 {
@@ -50,7 +50,7 @@ pub fn main() -> u8 {
 }`
   },
   {
-    name: "Unit tests",
+    id: "tests", name: "Unit tests",
     tests: true,
     source: `namespace math
 
@@ -65,7 +65,7 @@ test "zero" {
 }`
   },
   {
-    name: "Type error",
+    id: "error", name: "Type error",
     source: `namespace demo
 
 // Try removing the quotes around 42.
