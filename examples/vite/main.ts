@@ -1,1 +1,1 @@
-import "blood-script/auto";
+import "run-blood/auto";

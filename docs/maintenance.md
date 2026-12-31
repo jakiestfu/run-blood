@@ -92,23 +92,18 @@ compiler. Never include both loaders on the same page.
 
 ### npm setup
 
-The 0.1.0 archive is distributed through GitHub. The existing npm package
-`bloodscript` belongs to another project. Check [npm's naming rules](https://blog.npmjs.org/post/168978377570/new-package-moniker-rules.html)
-before the first registry release. A missing exact name can still conflict
-with a punctuation variant.
+The npm package is `run-blood`. The GitHub project and Pages path remain
+`jakiestfu/blood-script`. Keep the original 0.1.0 GitHub archive intact
+so older versioned script URLs continue working.
 
 The [Publish to npm workflow](../.github/workflows/publish.yml) uses
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
-The first registry release requires an authenticated maintainer. Set
-`archive` to the local tarball path, starting with `./`. Publish it
-from the release commit, then authorize this repository
-and workflow for future releases with the [npm CLI](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
+The first publication is made by an authenticated maintainer. Check the
+trust relationship with `npm trust list run-blood`. To set it up if missing,
+use the [npm CLI](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
 
 ```sh
-npm whoami
-npm publish "$archive" --access public
-npm trust github --repo jakiestfu/blood-script --file publish.yml --allow-publish
-npm trust list
+npm trust github run-blood --repo jakiestfu/blood-script --file publish.yml --allow-publish
 ```
 
 Never put an npm token in Git. The workflow requests a short-lived identity
@@ -123,7 +118,7 @@ package archive with each stable release.
 
 ```sh
 version=$(node -p 'require("./package.json").version')
-archive="./dist/blood-script-$version.tgz"
+archive="./dist/run-blood-$version.tgz"
 pnpm pack --out "$archive"
 npm publish "$archive" --dry-run --access public
 gh release create "v$version" "$archive" --target "$(git rev-parse HEAD)" --generate-notes
@@ -144,7 +139,7 @@ Check the GitHub release download and versioned loader in a clean browser.
 in `dist/site/`. Both use the lightweight loader. Copied HTML points at the
 public loader. The root assets track main. During deployment the workflow
 also unpacks stable GitHub release tarballs into versioned directories
-such as `/blood-script/v0.1.0/`. Never replace a published release asset.
+such as `/blood-script/v0.1.1/`. Never replace a published release asset.
 
 Tailwind scans only the playground HTML and compiles the playground
 stylesheet during `pnpm build:site`. The landing page has its own stylesheet.

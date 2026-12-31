@@ -7,7 +7,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "blood-script": "workspace:*"
+    "run-blood": "workspace:*"
   },
   "devDependencies": {
     "vite": "8.4.6"

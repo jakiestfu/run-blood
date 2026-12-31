@@ -1,6 +1,6 @@
 {
-  "name": "blood-script",
-  "version": "0.1.0",
+  "name": "run-blood",
+  "version": "0.1.1",
   "description": "The easiest way to run Blood in the browser.",
   "homepage": "https://jakiestfu.github.io/blood-script/",
   "bugs": "https://github.com/jakiestfu/blood-script/issues",

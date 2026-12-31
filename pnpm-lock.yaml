@@ -190,7 +190,7 @@ importers:
 
   examples/vite:
     dependencies:
-      blood-script:
+      run-blood:
         specifier: workspace:*
         version: link:../..
     devDependencies:

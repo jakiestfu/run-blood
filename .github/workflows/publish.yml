@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 10
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      PACKAGE_NAME: run-blood
     steps:
       - uses: actions/setup-node@v7
         with:
@@ -44,13 +45,10 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" == false ]]
           gh api "repos/$GH_REPO/contents/package.json?ref=$TAG" -H 'Accept: application/vnd.github.raw+json' > tagged.json
-          name=$(jq -er --arg tag "$TAG" 'select(("v" + .version) == $tag) |
-            .name | select(test("^(@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$"))' tagged.json)
-          gh release download "$TAG" --pattern "*.tgz" --output package.tgz
-          tar -xOf package.tgz package/package.json | jq -e --arg tag "$TAG" --arg name "$name" --arg repo "$GH_REPO" '
-            .name == $name and ("v" + .version) == $tag and
-            .repository.url == ("git+https://github.com/" + $repo + ".git")'
-          echo "PACKAGE_NAME=$name" >> "$GITHUB_ENV"
+          gh release download "$TAG" --pattern "$PACKAGE_NAME-${TAG#v}.tgz" --output package.tgz
+          tar -xOf package.tgz package/package.json > packed.json
+          jq -se 'all(.[]; .name == env.PACKAGE_NAME and ("v" + .version) == env.TAG and
+            .repository.url == ("git+https://github.com/" + env.GH_REPO + ".git")) and length == 2' tagged.json packed.json
       - name: Publish the same archive using npm trusted publishing
         env:
           DRY_RUN: ${{ inputs.dry_run }}
@@ -60,7 +58,7 @@ jobs:
             exit 0
           fi
           version="${TAG#v}"
-          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/${PACKAGE_NAME//\//%2f}/$version")
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$PACKAGE_NAME/$version")
           case "$status" in
             404) npm publish ./package.tgz --access public --ignore-scripts --provenance ;;
             200) echo "Checking already published $PACKAGE_NAME@$version" ;;

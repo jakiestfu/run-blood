@@ -6,7 +6,7 @@
     "types": ["node"],
     "paths": {
       "/dist/*.js": ["./src/*.ts"],
-      "blood-script/auto": ["./src/auto.ts"]
+      "run-blood/auto": ["./src/auto.ts"]
     },
     "strict": true,
     "noEmit": true,
