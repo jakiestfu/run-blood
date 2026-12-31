@@ -1,0 +1,27 @@
+namespace std.sys
+pub struct IoError {}
+pub service Stdio {
+    fn write_out(s: str) fails { IoError }
+    fn println(s: str)
+    fn output() -> str
+}
+@interior_mut
+pub struct Screen { priv value: str }
+priv fn addr(s: Screen) -> u64 = @intrinsic("atomic_addr")
+priv fn load<T>(address: u64) -> T = @intrinsic("cell_load_at")
+priv fn save<T>(address: u64, move val: T) = @intrinsic("cell_store_at")
+pub layer Browser(): Stdio {
+    let sink: Screen = Screen { value: "" }
+    fn write_out(s: str) fails { IoError } {
+        let line = load<str>(addr(sink))
+        line.push(s)
+        save<str>(addr(sink), move line)
+    }
+    fn println(s: str) {
+        let line = load<str>(addr(sink))
+        line.push(s)
+        line.push("\n")
+        save<str>(addr(sink), move line)
+    }
+    fn output() -> str { load<str>(addr(sink)) }
+}

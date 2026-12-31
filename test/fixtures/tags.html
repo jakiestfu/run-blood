@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blood Inline checks</title>
+<script src="../../dist/blood.js" defer></script>
+<body>
+<p>Expect 42, a type error, then a literal HTML string.</p>
+<script type="text/blood">
+namespace math
+pub fn main() -> i64 { 6 * 7 }
+</script>
+<script type="text/blood">
+namespace errorcase
+pub fn main() -> i64 { "wrong" }
+</script>
+<script type="text/blood">
+namespace literal
+pub fn main() -> str { "<em>still running</em>" }
+</script>

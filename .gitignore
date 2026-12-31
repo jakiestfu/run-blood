@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.tgz
+*.wasm
+*.wasm.gz
+*.tsbuildinfo
+.DS_Store

@@ -1,0 +1,56 @@
+{
+  "name": "blood-script",
+  "version": "0.1.0",
+  "description": "Run inline Blood programs in the browser with WebAssembly.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jakiestfu/blood-script.git"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./auto": {
+      "types": "./dist/auto.d.ts",
+      "default": "./dist/auto.js"
+    },
+    "./compiler.wasm.gz": "./dist/compiler.wasm.gz"
+  },
+  "sideEffects": [
+    "./dist/auto.js"
+  ],
+  "files": [
+    "dist/index.js",
+    "dist/index.d.ts",
+    "dist/auto.js",
+    "dist/auto.d.ts",
+    "dist/compiler.wasm.gz",
+    "dist/notices"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/build.ts",
+    "dev": "pnpm build && pnpm --filter blood-script-example dev",
+    "typecheck": "tsc --noEmit",
+    "test": "pnpm build && pnpm typecheck && node --test test/*.test.ts",
+    "prepack": "npm run build"
+  },
+  "packageManager": "pnpm@12.9.1",
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "vite": "8.4.6",
+    "typescript": "7.1.2"
+  },
+  "keywords": [
+    "blood",
+    "webassembly",
+    "browser",
+    "playground"
+  ]
+}
