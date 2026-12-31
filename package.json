@@ -1,7 +1,7 @@
 {
   "name": "blood-script",
   "version": "0.1.0",
-  "description": "Run inline Blood programs in the browser with WebAssembly.",
+  "description": "The easiest way to run Blood in the browser.",
   "license": "MIT",
   "repository": {
     "type": "git",
