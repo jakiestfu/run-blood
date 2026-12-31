@@ -1,0 +1,108 @@
+/* Based on Anomaly's Blood landing page, distributed under MIT. */
+@font-face { font-family: "OpenMono Kinky"; src: url("./openmono-kinky-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "OpenMono Kinky"; src: url("./openmono-brand-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: Anton; src: url("./anton.woff2") format("woff2"); font-display: swap; }
+:root {
+  --bs-ground: #0a0a0a;
+  --bs-red: #dc1f3a;
+  --bs-cap: min(48px, 13vw);
+  --gap: clamp(30px, 5vh, 48px);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: radial-gradient(ellipse at 39% 26%, #250c11 0%, #120b0d 42%, transparent 77%), var(--bs-ground);
+  font: clamp(15px, 14px + .1vw, 16px)/1.65 "OpenMono Kinky", monospace;
+  font-variant-ligatures: none;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: .065;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' width='180' height='180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23grain)' d='M0 0H180V180H0z'/%3E%3C/svg%3E");
+}
+.bs-ink-defs { position: absolute; }
+main {
+  width: min(75ch, 100vw - 2 * clamp(18px, 6vw, 60px));
+  padding: var(--gap) 0;
+  display: grid;
+  gap: var(--gap);
+}
+h1, p, pre { margin: 0; }
+h1 { display: flex; height: var(--bs-cap); gap: calc(var(--bs-cap) * .20); }
+h1 svg { height: 100%; width: auto; overflow: visible; fill: var(--bs-red); filter: url(#bs-ink); }
+.word { font-family: Anton, Impact, sans-serif; font-weight: 400; }
+a, button { color: inherit; text-decoration: none; }
+a:hover, button:hover { color: #fff; }
+.stamp {
+  position: relative;
+  z-index: 0;
+  padding: 0 calc(.5ch - .04em) 0 .5ch;
+  color: var(--bs-ground);
+  font-weight: 700;
+  font-style: normal;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.stamp::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px 0;
+  border-radius: 2px;
+  background: var(--bs-red);
+  filter: url(#bs-stamp-ink);
+}
+.stamp:nth-of-type(2)::before { filter: url(#bs-stamp-ink-2); }
+.stamp:nth-of-type(3)::before { filter: url(#bs-stamp-ink-3); }
+a.stamp:hover::before { background: #f23652; }
+.bar, footer { display: flex; gap: 2.5ch; color: #a09a9b; }
+.bar { margin-bottom: .65em; }
+button { background: none; font: inherit; border: 0; padding: 0; cursor: pointer; }
+button::before { content: "[ "; }
+button::after { content: " ]"; }
+section, pre { min-width: 0; }
+pre, code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre:has(code) { font-size: .9em; }
+.tag { color: #a09a9b; }
+.string { color: #d1bc8c; }
+.type { color: #a8a195; }
+b { color: var(--bs-red); font-weight: 400; }
+.blood-output { margin-top: 1em; }
+.blood-output::before { content: "→ "; color: var(--bs-red); }
+.blood-error { color: var(--bs-red); }
+footer { flex-wrap: wrap; gap: .35em 2.5ch; }
+footer span { margin-left: auto; color: #888; }
+::selection { background: #dc1f3a; color: #0a0a0a; }
+@media (max-width: 680px) {
+  :root { --gap: clamp(22px, 4vh, 32px); }
+  .lead br { display: none; }
+  pre:has(code), footer { font-size: 13px; }
+}
+@media (max-width: 480px) {
+  footer span { margin-left: 0; width: 100%; }
+}
+@media (max-width: 780px) {
+  .src { display: block; padding-left: 2ch; }
+  pre:has(code) { font-size: clamp(11.5px, 2.65vw, 13px); }
+}
+@media (max-height: 670px) {
+  :root { --gap: 20px; }
+  body { font-size: 14px; line-height: 1.5; }
+  .bar { margin-bottom: .25em; }
+  .blood-output { margin-top: .5em; }
+}
+@media (max-height: 590px) {
+  :root { --gap: 14px; }
+  body { font-size: 13px; }
+}

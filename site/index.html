@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Blood Script — run Blood in your browser</title>
+  <meta name="description" content="Run Blood programs directly in HTML with a single script tag. The compiler runs locally in WebAssembly.">
+  <link rel="icon" href="./favicon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./site.js" defer></script>
+  <script src="./blood.js" defer></script>
+</head>
+<body>
+  <!-- INK_FILTERS -->
+  <main>
+    <h1 aria-label="Blood Script">
+      <svg class="drop" viewBox="354 297.48 316 450.54" aria-hidden="true">
+        <path d="M494.75 307.36A20 20 0 0 1 529.25 307.36L648.24 510A158 158 0 1 1 375.76 510Z"/>
+      </svg>
+      <svg class="word" viewBox="16.267 0 969.97 347.19" aria-hidden="true">
+        <text y="347.19" textLength="1000" lengthAdjust="spacingAndGlyphs" font-size="404">BLOOD</text>
+      </svg>
+      <svg class="word" viewBox="10 0 1040 347.19" aria-hidden="true">
+        <text y="347.19" textLength="1054" lengthAdjust="spacingAndGlyphs" font-size="404">SCRIPT</text>
+      </svg>
+    </h1>
+
+    <p class="lead">
+      run <a class="stamp" href="https://blood-lang.org/">Blood</a> in your browser with <em class="stamp">one script tag</em>.<br>
+      write <em class="stamp">inline Blood</em> in HTML. save. refresh.<br>
+      <em class="stamp">WebAssembly</em> runs it locally. your code stays on the page.
+    </p>
+
+    <section aria-label="Live example">
+      <div class="bar">
+        <span>html</span>
+        <button type="button" aria-label="Copy HTML example">copy</button>
+      </div>
+      <pre><code><span class="tag">&lt;script</span> <span class="src">src=<span class="string">"https://jakiestfu.github.io/blood-script/blood.js"</span></span> defer<span class="tag">&gt;&lt;/script&gt;</span>
+
+<span class="tag">&lt;body&gt;</span>
+<span class="tag">&lt;script</span> type=<span class="string">"text/blood"</span><span class="tag">&gt;</span>
+  <b>namespace</b> hello
+  <b>pub fn</b> main() -&gt; <span class="type">str</span> {
+    <span class="string">"Hello from Blood!"</span>
+  }
+<span class="tag">&lt;/script&gt;</span></code></pre>
+      <script type="text/blood">
+        namespace hello
+        pub fn main() -> str { "Hello from Blood!" }
+      </script>
+    </section>
+
+    <footer>
+      <a href="https://github.com/jakiestfu/blood-script">github ↗</a>
+      <a href="./blood.js" download>download blood.js ↓</a>
+      <span>unofficial · <a href="https://github.com/jakiestfu/blood-script/blob/main/LICENSE">MIT</a></span>
+    </footer>
+  </main>
+</body>
+</html>

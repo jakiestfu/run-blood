@@ -1,0 +1,26 @@
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { build } from "esbuild";
+import { extractSource } from "./engine.ts";
+
+const output = "dist/site";
+const assets = ".cache/site";
+const fonts = "site/vendor/landing-base/public/fonts/";
+const files = ["anton.woff2", "openmono-kinky-400.woff2", "openmono-brand-700.woff2",
+  "OpenMono-OFL.txt", "anton-OFL.txt"];
+
+// Use Anomaly's own font subsets and ink filters at the same pinned revision.
+await extractSource(assets, ["site/builder/main.blood", "site/public/favicon.svg",
+  ...files.map(file => fonts + file)]);
+await mkdir(output, { recursive: true });
+for (const file of files) await copyFile(assets + "/" + fonts + file, output + "/" + file);
+await copyFile(assets + "/site/public/favicon.svg", output + "/favicon.svg");
+await copyFile("dist/notices/LICENSE", output + "/ANOMALY-LICENSE.txt");
+await copyFile("LICENSE", output + "/LICENSE");
+await copyFile("dist/blood.js", output + "/blood.js");
+await copyFile("site/style.css", output + "/style.css");
+const builder = await readFile(assets + "/site/builder/main.blood", "utf8");
+const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
+if (!filters) throw Error("Upstream ink filters missing");
+const html = await readFile("site/index.html", "utf8");
+await writeFile(output + "/index.html", html.replace("<!-- INK_FILTERS -->", JSON.parse(filters[1])));
+await build({ entryPoints: ["site/main.ts"], bundle: true, outfile: output + "/site.js" });

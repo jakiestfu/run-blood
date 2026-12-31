@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["src", "scripts", "test", "examples/vite/main.ts"]
+  "include": ["src", "scripts", "site", "test", "examples/vite/main.ts"]
 }
