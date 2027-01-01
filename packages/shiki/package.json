@@ -1,6 +1,7 @@
 {
   "name": "@run-blood/shiki",
   "private": true,
+  "version": "0.0.0",
   "description": "Shiki language registrations for Blood source and text/blood in HTML.",
   "license": "MIT",
   "type": "module",

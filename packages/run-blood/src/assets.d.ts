@@ -9,5 +9,6 @@ declare module "blood-web/core" {
   }
   export function hexToBytes(hex: string): Uint8Array;
   export function loadWasmInstance(url: string): Promise<Runtime>;
-  export function mountIsland(root: HTMLElement, runtime: Runtime, id: number, name: string): { unmount(): void };
+  export function preloadFeatures(features: string): Promise<unknown>;
+  export function mountIsland(root: HTMLElement, runtime: Runtime, id: number, name: string, props?: Uint8Array): { unmount(): void };
 }

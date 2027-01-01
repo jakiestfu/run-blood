@@ -95,7 +95,11 @@ async function buildEngine(directory: string) {
     execFileSync("tar", ["-xzf", wasi, "-C", tools, "--strip-components=1"]);
     console.log("Building the Blood evaluator for wasm32-wasip1…");
     compile(work, join(temp, "blood"), tools);
-    const wasm = await readFile(join(work, "compiler.wasm"));
+    // A zero-payload Wasm custom section advertises the non-executing check
+    // protocol. The name and section lengths both fit in one LEB128 byte.
+    const name = Buffer.from("run-blood.check");
+    const wasm = Buffer.concat([await readFile(join(work, "compiler.wasm")),
+      Buffer.from([0, name.length + 1, name.length]), name]);
     if (!WebAssembly.validate(wasm)) throw Error("Invalid Blood evaluator");
     await mkdir(directory, { recursive: true });
     for (const file of notices) await copyFile(join(work, file), join(directory, file));

@@ -36,7 +36,7 @@ Paste this into an HTML page to display **42**.
 
 | Entry point | What you get |
 | --- | --- |
-| [Hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start) | Follows `main`. Detects conventional Blood Web apps and loads the renderer on demand. |
+| [Hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start) | Follows `main`. Includes the [new APIs](https://jakiestfu.github.io/run-blood/docs/#check-source-without-running-it) for checking, diagnostics, file loading, preloading and projects. |
 | [npm](https://www.npmjs.com/package/run-blood) | `npm install run-blood` for bundlers. Version 0.1.2 adds automatic Blood Web detection and the `RunBlood` global. |
 | [Self-hosted build](https://jakiestfu.github.io/run-blood/docs/#build-for-a-public-site) | Serve the module loader and its assets, or use the standalone script with the compiler included. |
 
@@ -44,8 +44,8 @@ Paste this into an HTML page to display **42**.
 
 | Workspace package | Purpose |
 | --- | --- |
-| [`run-blood`](packages/run-blood/) | The public browser package. Import `run-blood/auto` to scan a page, or call `run`, `test` and `mount` yourself. |
-| [`@run-blood/shiki`](packages/shiki/) | Private build tool for highlighting Blood files and `text/blood` blocks inside HTML in the [MDX guide](site/docs/guide.mdx). |
+| [`run-blood`](packages/run-blood/) | Browser runtime and TypeScript API. npm 0.1.2 exports `run`, `test` and `mount`. The new APIs are available on `main` and the hosted site. |
+| [`@run-blood/shiki`](packages/shiki/) | Private build tool for highlighting Blood files and `text/blood` blocks inside HTML in the [MDX guide](site/docs/guide.mdx) and the optional browser highlighter. |
 | [Run Blood for HTML](packages/vscode/) | [Download the VSIX](https://github.com/jakiestfu/run-blood/releases/download/v0.1.2/run-blood-html-0.1.2.vsix) for syntax highlighting in VS Code. |
 
 ## Feature matrix
@@ -57,6 +57,12 @@ This tracks the hosted build. Unchecked items are gaps in browser support.
 - [x] Inline programs, external files and shared libraries
 - [x] On-demand compiler loading and automatic Blood Web detection
 - [x] TypeScript API, cancellation, output targets and DOM events
+- [x] Check source without running it and collect diagnostics across files
+- [x] Preload the compiler, run a URL and manage editable projects from JavaScript
+- [x] Scan dynamically inserted scripts and read JSON results in JavaScript
+- [x] Highlight Blood and HTML on demand with Shiki
+- [x] Connect an external formatter
+- [ ] Built-in formatting from Blood
 - [x] [Full-screen REPL, editable embeds and shareable URLs](https://jakiestfu.github.io/run-blood/docs/#repl-and-embeds)
 - [x] Local files, diagnostic jumps, HTML export and source downloads
 - [x] [Syntax highlighting](docs/highlighting.md) for standalone Blood and inline HTML examples in the guide
@@ -68,18 +74,25 @@ This tracks the hosted build. Unchecked items are gaps in browser support.
 
 - [x] Type checking, evaluation and captured console output in a worker
 - [x] [Multiple source files](https://jakiestfu.github.io/run-blood/docs/#load-blood-files) through script tags or the JavaScript API
-- [x] Parameterless unit tests with individual verdicts
+- [x] Unit tests and parameterized tests through Blood's VM runner
 - [x] [Selected standard library functions](https://jakiestfu.github.io/run-blood/docs/#browser-standard-library)
 - [ ] Complete standard library
 - [ ] Native package resolution
 - [ ] Property tests
-- [ ] Parameterized tests
+- [ ] `Map`, `Set` and `std.json.decode` in interpreted source
 - [ ] Native compilation
 - [ ] Verification workflows
+
+### Precompiled Blood
+
+- [x] Run a trusted [WASI command](https://jakiestfu.github.io/run-blood/docs/#run-a-precompiled-command) with text input and output
+- [x] Use Blood's JSON decoder, maps and sets in [compiled code](examples/wasm/)
+- [ ] General-purpose WASI environment
 
 ### Running Blood Web
 
 - [x] Mount and unmount trusted, precompiled v4 Wasm islands
+- [x] Pass encoded props and preload Blood Web's network, host and motion features
 - [x] Preview editable `web.App.from` components with default props
 - [x] Render text, containers and buttons with stateful click handlers
 - [ ] Form controls and input events in source previews
@@ -105,8 +118,8 @@ supports a smaller set of views and events.
 
 **Does every visitor download the compiler?**
 
-The module loader fetches it on the first source run, test or Web preview.
-A page with only compiled islands skips that download. The standalone file
+The module loader fetches it on the first source run, check, test or Web preview,
+or when you call `preload()`. Pages using only compiled modules skip that download. The standalone file
 always includes it.
 
 **Where does shared code go?**

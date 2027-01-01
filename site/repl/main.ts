@@ -118,8 +118,8 @@ async function run() {
   stop();
   const controller = new AbortController();
   active = controller;
-  const [[filename, entry], ...libraries] = files;
-  const options = { signal: controller.signal, filename, libraries: Object.fromEntries(libraries) };
+  const project = window.RunBlood.createProject(Object.fromEntries(files), files[0][0]);
+  const options = { signal: controller.signal };
   let interactive = false;
   runButton.textContent = "stop";
   status.textContent = "running…";
@@ -128,7 +128,7 @@ async function run() {
   const start = performance.now();
   try {
     if (mode.value === "web") {
-      await window.RunBlood.mount(output, entry, {
+      await project.mount(output, {
         ...options,
         onError(error) {
           if (active !== controller) return;
@@ -143,8 +143,7 @@ async function run() {
       }
       return;
     }
-    const execute = mode.value === "test" ? window.RunBlood.test : window.RunBlood.run;
-    const result = await execute(entry, options);
+    const result = mode.value === "test" ? await project.test(options) : await project.run(options);
     if (active !== controller) return;
     if (typeof result === "string") output.textContent = result;
     else showTests(output, result);

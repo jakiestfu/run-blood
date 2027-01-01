@@ -1,4 +1,4 @@
-import { hexToBytes, loadWasmInstance, mountIsland } from "blood-web/core";
+import { hexToBytes, loadWasmInstance, mountIsland, preloadFeatures } from "blood-web/core";
 import type { BloodIsland, MountOptions } from "./index.js";
 
 declare const WEB_LIBRARY: string;
@@ -83,11 +83,14 @@ export async function mount(root: HTMLElement, source: string | URL, options: Mo
   try {
     if (source instanceof URL) {
       if (!["https:", "http:", "blob:"].includes(source.protocol)) throw Error("Expected an HTTP(S) or Blob module URL.");
-      const runtime = await loadWasmInstance(source.href);
+      const [runtime] = await Promise.all([
+        loadWasmInstance(source.href), preloadFeatures(options.features?.join(",") ?? "")
+      ]);
       checkOpen();
       const name = options.name ?? source.pathname.split("/").pop()!.replace(/\.wasm$/i, "");
-      view = mountIsland(root, runtime, 1, name);
+      view = mountIsland(root, runtime, 1, name, options.props);
     } else {
+      if (options.props || options.features) throw Error("Blood Web props and features require a compiled island URL.");
       const vm = await prepare(previewSource(source), { ...options.libraries, "blood-web.blood": WEB_LIBRARY });
       if (closed) vm.close();
       checkOpen();

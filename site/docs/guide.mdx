@@ -29,8 +29,9 @@ The first script loads Run Blood. The second contains your program.
 
 <Demo />
 
-The module loader (`auto.js` and `index.js`, about 10 KiB combined) loads
-the compressed evaluator on the first source run, test or Web preview.
+The module loader (`auto.js` and `index.js`, about 13 KiB combined) loads
+the compressed evaluator on the first source run, check, test, Web preview
+or explicit `preload()`.
 A page with only compiled islands skips the evaluator entirely. The
 [unversioned loader](https://jakiestfu.github.io/run-blood/auto.js)
 tracks the latest Pages deployment. For a single script with the compiler
@@ -153,10 +154,21 @@ Add a test tag inline or use
 
 <Demo mode="test" />
 
-Blood's test runner executes parameterless unit tests in the entry file.
+Blood's test runner executes tests in the entry file.
 The report lists each verdict and totals for passed, failed and skipped
 tests. A failed assertion lets the remaining tests run. Compiler errors
-stop that suite. Property tests and parameterized tests are unsupported.
+stop that suite. npm 0.1.2 runs parameterless tests.
+
+On the hosted site and `main`, Blood's VM runner also supplies inputs to
+parameterized tests. Start with a `u64` seed. Blood accepts additional
+integer and boolean arguments. The report counts each test once across
+its cases. Property tests (`prop`) and `std.Tape` require the full Blood
+test environment.
+
+```blood
+namespace checks
+test "xor twice"(seed: u64, n: u64) { assert ((n ^ seed) ^ seed) == n }
+```
 
 ## Connect to a page
 
@@ -255,6 +267,13 @@ Pass a `URL` object as the second argument for compiled Wasm. For source,
 pass text and optionally `libraries`. Both modes accept an `AbortSignal`
 as `signal` to unmount, and `onError` handles subsequent preview errors.
 
+On the hosted build and `main`, compiled islands can also take `props`
+as a `Uint8Array` already encoded with Blood Web's wire format. Use
+`features: ["net", "host", "motion"]` to preload any of Blood Web's
+optional modules. Blood Web handles networking, timers, storage and
+animation. These options apply only to trusted compiled islands and
+give interpreted programs no additional access.
+
 ## Use with a bundler
 
 Install [run-blood](https://www.npmjs.com/package/run-blood) in your web project.
@@ -317,6 +336,163 @@ The first valid call loads the asset from your site. Calls share the
 compiled module and can retry a failed load. Keep `dist/notices/` with
 the compiler when distributing it separately.
 
+### Check source without running it
+
+The following additions are available on the hosted site and in a build
+from `main`. The published npm 0.1.2 package still exposes `run`, `test`
+and `mount`. Import the hosted module in a browser module script or call
+the same methods on `window.RunBlood` after loading the hosted `auto.js`.
+
+```js
+import { check, diagnostics } from "https://jakiestfu.github.io/run-blood/index.js";
+
+const source = "namespace math\npub fn double(n: i64) -> i64 { n * 2 }";
+console.log(await check(source)); // true, even without main
+
+const broken = source.replace("n * 2", '"oops"');
+const errors = await diagnostics(broken, { filename: "math.blood" });
+for (const { severity, message, location } of errors) {
+  console.log(severity, message, location?.filename, location?.line);
+}
+```
+
+`check(source, options)` resolves to a boolean. Use `diagnostics(source, options)`
+instead when you need details. An empty array means the check succeeded.
+Each diagnostic has severity `"error"`, a message and, when available, a
+location with one-based line and column and UTF-16 `start` and `end` offsets.
+Both methods accept `filename`, `libraries` and `signal`.
+
+The checker includes unused definitions and library files. It never calls
+`main` or runs tests. Import or syntax errors can prevent subsequent type
+checks. A clean check does not guarantee a runnable entry point, a
+successful link or a working Blood Web preview. Invalid inputs, cancellation
+and infrastructure failures reject the promise.
+When self-hosting, deploy the matching `compiler.wasm.gz` with the loader.
+Checks reject older evaluators that lack the check protocol.
+
+### Preload and run a file
+
+```js
+import { preload, runFile } from "https://jakiestfu.github.io/run-blood/index.js";
+
+await preload();
+const answer = await runFile("./main.blood", {
+  libraries: { "math.blood": "namespace math\npub fn add(a:i64,b:i64) -> i64 { a+b }" }
+});
+console.log(answer);
+```
+
+`preload({ signal })` is optional. It fetches and compiles the shared
+evaluator without starting a worker or loading Blood Web. Concurrent
+callers share the work. Failed loads can be retried.
+
+`runFile(url, options)` accepts a string or URL and runs a Blood program.
+Relative paths resolve against the document base. Serve the file over
+HTTP or HTTPS and enable CORS for cross-origin files. The URL becomes
+the diagnostic filename unless you pass `filename`. The same `signal`
+cancels fetching and execution. Use `mount` for a compiled island.
+
+### Editable projects
+
+```js
+import { createProject } from "https://jakiestfu.github.io/run-blood/index.js";
+
+const project = createProject({
+  "main.blood": "namespace app\npub fn main() -> i64 { math.answer() }",
+  "math.blood": "namespace math\npub fn answer() -> i64 { 42 }"
+});
+console.log(await project.run()); // "42"
+
+project.files.set("math.blood", "namespace math\npub fn answer() -> i64 { 43 }");
+console.log(await project.run()); // "43"
+```
+
+`createProject(files, entry)` copies a record of filenames and source
+strings into a mutable `project.files` Map. The entry defaults to
+`main.blood` when present, otherwise the first file. Pass an explicit
+name or assign `project.entry` to switch entry points. Add, replace or
+delete files with the Map methods. Select an existing entry before use.
+
+Call `project.run()`, `project.runJSON()`, `project.test()`, `project.check()`,
+`project.diagnostics()` or `project.mount(element)`. Each call takes a
+snapshot, using the other files as libraries. Pass `{ signal }` to cancel
+an operation. Mount also accepts `onError` and returns an island with
+`unmount()`. Edits affect future calls and leave existing runs alone.
+
+### Scan new script tags
+
+After inserting trusted `text/blood` scripts, call `await RunBlood.scan(container)`.
+The optional container defaults to `document` and can be a single script.
+The module export `scan` works without the automatic loader. Scans run in
+order and skip tags already handled by this runtime. An earlier processed
+`data-library` tag in the same tree stays available to later programs.
+Replace a script node to run a new version. Individual failures still
+render an error and emit `blood:error`.
+
+### Highlight and format
+
+```js
+import { highlight } from "https://jakiestfu.github.io/run-blood/index.js";
+
+const source = 'namespace demo
+pub fn main() -> str { "Hello" }';
+document.querySelector("#example").innerHTML = await highlight(source);
+```
+
+`highlight(source, "blood")` returns escaped, highlighted HTML with
+Shiki's GitHub Dark theme. Use `"html"` for a page containing
+`text/blood` scripts. The first call loads `highlight.js`. Keep it
+beside your loader when self-hosting. Highlighting does not run the code.
+
+`format(source, formatter)` forwards the source to a function you supply.
+It accepts a string or a promise of one as the result. Blood 0.0.28
+[has no built-in formatter](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/drive/cli_parse.blood#L1546).
+Calling `format` without a provider rejects.
+
+### Return JSON to JavaScript
+
+```js
+import { runJSON } from "https://jakiestfu.github.io/run-blood/index.js";
+
+const values = await runJSON(`namespace demo
+pub fn main() -> str {
+  let nums: Vec<i64> = [3, 5]
+  std.json.encode(nums)
+}`);
+console.log(values); // [3, 5]
+```
+
+`runJSON(source, options)` calls `run` and parses its complete output
+with `JSON.parse`. Invalid JSON rejects with `SyntaxError`. The result
+has type `unknown`. Check its shape before use. Encode large integers as
+strings to preserve precision.
+
+### Run a precompiled command
+
+Use Blood's CLI to build a trusted `wasm32-wasip1` command when you need
+the upstream standard library. The [sample](https://github.com/jakiestfu/run-blood/tree/main/examples/wasm)
+uses `std.json.decode`, `Map` and `Set`. Build `sample.main` with
+`blood build sample.main --target wasm32-wasip1 -o sample.wasm` in a
+Blood workspace containing the sample package and serve the file as
+`application/wasm`.
+
+```js
+import { runWasm } from "https://jakiestfu.github.io/run-blood/index.js";
+
+const module = await WebAssembly.compileStreaming(fetch("./sample.wasm"));
+const stdin = JSON.stringify(["Ada", "Lin", "Ada"]);
+const output = await runWasm(module, { stdin });
+console.log(JSON.parse(output)); // [2, 2]
+```
+
+`runWasm(module, { stdin, signal })` starts a fresh worker without loading
+the evaluator. It accepts a `WebAssembly.Module` with a WASI Preview 1
+`_start` entry point. Only standard I/O and exit are supported. Input
+defaults to empty. Output combines stdout and stderr as text. A nonzero
+exit rejects. Input and output each have a 256 KiB limit. The worker
+timeout applies, but the module controls its own memory limit. Use `mount`
+for Blood Web islands.
+
 ### Cancel a run
 
 Pass a signal to either `run` or `test`. Aborting stops that invocation
@@ -350,7 +526,7 @@ pnpm build
 ```
 
 For the **lightweight loader**, serve `auto.js`, `index.js`,
-`compiler.wasm.gz`, `blood-web.js` and `notices/` together from `dist/`.
+`compiler.wasm.gz`, `blood-web.js`, `highlight.js` and `notices/` together from `dist/`.
 Use `<script type="module" src="./auto.js"></script>`. Keep the filenames
 intact. Serve modules with a JavaScript MIME type and permit cross-origin
 requests when hosting assets on a different origin.
@@ -358,7 +534,8 @@ requests when hosting assets on a different origin.
 For **standalone use**, upload `dist/blood.js` and use
 `<script defer src="./blood.js"></script>`. This single file (about 9.1 MiB) includes the compiler, standard
 library and notices. It makes no additional compiler requests. For Blood Web,
-also upload **`dist/blood-web.js`** alongside it (about 75 KiB). Serve both
+also upload **`dist/blood-web.js`** alongside it (about 75 KiB). For syntax
+highlighting, include **`dist/highlight.js`** (about 459 KiB). Serve the files
 as JavaScript and allow CORS for cross-origin module requests.
 
 The build also generates the npm module and its TypeScript declarations.
@@ -371,8 +548,8 @@ Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
 
 ## Runtime behavior
 
-- The module loader, standalone script and `run-blood/auto` install
-  `run`, `test` and `mount` on the [browser global](#use-with-a-bundler) and scan the page
+- The automatic module loader, standalone script and `run-blood/auto` install
+  their version's public API on the [browser global](#use-with-a-bundler) and scan the page
   once when the DOM is ready. Ordinary programs need a namespace and public `main`.
 - Tags run in order. By default each result appears as plain text in a
   `<pre class="blood-output">` after its tag. Errors add the `blood-error`
@@ -382,8 +559,8 @@ Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
   UTF-16 offsets `start` and `end` for `setSelectionRange`. A failed program
   leaves later tags free to run. A failed library fetch blocks dependent tags.
 - `run(source)` returns a `Promise<string>` and rejects on invalid input,
-  compiler diagnostics or worker failure. Call it for dynamically added
-  programs. `test(source)` resolves with a report even when assertions fail.
+  compiler diagnostics or worker failure. Use `scan` for dynamically added
+  tags. `test(source)` resolves with a report even when assertions fail.
 
 ## Browser standard library
 
@@ -391,8 +568,8 @@ The evaluator includes a subset of Blood 0.0.28.
 
 | Area | Examples |
 | --- | --- |
-| Text | Interpolation, `trim` (ASCII whitespace), `repeat`, `contains`, `matches_at`, `starts_with`, `ends_with`, `split`, `replace`, `std.text.join` |
-| Collections | `Vec<T>` indexing, `len`, `push`, `get`, `set`, `pop`, `clear`, `truncate` |
+| Text | Interpolation, `trim` (ASCII whitespace), `repeat`, `contains`, `matches_at`, `starts_with`, `ends_with`, `split`, `replace`, `std.text.join`, `push_bool`, `push_byte`, `push_scalar`, ASCII classification and case helpers |
+| Collections | `Vec<T>` indexing, `len`, `push`, `get`, `set`, `pop`, `clear`, `truncate`, `get_cloned`, `try_pop`, `swap`, `swap_remove` |
 | Numbers | Integer conversions, signed and floating-point `abs`, `std.f64.sqrt` and `std.f32.sqrt` |
 | JSON | `std.json.encode` for strings, booleans, integers and vectors of supported types |
 | Time | `std.time.is_leap`, `days_in_month`, `seconds`, `millis` |
@@ -402,7 +579,9 @@ The evaluator includes a subset of Blood 0.0.28.
 ## Limits
 
 - Interpreted programs have no direct access to the DOM, filesystem, network, system
-  clock or JavaScript. The library omits JSON decoding and OS randomness.
+  clock or JavaScript. Interpreted source omits
+  `Map`, `Set`, JSON decoding and OS randomness. For the first three,
+  [run a precompiled command](#run-a-precompiled-command).
 - Use trusted snippets. Each run accepts up to 64 files of at most 64 KiB
   each, encoded as UTF-8 without NUL bytes. Combined input including framing
   and compiler output are each limited to 256 KiB. Each worker has a
@@ -418,7 +597,7 @@ The pnpm workspace is private. The publishable runtime and its compiler
 adapters live in [packages/run-blood](https://github.com/jakiestfu/run-blood/tree/main/packages/run-blood).
 The guide uses [@run-blood/shiki](https://github.com/jakiestfu/run-blood/tree/main/packages/shiki)
 to highlight Blood and `text/blood` examples at build time. The runtime
-doesn't load Shiki. The REPL runs its own highlighter in a worker. For HTML
+loads Shiki only when you call `highlight`. The REPL runs its own highlighter in a worker. For HTML
 files in VS Code, [install the VSIX](https://github.com/jakiestfu/run-blood/tree/main/packages/vscode).
 
 Run these commands from the repository root.

@@ -1,30 +1,72 @@
 namespace blood.check
 
-priv fn script_verdict(program: blood.query.ClosedBundle) -> str fails { blood.eval.Gap } {
-    let vm = blood.runner.vm_test_module(program)?
-    let index = blood.eval.test_index_gapped(vm.module, vm.gaps)
-    let budget = blood.eval.Budget { max_steps: 2000000 }
-    match blood.eval.eval_test_case_in(vm.module, mut index, 0, [], budget, .None) {
-        .Pass { .. } => "pass"
-        .Skipped { reason, .. } => "skip $reason"
-        .Fail { kind, detail, .. } => if detail.len == 0 {
-            "fail ${compiler.trap_name(kind)}"
-        } else { "fail ${compiler.trap_name(kind)}: $detail" }
-        .Errored { .. } => "fail test returned an error"
-        .Gap { what } => "fail $what"
+priv fn script_import_errors(faults: Vec<blood.ingest.LocatedFault>) -> str {
+    let errors: Vec<str> = []
+    for fault in faults {
+        for diag in fault.diags {
+            let reason = blood.diag.render_diag_human(diag)
+            let span = if diag.site is blood.Site.Text { lo, hi } {
+                "$lo:$hi"
+            } else { "${fault.span.lo}:${fault.span.hi}" }
+            errors.push(std.json.encode("@${fault.path}:$span $reason"))
+        }
     }
+    if errors.len() == 0 { return "+[\"Invalid program.\"]" }
+    "+[${std.text.join(errors, ",")}]"
 }
 
 priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, preview: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
     let caps = 0u32
+    let checking = entries.len() == 0
     // INSERT_WORKSPACE
     let roots: Vec<blood_core.Product> = []
+    if checking {
+        // Select every user definition, including uncalled functions and
+        // libraries. Access checks include the typed body without linking.
+        for row in catalog {
+            if row.name.pkg == "std" { continue }
+            roots.push(blood.query.member_product(row.id, .Access))
+        }
+    }
     for name in entries {
         let id = by_name.get_cloned(name) ?? fail NotFound {}
         let phase: blood_core.Phase = if testing { .Test } else { .Link }
         roots.push(blood.query.member_product(id, phase))
     }
     // INSERT_CHECK
+    if !cs.is_clean() {
+        let errors: Vec<str> = []
+        let missing: Vec<str> = []
+        let prefix = "missing runtime helper during direct build: "
+        for issue in blood.query.reported_issues(cs.result.issues.view_of()) {
+            let .Some(f) = (try blood_core.unpacked<blood.drive_core.Fault>(issue.fault.view_of())).ok() else { continue }
+            if !checking && f.why is blood.drive.Why.Rejected { diags } && diags.len() != 0 && diags[0].code is blood.Code.Emit && diags[0].args.len() != 0 {
+                if diags[0].args[0] is blood.DiagArg.Word { text } && text.starts_with(prefix) {
+                    missing.push(text[prefix.len..text.len].clone())
+                    continue
+                }
+            }
+            let item = by_id.get_cloned(issue.member) ?? blood.ingest.vis_label(f.item)
+            let location = ""
+            for row in catalog {
+                if row.id != issue.member { continue }
+                let .Some(ctx) = sites.context(row.name) else { continue }
+                let .Some(site) = blood.drive_core.why_site(f.why) else { continue }
+                let .Some(found) = blood.diag.resolve_store_site(ctx, site) else { continue }
+                let (lo, hi) = blood.diag.anchored_file_bytes(found.span.start, found.span.end, ctx.anchor)
+                location = "@${ctx.path}:$lo:$hi "
+                break
+            }
+            let fault = blood.drive_core.Fault { stage: f.stage, item, why: f.why }
+            let message = "${location}${blood.diag.render_fault(fault, .Compact)}"
+            if !checking { return message }
+            errors.push(std.json.encode(message))
+        }
+        if missing.len() != 0 { fail blood.drive.CloseFault.MissingRuntime { missing } }
+        if errors.len() == 0 { fail blood.eval.Gap { what: "k2 check refused" } }
+        return "+[${std.text.join(errors, ",")}]"
+    }
+    if checking { return "+[]" }
     let results: Vec<str> = []
     for i in 0..roots.len() {
         let program = try { cs.closed(roots[i])? } catch {
@@ -35,8 +77,22 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
             let value = if preview { blood.eval.script_mount(move linked)? } else { blood.eval.script_value(linked)? }
             return "+$value"
         }
+        let link = try { cs.selected_link(roots[i])? } catch {
+            _ => fail blood.eval.Gap { what: "Missing test link for ${entries[i]}." }
+        }
+        let policy = blood.runner.TestPolicy { engine: .Vm }
+        let id = by_name.get_cloned(entries[i]) ?? fail NotFound {}
+        let selected = try {
+            blood.runner.resolve_selected_test(entries[i], id, link.request.target, link, policy, .Implicit)?
+        } catch { blood.runner.TestUnavailable { why, .. } => fail blood.eval.Gap { what: why } }
+        let result = blood.runner.observe_selected_vm(program, selected, policy)
+        let verdict = match result.stop {
+            .Complete => "pass"
+            .Skipped => "skip ${result.detail}"
+            _ => "fail ${result.detail}"
+        }
         results.push(std.json.encode(entries[i]))
-        results.push(std.json.encode(script_verdict(program)?))
+        results.push(std.json.encode(verdict))
     }
     "+[${std.text.join(results, ",")}]"
 }

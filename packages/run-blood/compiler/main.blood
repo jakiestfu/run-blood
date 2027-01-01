@@ -34,6 +34,12 @@ priv fn script_run(input: str) -> str {
         }
         for i in 1..parts.len() {
             let source = parts[i]
+            // Let the workspace importer collect diagnostics across all files.
+            // No entry point lookup or stdio wrapper during a check.
+            if parts[0] == "check" {
+                sources.push(source.clone())
+                continue
+            }
             let parsed = try { blood.parse(source)? } catch {
                 blood.Rejected { diags } => {
                     if diags.len() == 0 { return "!Invalid program." }
@@ -45,8 +51,8 @@ priv fn script_run(input: str) -> str {
             }
             if i == 1 && testing {
                 for item in parsed.items {
-                    if item.kind is blood.SurfaceItemKind.Test { params, is_prop, .. } {
-                        if is_prop || params.len() != 0 { return "!Only parameterless tests are supported." }
+                    if item.kind is blood.SurfaceItemKind.Test { is_prop, .. } {
+                        if is_prop { return "!Property tests require the full Blood test environment." }
                         entries.push(blood.declared_join(item.ns, item.name))
                     }
                 }
@@ -63,6 +69,7 @@ priv fn script_run(input: str) -> str {
         blood.check.script_execute(script_library(), sources, entries, testing, preview)?
     } catch {
         blood.Rejected { diags } => {
+            if parts[0] == "check" { return "+[\"Duplicate declaration or invalid program.\"]" }
             if diags.len() == 0 { return "!Duplicate declaration or invalid program." }
             "!${blood.diag.render_diag_human(diags[0])}"
         }

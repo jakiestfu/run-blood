@@ -1,4 +1,5 @@
-import { run, test, mount, type BloodRuntime, type BloodError, type BloodIsland, type TestReport } from "./index.js";
+import * as runtime from "./index.js";
+import type { BloodRuntime, BloodError, BloodIsland, TestReport } from "./index.js";
 import { install } from "./inline.js";
 
 declare global {
@@ -15,4 +16,4 @@ declare global {
   }
 }
 
-install({ run, test, mount });
+install({ ...runtime });

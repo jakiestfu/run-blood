@@ -18,7 +18,7 @@ for (const file of files) await copyFile(assets + "/" + fonts + file, output + "
 await copyFile(assets + "/site/public/favicon.svg", output + "/favicon.svg");
 await copyFile("dist/notices/LICENSE", output + "/ANOMALY-LICENSE.txt");
 await copyFile("LICENSE", output + "/LICENSE");
-for (const file of ["auto.js", "index.js", "compiler.wasm.gz", "blood.js", "blood-web.js", "counter.wasm"]) {
+for (const file of ["auto.js", "index.js", "compiler.wasm.gz", "blood.js", "blood-web.js", "highlight.js", "counter.wasm"]) {
   await copyFile("dist/" + file, output + "/" + file);
 }
 await cp("dist/notices", output + "/notices", { recursive: true });

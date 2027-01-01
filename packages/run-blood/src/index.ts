@@ -1,5 +1,7 @@
 import { createRunner } from "./runtime.js";
 
+export type BloodFormatter = (source: string) => string | Promise<string>;
+
 export interface RunOptions {
   /** Display name for diagnostics. Defaults to main.blood. */
   filename?: string;
@@ -12,6 +14,12 @@ export interface RunOptions {
 export interface BloodError extends Error {
   /** UTF-16 offsets into the original file, suitable for setSelectionRange. */
   location?: { filename: string; line: number; column: number; start: number; end: number };
+}
+
+export interface BloodDiagnostic {
+  severity: "error";
+  message: string;
+  location?: BloodError["location"];
 }
 
 export interface TestResult {
@@ -34,11 +42,47 @@ export interface BloodIsland {
 export interface MountOptions extends RunOptions {
   /** Island name for a compiled module. Defaults to the file stem. */
   name?: string;
+  /** Preload optional Blood Web features before mounting a compiled island. */
+  features?: readonly ("net" | "host" | "motion")[];
+  /** Already encoded Blood Web wire props for a compiled island. */
+  props?: Uint8Array;
   /** Errors in a later UI event, after mount() has resolved. */
   onError?: (error: Error) => void;
 }
 
+export interface BloodProject {
+  /** Editable sources. Each operation snapshots the current files and entry. */
+  readonly files: Map<string, string>;
+  entry: string;
+  run(options?: Pick<RunOptions, "signal">): Promise<string>;
+  runJSON(options?: Pick<RunOptions, "signal">): Promise<unknown>;
+  test(options?: Pick<RunOptions, "signal">): Promise<TestReport>;
+  check(options?: Pick<RunOptions, "signal">): Promise<boolean>;
+  diagnostics(options?: Pick<RunOptions, "signal">): Promise<BloodDiagnostic[]>;
+  mount(root: HTMLElement, options?: Omit<MountOptions, "filename" | "libraries">): Promise<BloodIsland>;
+}
+
 export interface BloodRuntime {
+  /** Process new text/blood scripts once, in tree order. */
+  scan(root?: ParentNode): Promise<void>;
+  /** Pass the source through a caller-supplied formatter. */
+  format(source: string, formatter: BloodFormatter): Promise<string>;
+  /** Return Shiki HTML. The highlighter loads on first use. */
+  highlight(source: string, language?: "blood" | "html"): Promise<string>;
+  /** Run a trusted, precompiled Blood WASI command with text input. */
+  runWasm(module: WebAssembly.Module, options?: { stdin?: string; signal?: AbortSignal }): Promise<string>;
+  /** Parse a program's JSON output with the browser's JSON.parse. */
+  runJSON(source: string, options?: RunOptions): Promise<unknown>;
+  /** Load and compile the shared evaluator without starting a worker. */
+  preload(options?: Pick<RunOptions, "signal">): Promise<void>;
+  /** Type-check all supplied Blood files without executing them. */
+  check(source: string, options?: RunOptions): Promise<boolean>;
+  /** Return compiler errors with optional source locations, without running the program. */
+  diagnostics(source: string, options?: RunOptions): Promise<BloodDiagnostic[]>;
+  /** Fetch Blood source relative to the document and run it. */
+  runFile(url: string | URL, options?: RunOptions): Promise<string>;
+  /** Copy named sources into an editable project. Defaults to main.blood or the first file. */
+  createProject(files?: Record<string, string>, entry?: string): BloodProject;
   /** Preview Blood Web source or mount a trusted precompiled .wasm URL. */
   mount(root: HTMLElement, source: string | URL, options?: MountOptions): Promise<BloodIsland>;
   /** Run a program in an isolated browser worker. Rejects on diagnostics. */
@@ -47,7 +91,8 @@ export interface BloodRuntime {
   test(source: string, options?: RunOptions): Promise<TestReport>;
 }
 
-export const { run, test, mount }: BloodRuntime = createRunner(
+export const { run, test, mount, check, diagnostics, runFile, preload, createProject, scan, format, highlight, runJSON, runWasm }: BloodRuntime = createRunner(
   () => fetch(new URL("./compiler.wasm.gz", import.meta.url)),
-  () => import("./blood-web.js")
+  () => import("./blood-web.js"),
+  () => import("./highlight.js")
 );

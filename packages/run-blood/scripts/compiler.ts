@@ -25,21 +25,11 @@ export function compile(work: string, blood: string, sdk: string) {
   const workspace = section(fixtureFile, "let cuts = blood.store_v2.Cuts", "    let entry_id = by_name")
     .replace(/    ops.push.*src\/app\.blood.*/, `    for i in 0..sources.len() {
         ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: "src/$i.blood", batch: "app", text: sources[i].clone() } })
-    }`);
-  const check = section(fixtureFile, "let target0 = blood.query.CloseTarget", "    let link = try { cs.selected_link")
-    .replace(".Roots([prod])", ".Roots(roots.clone())")
-    .replace("let first_fault:", "let location = \"\"\n        let first_fault:")
-    .replace("first_fault = .Some", `for row in catalog {
-                        if row.id != issue.member { continue }
-                        let .Some(ctx) = sites.context(row.name) else { continue }
-                        let .Some(site) = blood.drive_core.why_site(f.why) else { continue }
-                        let .Some(found) = blood.diag.resolve_store_site(ctx, site) else { continue }
-                        let (lo, hi) = blood.diag.anchored_file_bytes(found.span.start, found.span.end, ctx.anchor)
-                        location = "@\${ctx.path}:$lo:$hi "
-                    }
-                    first_fault = .Some`)
-    .replace("fail blood.drive.CloseFault.Check { fault }",
-      'return "${location}${blood.diag.render_fault(fault, .Compact)}"');
+    }`)
+    .replace("blood.drive.ImportFault.Rejected(fs) => {", `blood.drive.ImportFault.Rejected(fs) => {
+            if checking { return script_import_errors(fs) }`);
+  const check = section(fixtureFile, "let target0 = blood.query.CloseTarget", "    if !cs.is_clean()")
+    .replace(".Roots([prod])", ".Roots(roots.clone())");
   write("compiler/check/script.blood", adapter("workspace.blood")
     .replace("// INSERT_WORKSPACE", workspace).replace("// INSERT_CHECK", check));
   write("compiler/drive/script_link.blood", section("compiler/drive/defer_e2e_tests.blood",
@@ -64,9 +54,10 @@ export function compile(work: string, blood: string, sdk: string) {
       adapter("library.blood"),
       ...["bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"].map(type =>
         `impl std.Json for ${type} { fn write_json(value: Self, mut out: str) { std.Show.show(value, mut out) } }`),
-      ...["pop", "get", "set", "clear", "truncate"].map(name =>
+      ...["pop", "get", "get_cloned", "try_pop", "swap", "swap_remove", "set", "clear", "truncate"].map(name =>
         declaration("std/vec.blood", "pub fn std.Vec." + name + "<")),
-      declaration("std/text/case.blood", "pub fn std.text.is_ascii_space("),
+      section("std/text/case.blood", "pub fn std.text.is_ascii_space(", "@inline(always)"),
+      ...["push_byte", "push_bool", "push_scalar"].map(name => declaration("std/text.blood", "pub fn std.text." + name + "(")),
       ...["priv fn ws_start(", "priv fn ws_end(", "pub fn std.text.starts_with(", "pub fn std.text.ends_with("]
         .map(prefix => declaration("std/text.blood", prefix)),
       lines("std/time.blood", /^pub type std\.time\.Month =/),
@@ -84,10 +75,10 @@ export function compile(work: string, blood: string, sdk: string) {
       section("std/core.blood", "@prelude\npub trait std.Show", "/// An `f64`"),
       lines("std/copy.blood", /^@prelude pub trait std\./),
       lines("std/num.blood", /^pub fn std\.(?:[ui]\d+\.abs|f\d+\.(?:sqrt|abs))\(/),
-      lines("std/vec.blood", /^pub fn std\.buf\.(get|set|pop|truncate)</),
+      lines("std/vec.blood", /^pub fn std\.buf\.(get|set|pop|truncate|swap)</),
       lines("std/num.blood", /^pub fn std\.[ui]\d+\.to_[ui]\d+\(/)
     ].join("\n"),
-    text: adapter("decimal.blood") + lines("std/text.blood", /^pub fn std\.text\.(byte|len|concat|push)\(/),
+    text: adapter("decimal.blood") + lines("std/text.blood", /^pub fn std\.text\.(byte|len|concat|push|from_scalar)\(/),
     console: adapter("console.blood")
   };
   const files = Object.entries(library).map(([name, source]) =>

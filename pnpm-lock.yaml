@@ -221,12 +221,18 @@ importers:
 
   packages/run-blood:
     devDependencies:
+      '@run-blood/shiki':
+        specifier: workspace:*
+        version: link:../shiki
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      shiki:
+        specifier: 4.8.3
+        version: 4.8.3
       typescript:
         specifier: 7.1.2
         version: 7.1.2
@@ -236,6 +242,8 @@ importers:
       shiki:
         specifier: ^4.8.3
         version: 4.8.3
+
+  packages/vscode: {}
 
 packages:
 

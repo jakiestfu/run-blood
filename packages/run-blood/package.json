@@ -33,6 +33,7 @@
   "files": [
     "dist/index.js",
     "dist/blood-web.js",
+    "dist/highlight.js",
     "dist/index.d.ts",
     "dist/auto.js",
     "dist/auto.d.ts",
@@ -44,6 +45,8 @@
     "prepack": "npm run build"
   },
   "devDependencies": {
+    "@run-blood/shiki": "workspace:*",
+    "shiki": "4.8.3",
     "@types/node": "24.19.5",
     "esbuild": "0.28.2",
     "typescript": "7.1.2"

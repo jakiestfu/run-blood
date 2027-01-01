@@ -3,7 +3,7 @@ import type { Evaluation, Result } from "./protocol.js";
 function reply(result: Result) {
   postMessage(result);
 }
-self.onmessage = ({ data: { module, source } }: MessageEvent<Evaluation>) => {
+self.onmessage = ({ data: { module, source, command } }: MessageEvent<Evaluation>) => {
   try {
     const encoder = new TextEncoder();
     let input = encoder.encode(source);
@@ -41,7 +41,7 @@ self.onmessage = ({ data: { module, source } }: MessageEvent<Evaluation>) => {
         fd_read: io.bind(null, true),
         fd_write: io.bind(null, false),
         proc_exit(code: number) {
-          if (code) throw Error("Compiler exit code " + code);
+          if (code) throw Error((command ? "Program" : "Compiler") + " exit code " + code);
           throw exit;
         }
       }
@@ -61,6 +61,7 @@ self.onmessage = ({ data: { module, source } }: MessageEvent<Evaluation>) => {
         }
       } catch (e) { if (e !== exit) throw e; }
       const response = decoder.decode(output.subarray(0, written));
+      if (command) return reply({ value: response });
       if (!response.startsWith("+")) throw Error(response.replace(/^!/, "") || "No compiler output.");
       if (!source.startsWith("web\0")) return reply({ value: response.slice(1) });
       const frame = /^\+(\d+):(.*)$/s.exec(response);

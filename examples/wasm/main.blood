@@ -1,0 +1,20 @@
+namespace sample
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemStdio } {
+        try {
+            let bytes = std.sys.Stdio.read_all_bytes(65536)?
+            let names = std.json.decode<Vec<str>>(bytes.to_str() ?? "")?
+            let seen: Set<str> = Set.new()
+            let counts: Map<str, u64> = Map.new()
+            for name in names {
+                let _ = seen.insert(name.clone())
+                let n = counts.get_cloned(name) ?? 0u64
+                counts.insert(name.clone(), n + 1u64)
+            }
+            let result: Vec<u64> = [seen.len(), counts.get_cloned("Ada") ?? 0u64]
+            std.sys.Stdio.write_out(std.json.encode(result))?
+            0u8
+        } catch { _ => 1u8 }
+    }
+}

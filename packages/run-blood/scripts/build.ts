@@ -1,7 +1,8 @@
 import { buildWeb } from "./web.ts";
 import { readFile } from "node:fs/promises";
 import { build, type BuildOptions } from "esbuild";
-import { ensureEngine, notices } from "./engine.ts";
+import { bloodLanguages } from "@run-blood/shiki";
+import { ensureEngine, extractSource, notices } from "./engine.ts";
 
 await ensureEngine();
 await buildWeb();
@@ -23,11 +24,20 @@ const options: BuildOptions = {
   target: "es2022",
   loader: { ".gz": "binary" }
 };
-await build({ ...options, entryPoints: ["src/index.ts"], format: "esm", outdir: "dist", external: ["./blood-web.js"] });
+await build({ ...options, entryPoints: ["src/index.ts"], format: "esm", outdir: "dist", external: ["./blood-web.js", "./highlight.js"] });
 // Keep the auto entry on the same module cache as an explicit import of run.
 await build({
   ...options, entryPoints: ["src/auto.ts"], format: "esm", outdir: "dist",
   external: ["./index.js"]
+});
+
+const grammar = "editors/textmate/blood.tmLanguage.json";
+await extractSource("../../.cache/highlight", [grammar]);
+const langs = bloodLanguages(JSON.parse(await readFile("../../.cache/highlight/" + grammar, "utf8")));
+await build({
+  ...options, entryPoints: ["src/highlight.ts"], format: "esm", outdir: "dist",
+  define: { LANGUAGES: JSON.stringify(langs) }, legalComments: "inline",
+  banner: { js: "/*!\n" + await readFile("node_modules/shiki/LICENSE", "utf8") + "\n*/" }
 });
 
 const texts = await Promise.all(notices.map(file => readFile("dist/notices/" + file, "utf8")));

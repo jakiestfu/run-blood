@@ -27,6 +27,11 @@ Use `test` to run a suite or `mount` to attach a Blood Web preview or a
 trusted, precompiled Wasm island. See the [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api)
 for options, diagnostics and cancellation.
 
+The [hosted build and workspace](https://jakiestfu.github.io/run-blood/docs/#check-source-without-running-it)
+also expose `check`, `diagnostics`, `runFile`, `preload`, `createProject`,
+`scan`, `highlight`, `format` (caller-supplied formatter), `runJSON` and
+`runWasm`. These additions are unavailable in npm 0.1.2.
+
 ## Run script tags
 
 Import the automatic loader once in your browser entry point.

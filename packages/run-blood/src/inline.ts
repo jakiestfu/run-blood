@@ -1,14 +1,7 @@
 import { showError, showTests } from "./display.js";
 import { isWebApp } from "./entry.js";
 import type { BloodRuntime } from "./index.js";
-
-async function fetchSource(url: URL, filename: string) {
-  const response = await fetch(url).catch(() => {
-    throw Error(`Could not fetch ${filename}. Check the URL and CORS settings.`);
-  });
-  if (!response.ok) throw Error(`Could not fetch ${filename} (HTTP ${response.status}).`);
-  return response.text();
-}
+import { fetchSource } from "./source.js";
 
 function defaultOutput(tag: HTMLScriptElement, element: "pre" | "div" = "pre") {
   const target = document.createElement(element);
@@ -31,16 +24,29 @@ function outputFor(tag: HTMLScriptElement) {
   return target;
 }
 
-export function install(runtime: BloodRuntime) {
-  async function start() {
+export function createScanner(runtime: BloodRuntime) {
+  // Retain library results only while the corresponding tags are alive.
+  const seen = new WeakMap<HTMLScriptElement, { filename: string; source?: string } | null>();
+  let pending = Promise.resolve();
+  async function start(scope: ParentNode) {
     const libraries: Record<string, string> = Object.create(null);
     let missing: string | undefined;
-    const tags = document.querySelectorAll<HTMLScriptElement>('script[type="text/blood"]');
+    const tree = scope.getRootNode() as ParentNode;
+    const selector = 'script[type="text/blood"]';
+    const tags = Array.from(tree.querySelectorAll<HTMLScriptElement>(selector));
+    if (tree instanceof HTMLScriptElement && tree.matches(selector)) tags.unshift(tree);
     for (const [index, tag] of tags.entries()) {
+      const previous = seen.get(tag);
+      if (previous) {
+        if (previous.source === undefined) missing = previous.filename;
+        else libraries[previous.filename] = previous.source;
+      }
+      if (previous !== undefined || !scope.contains(tag)) continue;
       const library = tag.hasAttribute("data-library");
       const testing = tag.hasAttribute("data-test");
       const src = tag.getAttribute("src");
       const filename = src ?? `inline-${index + 1}.blood`;
+      seen.set(tag, library ? { filename } : null);
       const emit = (type: "blood:error" | "blood:mount" | "blood:result", detail: unknown) =>
         tag.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
       let target: HTMLElement | undefined;
@@ -77,6 +83,7 @@ export function install(runtime: BloodRuntime) {
           continue;
         }
         if (library) {
+          seen.set(tag, { filename, source });
           libraries[filename] = source;
           continue;
         }
@@ -96,6 +103,15 @@ export function install(runtime: BloodRuntime) {
       }
     }
   }
+  return (root: ParentNode = document) => {
+    const task = pending.then(() => start(root));
+    pending = task.catch(() => {});
+    return task;
+  };
+}
+
+export function install(runtime: BloodRuntime) {
+  const start = () => void runtime.scan();
   window.RunBlood = window.BloodInline = Object.freeze(runtime);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();

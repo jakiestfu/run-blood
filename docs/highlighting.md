@@ -5,7 +5,11 @@ The [MDX guide](https://jakiestfu.github.io/run-blood/docs/) highlights
 [`@run-blood/shiki`](../packages/shiki/). This private workspace package
 uses [Shiki's custom language support](https://shiki.style/guide/load-lang).
 The guide serves static HTML. The REPL loads Shiki in a separate worker.
-The public runtime has no Shiki dependency.
+The hosted runtime and builds from `main` expose `highlight(source, language)`.
+It loads `highlight.js` on demand with the same language registrations,
+Shiki's JavaScript regex engine and the GitHub Dark theme. Pass `"blood"`
+(the default) or `"html"`. The compiler and Blood Web stay unloaded.
+All dependencies are bundled at build time.
 
 ## How the adapter works
 
