@@ -16,7 +16,7 @@ on demand to mount interactive views.
 - Run inline Blood, external files and shared libraries from HTML or JavaScript.
 - Mount Blood Web apps from source or precompiled Wasm.
 - Check source, collect diagnostics, run tests and cancel work.
-- In the repository build, [compile incrementally](https://github.com/jakiestfu/run-blood/blob/main/architecture.md#automatic-incremental-compilation) across script tags, API calls and REPL edits on supported browsers. No configuration is required.
+- [Compile incrementally](https://github.com/jakiestfu/run-blood/blob/main/architecture.md#automatic-incremental-compilation) across script tags, API calls and REPL edits on supported browsers. No configuration is required.
 
 ## Install
 
@@ -37,7 +37,7 @@ Use `test` to run a suite or `mount` to attach a trusted Blood Web app
 from source or precompiled Wasm. See the [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api)
 for options, diagnostics and cancellation.
 
-Version 0.2.0 also exports `check`, `diagnostics`, `runFile`, `preload`, `createProject`,
+Version 0.3.0 also exports `compile`, `check`, `diagnostics`, `runFile`, `preload`, `createProject`,
 `scan`, `highlight`, `format` (caller-supplied formatter), `runJSON` and
 `runWasm`, plus `runWasmJSON` for JSON input and output with compiled commands.
 
@@ -56,8 +56,9 @@ Version 0.2.0 also exports `check`, `diagnostics`, `runFile`, `preload`, `create
 Use [the getting started examples](https://github.com/jakiestfu/run-blood#getting-started)
 to load an external file or mount a Blood Web app.
 [Architecture](https://github.com/jakiestfu/run-blood/blob/main/architecture.md)
-describes the browser compiler in the repository build. The 0.2.0 npm release
-still uses the earlier source evaluator.
+describes how Blood and LLVM compile programs locally. When upgrading from
+0.2.0, use `i64` for a displayed number. A `u8` returned from `main` is now
+an exit status. A nonzero status rejects with `exitCode` and `output`.
 
 ## Run script tags
 

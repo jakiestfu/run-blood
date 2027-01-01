@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,9 +29,9 @@ jobs:
         with:
           path: .cache/blood
           key: ${{ runner.os }}-${{ runner.arch }}-blood-${{ hashFiles('packages/run-blood/upstream.json', 'packages/run-blood/scripts/upstream.ts', 'packages/run-blood/scripts/compiler.ts', 'packages/run-blood/scripts/engine.ts', 'packages/run-blood/compiler/**', 'examples/wasm/**') }}
-      - run: pnpm build:site
       - run: pnpm exec playwright install chromium --only-shell
       - run: pnpm test
+      - run: pnpm test:budgets
       - name: Pack the tested runtime for npm
         if: github.event_name == 'push'
         run: pnpm --filter run-blood pack --out "$RUNNER_TEMP/package.tgz"

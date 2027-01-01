@@ -1,0 +1,48 @@
+namespace inbox
+
+@derive(Default, web.Wire)
+pub struct Props {}
+pub struct State { pub message: str }
+pub enum Msg {
+    Load
+    Reply(Result<web.Response, web.NetError>)
+    Recall
+    Stored(Option<str>)
+}
+
+pub fn init(move _props: Props) -> State {
+    State { message: "Ready" }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match move msg {
+        .Load => {
+            s.message = "Loading"
+            let _ = cmds.fetch(web.Request.get("/message.txt"))
+        }
+        .Reply(.Ok(response)) => {
+            s.message = response.text()
+            cmds.storage_set("inbox", s.message)
+        }
+        .Reply(.Err(.Status(status, _))) => s.message = "HTTP ${status}"
+        .Reply(.Err(_)) => s.message = "Network error"
+        .Recall => cmds.storage_get("inbox")
+        .Stored(.Some(value)) => s.message = move value
+        .Stored(.None) => s.message = "Nothing saved"
+    }
+}
+
+pub fn listen(_s: State, mut subs: web.Subs<Msg>) {
+    subs.responses { _id, move result => .Reply(move result) }
+    subs.storage("inbox") { move value => .Stored(move value) }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.cls_text("p", "message", s.message)
+    v.button("load", "Load", .Load)
+    v.button("recall", "Recall", .Recall)
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("inbox", init, draw, on).listen(listen)
+}

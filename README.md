@@ -26,7 +26,7 @@ provides the UI framework and DOM renderer. Run Blood connects both to HTML.
 - **Check and test code.** Get file and line diagnostics, run Blood tests and cancel work from JavaScript.
 - **Share working examples.** Edit multiple files in the [REPL](https://jakiestfu.github.io/run-blood/repl/), share a URL or embed the editor in a page.
 
-See the [feature matrix](#feature-matrix) for coverage and gaps. Incremental compilation is in the repository build, ahead of npm 0.2.0.
+See the [feature matrix](#feature-matrix) for coverage and gaps.
 
 <p align="center">
   <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="The Run Blood homepage with an inline program that prints Hello from Blood!"></a>
@@ -72,13 +72,13 @@ Save the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples
 
 Click **+5** to change the score from 10 to 15. Blood Web handles events and updates the page.
 
-**Which build am I using?** `@latest` follows npm. Pin [0.2.0](https://unpkg.com/run-blood@0.2.0/dist/auto.js) for repeatable deployments. These examples work on 0.2.0, which uses the earlier evaluator. The browser compiler and `compile()` described below are in the repository build. Run `pnpm build` and serve the files in `dist/` together to use them before release.
+**Which build am I using?** `@latest` follows npm. Pin [0.3.0](https://unpkg.com/run-blood@0.3.0/dist/auto.js) for repeatable deployments. Version 0.3.0 compiles Blood and Blood Web to WebAssembly in the browser. A `u8` return value from `main` is now an exit status.
 
 [Try the REPL](https://jakiestfu.github.io/run-blood/repl/) · [Run tests](https://jakiestfu.github.io/run-blood/repl/#example=tests) · [Edit the counter](https://jakiestfu.github.io/run-blood/repl/#example=counter)
 
 ## How it works
 
-The repository build compiles source to WebAssembly locally. Prebuilt modules skip compilation.
+Run Blood compiles source to WebAssembly locally. Prebuilt modules skip compilation.
 
 ```mermaid
 flowchart TD
@@ -104,7 +104,7 @@ The [API guide](site/docs/guide.mdx) covers loading, compiling and mounting prog
 
 ## Feature matrix
 
-Checked items describe the repository build. Unchecked items are browser
+Checked items describe Run Blood 0.3.0. Unchecked items are browser
 compatibility checks we still plan to run. [Scope and limits](#scope-and-limits)
 lists work that belongs to the upstream tools.
 
@@ -161,11 +161,19 @@ it needs in `workspace.blood`. The two projects are versioned independently.
 - [x] Keep component state and update the DOM across clicks
 - [x] Handle text input and preserve focus across [form updates](examples/web/field.blood)
 - [x] Schedule a timer with `App.listen` and `Subs.after`
+- [x] Fetch a response, handle HTTP and network failures, and restore data from local storage
+- [x] Hydrate server-rendered HTML in place and handle clicks on the original controls
 
-### Planned compatibility checks
+### Browser compatibility
 
-- [ ] Verify network commands
-- [ ] Verify server-rendered hydration
+[Browser checks](docs/maintenance.md#browser-compatibility) cover source compilation and Blood Web integration.
+
+- [x] Chrome, Firefox and Playwright WebKit
+- [x] Touch input with emulated Pixel 7 and iPhone 15 profiles
+- [x] Mobile Safari in the iOS 17.2 simulator, including the full-build fallback
+- [x] Desktop Safari with precompiled WASI commands and Blood Web apps
+- [ ] Verify source compilation in a foreground desktop Safari tab.
+- [ ] Check memory use and startup on physical Android and iOS devices
 
 ### Scope and limits
 
@@ -181,7 +189,7 @@ it needs in `workspace.blood`. The two projects are versioned independently.
 
 **Does the browser run real Blood?**
 
-Yes. In the repository build, Blood checks your source and generates LLVM IR.
+Yes. Blood checks your source and generates LLVM IR.
 Clang and LLD turn it into WebAssembly. Blood's VM handles unit tests only.
 
 **Why does the first example return `i64`?**

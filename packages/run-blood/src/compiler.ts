@@ -38,6 +38,7 @@ interface Session {
   workers: Map<WorkerName, Worker>;
   lifetime: AbortController;
   builds: number;
+  retire?: boolean;
 }
 
 function start(script: string) {
@@ -46,29 +47,53 @@ function start(script: string) {
   finally { URL.revokeObjectURL(url); }
 }
 
-async function worker<T>(name: WorkerName, data: object, signal?: AbortSignal, session?: Session, timeout = 60000) {
+// Safari can suspend a hidden page's compiler while the page's timers advance.
+// Preserve the remaining build time across visibility changes. Commands always
+// have a wall-clock deadline, even if the page is hidden.
+function deadline(command: boolean, reject: (error: Error) => void) {
+  let remaining = command ? 12000 : 60000;
+  let started: number | undefined;
+  let timer: number | undefined;
+  function update() {
+    clearTimeout(timer);
+    const now = performance.now();
+    if (started !== undefined) remaining -= now - started;
+    started = !command && document.hidden ? undefined : now;
+    if (started !== undefined) timer = window.setTimeout(() => reject(Error("Blood timed out.")), remaining);
+  }
+  if (!command) document.addEventListener("visibilitychange", update);
+  update();
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", update);
+  };
+}
+
+async function worker<T>(name: WorkerName, data: object, signal?: AbortSignal, session?: Session) {
   signal?.throwIfAborted();
   const instance = session?.workers.get(name) ?? start(scripts[name]);
   session?.workers.set(name, instance);
-  let timer: number | undefined;
+  let stop: () => void;
   try {
     return await abortable(new Promise<T>((resolve, reject) => {
-      timer = window.setTimeout(() => reject(Error("Blood timed out.")), timeout);
+      stop = deadline("command" in data, reject);
       instance.onerror = e => reject(Error(e.message || "Worker failed to start."));
-      instance.onmessage = ({ data }) => data.error
-        ? reject(Object.assign(Error(data.error), data.details))
-        : resolve(data.value);
+      instance.onmessage = ({ data }) => {
+        if (session && data.compilerBytes >= 576 * 1024 * 1024) session.retire = true;
+        if (data.error) reject(Object.assign(Error(data.error), data.details));
+        else resolve(data.value);
+      };
       instance.postMessage(data);
     }), signal);
   } finally {
-    clearTimeout(timer);
+    stop!();
     instance.onmessage = instance.onerror = null;
     if (!session) instance.terminate();
   }
 }
 
 export function execute(module: WebAssembly.Module, source: string, signal?: AbortSignal) {
-  return worker<string>("wasi", { module, source, command: true }, signal, undefined, 12000);
+  return worker<string>("wasi", { module, source, command: true }, signal);
 }
 
 function inputs(mode: Mode, source: string, options: RunOptions) {
@@ -173,7 +198,7 @@ export function toolchain(load: Asset, loadClang: Asset) {
         if (cache.size >= 16) cache.delete(cache.keys().next().value!);
         cache.set(input, bytes);
         expectMore();
-        if (active && ++active.builds < 32) idle = window.setTimeout(release, 1500);
+        if (active && !active.retire && ++active.builds < 32) idle = window.setTimeout(release, 1500);
         else release();
         return bytes.slice();
       } catch (error) {

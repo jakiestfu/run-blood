@@ -68,12 +68,91 @@ bytes through a temporary Blob URL. Both source and URL mounts use
   Check that it contains both toolchain assets and no standalone bundle.
   The standalone example must load from a separate origin without a Wasm
   request.
-- For command integration checks, build a copy of the upstream counter
-  with `web.host.dispatch`. Send `Cmds.storage_set` and `Cmds.fetch` on
-  increment and schedule a reset through `App.listen` and `Subs.after`.
-  Mount it with `features: ["host", "net"]`, intercept the fetch in
-  Playwright and verify the storage value and delayed reset. The bundled
-  counter uses `dispatch_bare` and only exercises the simpler DOM path.
+
+## Compiler budgets
+
+Run `pnpm build` and then `pnpm test:budgets` with Playwright Chromium
+installed. [The benchmark](../scripts/budgets.ts) runs against local assets
+in a fresh browser. The Pages job records the measurements in its summary.
+Exceeding a limit fails the build before the package can publish.
+
+| Measure | Local Chrome 159 | CI limit |
+| --- | ---: | ---: |
+| Loader module | 125.8 KiB | 144 KiB |
+| Blood compiler download | 10.9 MiB | 12 MiB |
+| Clang download | 25.8 MiB | 28 MiB |
+| First command | 6.58 s | 35 s |
+| Exact cache hit | 0.2 ms | 250 ms |
+| Median of three edits | 0.60 s | 6 s |
+| First scorekeeper build after commands | 11.48 s | 60 s |
+| First command compiler memory | 312 MiB | 384 MiB |
+| Edit session compiler memory | 438 MiB | 512 MiB |
+| Scorekeeper compiler memory | 481 MiB | 640 MiB |
+
+Timings cover `compile()` through executable bytes. The first command includes
+loading and decompressing both assets. The edit series starts after a second
+distinct command initializes the reusable workers. The scorekeeper switches
+targets and reuses the downloaded assets. Limits allow for slower shared runners.
+
+Memory is the Blood compiler's Wasm linear memory at each reply. It excludes
+Clang, JavaScript, guest instances and the rest of the browser. At 576 MiB
+the coordinator retires the worker pair after linking, leaving 192 MiB between
+the reuse threshold and the compiler's hard 768 MiB maximum. A guest command
+keeps its 12-second timeout. Compiler and linker stages each count 60 seconds
+of visible time to accommodate suspended background workers.
+
+## Browser compatibility
+
+`pnpm test` includes the Chromium checks. To exercise all five Playwright
+profiles, install the browsers once and run the focused suite.
+
+```sh
+pnpm exec playwright install chromium firefox webkit
+pnpm test:browsers
+BLOOD_TEST_NO_JSPI=1 pnpm test:browsers
+```
+
+The second run disables WebAssembly JavaScript Promise Integration (JSPI)
+on the test pages only, exercising full builds on all five profiles.
+
+The [browser matrix](../test/browser-matrix.test.ts) loads the built module
+loader and two source programs. It checks that programs return independent
+results and counts workers to distinguish incremental and full builds.
+The tests run on an isolated origin with Playwright routing the requests.
+
+- **Hydration.** The [HTML fixture](../test/fixtures/browser.html) contains
+  the output of Blood Web's `web.render_view<Msg>` using the pinned counter's
+  `draw` function and `Props { start: 7i64 }`. Keep the server HTML and
+  props in sync when updating the upstream counter. The test holds back
+  Wasm until it has references to the original button and value. It checks
+  that the same nodes handle a click or tap and display 8. A second mount
+  checks that Blood Web replaces mismatched markup and unmounts cleanly.
+- **Network and storage.** The browser compiles the [inbox](../test/fixtures/inbox.blood)
+  with Blood Web's production dispatcher. A real fetch receives a controlled
+  200 response, a 503 and a connection failure. The app reads an absent key,
+  saves the successful body to local storage and recalls it after both errors.
+
+### Results for Blood 0.0.29 and Blood Web 6584f92c
+
+All five Playwright profiles passed with JSPI enabled and with it disabled.
+The runs used installed Chrome via `PLAYWRIGHT_CHANNEL=chrome` for Chromium.
+
+| Environment | Result |
+| --- | --- |
+| Chrome 159 and Firefox 162 | Source programs, hydration, network and local storage passed |
+| Playwright WebKit 27.2 | Same checks passed |
+| Pixel 7 and iPhone 15 Playwright profiles | Same checks passed using touch input on desktop engines |
+| Mobile Safari 17.2 on an iPhone 15 simulator | Full builds without JSPI returned 42 and 48. Hydration, fetch, HTTP 503 and storage recovery passed |
+| Desktop Safari 26.6.2 | Precompiled commands, hydration, fetch, HTTP 503 and storage recovery passed. The earlier loader timed out in a hidden tab. Version 0.3.0 pauses build deadlines while hidden |
+
+A separate system WebKit test held the first compiler request for 65 seconds
+in a hidden view with background scheduling enabled. The patched worker
+returned successfully after the old deadline. A browser that suspends work
+can still require the user to bring the tab forward.
+
+The Safari runs used a local HTTP server outside Playwright. The simulator
+and touch profiles do not establish physical-device performance. Retest a
+visible desktop Safari tab and physical phones before claiming that coverage.
 
 ## Upstream compatibility
 

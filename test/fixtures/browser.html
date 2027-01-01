@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Run Blood browser checks</title>
+<script type="module" src="/dist/auto.js"></script>
+<!-- Output of Blood Web render_view with the pinned counter at start=7. -->
+<div id="counter"><div class="counter"><button class="counter__btn" aria-label="Decrement" type="button">-</button><span class="counter__val">7</span><button class="counter__btn" aria-label="Increment" type="button">+</button></div></div>
+<script type="text/blood" data-mount="#counter" src="/dist/counter.wasm" data-props='{"start":7}'></script>
+<script type="text/blood">namespace demo
+pub fn main() -> i64 { 6 * 7 }</script>
+<script type="text/blood">namespace demo
+pub fn main() -> i64 { 6 * 8 }</script>
+<div id="inbox"></div>
+<script type="text/blood" data-mount="#inbox" src="./inbox.blood"></script>

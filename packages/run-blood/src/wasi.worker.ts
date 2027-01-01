@@ -51,7 +51,8 @@ self.onmessage = async ({ data: { module, source, command, incremental } }: Mess
     function reply() {
       const response = decoder.decode(output.subarray(0, written));
       if (!command && !response.startsWith("+")) throw Error(response.replace(/^!/, "") || "No compiler output.");
-      postMessage({ value: command ? response : response.slice(1) });
+      if (command) postMessage({ value: response });
+      else postMessage({ value: response.slice(1), compilerBytes: memory.buffer.byteLength });
     }
     const stdin = io.bind(null, true);
     // After EOF Blood writes its answer, then asks for the next request.

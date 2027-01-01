@@ -52,7 +52,7 @@ Save the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples
 
 Click **+5** to change the score from 10 to 15. Blood Web handles events and updates the page.
 
-**Which build am I using?** `@latest` follows npm. Pin [0.2.0](https://unpkg.com/run-blood@0.2.0/dist/auto.js) for repeatable deployments. These examples work on 0.2.0, which uses the earlier evaluator. The browser compiler and `compile()` described below are in the repository build. Run `pnpm build` and serve the files in `dist/` together to use them before release.
+**Which build am I using?** `@latest` follows npm. Pin [0.3.0](https://unpkg.com/run-blood@0.3.0/dist/auto.js) for repeatable deployments. Version 0.3.0 compiles Blood and Blood Web to WebAssembly in the browser. A `u8` return value from `main` is now an exit status.
 
 The [architecture guide](https://github.com/jakiestfu/run-blood/blob/main/architecture.md)
 explains where Blood, LLVM and Blood Web run. The
@@ -184,10 +184,10 @@ pub fn main() -> u8 needs { std.sys.Stdio } {
 }
 ```
 
-In the repository build, a `u8` result is an exit status. An omitted
+A `u8` result is an exit status. An omitted
 return type or `()` also leaves output to the program. A nonzero exit
 rejects `run` or `runWasm` with `error.exitCode` and `error.output` (combined
-stdout and stderr). The npm 0.2.0 evaluator can display a returned byte as text.
+stdout and stderr).
 
 The shorter `main() -> i64` and `main() -> str` examples use a Run Blood
 convenience that displays the result. Use a string to display a byte value.
@@ -212,7 +212,7 @@ The report lists each verdict and totals for passed, failed and skipped
 tests. A failed assertion lets the remaining tests run. Compiler errors
 stop that suite.
 
-In 0.2.0, Blood's VM runner also supplies inputs to
+Blood's VM runner also supplies inputs to
 parameterized tests. Start with a `u64` seed. Blood accepts additional
 integer and boolean arguments. The report counts each test once across
 its cases. Property tests (`prop`) and `std.Tape` require the full Blood
@@ -289,7 +289,7 @@ that syntax too.
 
 - **Source** accepts inline Blood or a `.blood` URL. Start with the
   [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood).
-  In the repository build, Blood compiles the app with the upstream Web and
+  Blood compiles the app with the upstream Web and
   motion packages. If you omit `bw_call`, the loader supplies an entry that
   calls `web.host.dispatch_prod`. A custom `bw_call` stays intact.
 - **Prebuilt island** accepts a `.wasm` URL. Replace `counter.blood` with
@@ -299,11 +299,10 @@ that syntax too.
 
 For an example with input and a timer, see the
 [greeting form](https://github.com/jakiestfu/run-blood/blob/main/examples/web/field.blood).
-The repository build reads the name from `app()`, so the file and app can have different names.
+Run Blood reads the name from `app()`, so the file and app can have different names.
 
 Both routes use Blood Web's renderer. Only mount trusted apps. They run
-on the main thread and can interact with your page. The npm 0.2.0 loader
-uses a limited preview for source and the full renderer for prebuilt islands.
+on the main thread and can interact with your page.
 
 Use a dedicated mount element. The script emits `blood:mount` with the
 island handle in `event.detail` and `blood:error` on failure. Call
@@ -335,6 +334,27 @@ or `App.listen`. The full dispatcher requires a `web.Wire` state. The
 counter already derives it. Preloading JavaScript features alone cannot
 enable those operations in a bare island.
 
+### Network and storage
+
+The [inbox example](https://github.com/jakiestfu/run-blood/blob/main/test/fixtures/inbox.blood)
+uses `Cmds.fetch` and receives replies through `Subs.responses`. Blood Web
+delivers a non-2xx response as `.Err(.Status(status, body))`. Handle that
+separately from a failed connection. The example saves successful responses
+with `Cmds.storage_set`, then reads them with `Cmds.storage_get` and
+`Subs.storage`. A missing key returns `.None`.
+
+### Hydrating server-rendered HTML
+
+Render the app on the server with Blood Web. Put the resulting HTML inside
+the element targeted by `data-mount` or `mount()`. Supply the same app and
+initial props in the browser. Blood Web adopts matching nodes and attaches
+event handlers. If the structure differs, Blood Web remounts the island.
+Keep the loader script outside the target and avoid extra whitespace nodes.
+
+The [counter fixture](https://github.com/jakiestfu/run-blood/blob/main/test/fixtures/browser.html)
+starts at 7. The first click updates the original value element to 8.
+Precompiled islands can hydrate without downloading the browser compiler.
+
 ### blood-app
 
 Load `auto.js` or import `run-blood/auto` once. The browser then upgrades
@@ -342,7 +362,7 @@ existing `<blood-app>` elements and mounts new ones as they enter the DOM.
 The following example runs the compiled counter without loading the compiler.
 
 ```html
-<script type="module" src="https://jakiestfu.github.io/run-blood/v0.2.0/auto.js"></script>
+<script type="module" src="https://unpkg.com/run-blood@0.3.0/dist/auto.js"></script>
 <blood-app src="https://jakiestfu.github.io/run-blood/counter.wasm"
   start="10" label="Score"></blood-app>
 ```
@@ -368,7 +388,7 @@ app.setAttribute("props", JSON.stringify({ start: 25, label: "Points" }));
 ```
 
 For your own island, derive `std.Json` and `web.Wire` on `Props`. Append
-[the prop adapter](https://github.com/jakiestfu/run-blood/blob/v0.2.0/packages/run-blood/compiler/props.blood)
+[the prop adapter](https://github.com/jakiestfu/run-blood/blob/main/packages/run-blood/compiler/props.blood)
 from `run-blood/compiler/props.blood` in the same namespace as `Props`.
 The browser compiler includes `rb_props` automatically when present. For a
 CLI build, include `"rb_props"` alongside `"bw_call"` in `ffi.symbols` in
@@ -433,12 +453,11 @@ console.log(value, report.passed, report.failed, report.skipped);
 
 ### Compile to WebAssembly
 
-Use the repository build for this API. Serve `dist/` and import `index.js`
-from that directory. `compile` returns a fresh `Uint8Array` of executable bytes.
+`compile` returns a fresh `Uint8Array` of executable bytes.
 For a script, `run` combines the same build with a call to `runWasm`.
 
 ```js
-import { compile, runWasm } from "./index.js";
+import { compile, runWasm } from "https://unpkg.com/run-blood@0.3.0/dist/index.js";
 
 const bytes = await compile("namespace demo\npub fn main() -> i64 { 6 * 7 }");
 const module = await WebAssembly.compile(bytes);
@@ -459,7 +478,7 @@ support `new URL("./compiler.wasm.gz", import.meta.url)` and the corresponding
 
 ### Check source without running it
 
-Use the named exports from `run-blood` 0.2.0, import the hosted module
+Use the named exports from `run-blood` 0.3.0, import the hosted module
 in a browser module script or call the same methods on `window.RunBlood`
 after loading `auto.js`.
 
@@ -597,7 +616,7 @@ Blood workspace containing the sample package and serve the file as
 `application/wasm`.
 
 ```js
-import { runWasmJSON } from "https://jakiestfu.github.io/run-blood/v0.2.0/index.js";
+import { runWasmJSON } from "https://unpkg.com/run-blood@0.3.0/dist/index.js";
 
 const module = await WebAssembly.compileStreaming(
   fetch("https://jakiestfu.github.io/run-blood/sample.wasm")
@@ -682,7 +701,7 @@ Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
 
 ### Automatic incremental compilation
 
-In the repository build, script tags, JavaScript calls and REPL edits share
+Script tags, JavaScript calls and REPL edits share
 the same optimization. A single program runs normally. With several source
 tags or a burst of edits, the compiler can reuse work from the previous
 build for the same target. Identical inputs can skip compilation entirely.
@@ -712,8 +731,7 @@ tests use separate workers.
 
 ## Browser standard library
 
-The repository build uses Blood 0.0.29. The npm package and versioned
-loader for Run Blood 0.2.0 use Blood 0.0.28. Use the repository build for browser compilation.
+Run Blood 0.3.0 uses Blood 0.0.29.
 
 The [coverage table](https://github.com/jakiestfu/run-blood/blob/main/docs/stdlib.md)
 compares 100 native examples with CLI-built and browser-built Wasm.
@@ -738,13 +756,18 @@ to decode a list of orders, count each item and sort the menu in the browser.
 
 ## Limits
 
+See the [browser test results](https://github.com/jakiestfu/run-blood/blob/main/docs/maintenance.md#browser-compatibility).
+Safari can suspend compilation in a hidden tab. Returning to the tab lets
+the build continue. Use precompiled Wasm to skip that work entirely.
+
 - Commands can use standard input, output, error and exit. Filesystem,
   process and network APIs require host support beyond those streams.
   Use Blood Web for DOM interaction.
 - Each request accepts up to 64 files of at most 64 KiB each and a combined
   256 KiB, including framing, encoded as UTF-8 without NUL bytes. Compiler
   output is limited to 32 MiB. The compiler has a 768 MiB Wasm memory limit.
-  Compiler and linker jobs each have a 60-second timeout. Commands have
+  Compiler and linker jobs each have a 60-second budget measured while the
+  page is visible. Hiding the page pauses the countdown. Commands have
   12 seconds to execute and 256 KiB each for input and output.
 - Only run trusted code. Workers keep compilation and command execution
   off the page's main thread. Mounted UI runs on that thread and has no

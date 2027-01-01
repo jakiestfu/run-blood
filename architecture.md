@@ -66,7 +66,9 @@ Reuse requires WebAssembly JavaScript Promise Integration (JSPI) and the compile
 
 - **Blood** keeps its query store and standard library projection in memory. The worker suspends the compiler at its next stdin read between requests. Each request supplies the complete current set of user files, including libraries. Blood determines which queries are still valid.
 - **Clang and LLD** run in a separate worker. Only identical LLVM IR at the same position can reuse an object from the previous build. The worker drops the object cache if the estimated size of IR and objects exceeds 32 MiB. LLD links the full set in the current order.
-- **Lifetime.** A runner keeps at most one pair of reusable workers. It releases them after 1.5 seconds idle, 32 builds, a change of build target, a failed or cancelled build, or a page hide. Reuse costs extra memory while active. The 16-entry binary cache survives worker cleanup. No program memory, output or UI state is cached.
+- **Lifetime.** A runner keeps at most one pair of reusable workers. It releases them after 1.5 seconds idle, 32 builds, a compiler memory allocation of 576 MiB or more at the end of a build, a change of build target, a failed or cancelled build, or a page hide. Reuse costs extra memory while active. The 16-entry binary cache survives worker cleanup. No program memory, output or UI state is cached.
+
+The browser can suspend workers in a hidden tab. Compiler and linker deadlines count 60 seconds of visible time per stage across tab switches. A caller can still abort a hidden job. The 12-second command timeout runs independently of visibility. See the [compiler budgets](docs/maintenance.md#compiler-budgets) for the measurements used in CI.
 
 Checks and tests run in their own one-shot workers. Precompiled modules skip both build workers entirely.
 

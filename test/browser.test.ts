@@ -1211,3 +1211,34 @@ test("multiple tags still run without WebAssembly promise integration", async t 
   assert.deepEqual(await outputs(page, 2), ["42", "43"]);
   assert.equal(workers, 6);
 });
+
+test("hidden time pauses compiler deadlines without extending command deadlines", async t => {
+  const page = await openPage(t, "empty.html");
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
+  await page.route("**/compiler.wasm.gz", route => route.fulfill({ path: "dist/sample.wasm" }));
+  const results = await page.evaluateHandle(async () => {
+    const { compile, runWasm, preload } = await import("/dist/index.js");
+    await preload();
+    const module = await WebAssembly.compileStreaming(fetch("/dist/sample.wasm"));
+    // Keep both jobs pending so the clock alone determines when they expire.
+    window.Worker = class extends Worker { postMessage() {} };
+    const errors: string[] = [];
+    void compile("namespace demo\npub fn main() -> i64 { 42 }").catch(e => errors.push("build " + e.message));
+    void runWasm(module).catch(e => errors.push("command " + e.message));
+    return errors;
+  });
+  const hide = (hidden: boolean) => page.evaluate(value => {
+    Object.defineProperty(document, "hidden", { configurable: true, value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  await page.clock.fastForward(10000);
+  await hide(true);
+  await page.clock.fastForward(90000);
+  assert.deepEqual(await results.jsonValue(), ["command Blood timed out."]);
+  await hide(false);
+  await page.clock.fastForward(49000);
+  assert.equal((await results.jsonValue()).length, 1);
+  await page.clock.fastForward(1100);
+  assert.deepEqual(await results.jsonValue(), ["command Blood timed out.", "build main.blood: Blood timed out."]);
+});
