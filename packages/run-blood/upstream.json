@@ -1,17 +1,17 @@
 {
   "blood": {
-    "version": "0.0.28",
-    "revision": "c3b7430d145ebedb7248e0b92a86780d14c8c211",
-    "sha256": "b5b87eea7f4be87bf54194b66977b2acbd07c45679f7fc3d77572fec9adc9804",
+    "version": "0.0.29",
+    "revision": "e81cbcb1b714fe58b5f7105029795fb684385674",
+    "sha256": "90adacb565a097a8334c38196e44e5acce0dad83fdae1f8d8205342981e063e9",
     "binaries": {
-      "macos-arm64": "67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1",
-      "linux-x86_64": "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b",
-      "linux-arm64": "657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce"
+      "macos-arm64": "f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86",
+      "linux-x86_64": "9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083",
+      "linux-arm64": "7d89c373b932ae318c022644e7101fa9a2cd792ff293e76012c19abcc5b51025"
     }
   },
   "web": {
-    "revision": "e0bcb2ca9cf91076653179434d17bd2b7ecc718e",
-    "toolchain": "0.0.28",
-    "sha256": "69f16f9bf0b55a53cc3504d4e40dea4adf1e39131df12e59c755a8a6ab58f0c1"
+    "revision": "6584f92cfdea503d8c436a8d6c6c21040738aab4",
+    "toolchain": "0.0.29",
+    "sha256": "9600c65a200b5e07c9bc65d947af99ee218b27da74c1057a97f5e131f065ba1b"
   }
 }

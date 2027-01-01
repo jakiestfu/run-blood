@@ -9,7 +9,8 @@
     "build:site": "pnpm build && node scripts/site.ts && tailwindcss -i site/repl/style.css -o dist/site/repl/style.css --minify",
     "dev": "pnpm build && pnpm --filter run-blood-example dev",
     "typecheck": "tsc --noEmit",
-    "test": "pnpm build:site && pnpm typecheck && node --test test/*.test.ts"
+    "coverage:stdlib": "pnpm build && node scripts/stdlib.ts",
+    "test": "pnpm build:site && pnpm typecheck && node --test test/*.test.ts && node scripts/stdlib.ts"
   },
   "devDependencies": {
     "@mdx-js/mdx": "^3.2.0",

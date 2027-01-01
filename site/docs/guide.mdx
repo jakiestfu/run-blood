@@ -256,7 +256,7 @@ that syntax too.
 - **Compiled island** uses a `.wasm` URL instead. Try replacing
   `counter.blood` with `counter.wasm` above. This runs the real
   `bw_call` export on the main thread. Only load trusted, zero-import
-  [Blood Web v4 modules](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e).
+  [Blood Web v4 modules](https://github.com/anomalyco/blood-web/tree/6584f92cfdea503d8c436a8d6c6c21040738aab4).
   The island name defaults to the filename stem. Override it with `data-name`.
 
 Use a dedicated mount element. The script emits `blood:mount` with the
@@ -502,8 +502,8 @@ Shiki's GitHub Dark theme. Use `"html"` for a page containing
 beside your loader when self-hosting. Highlighting does not run the code.
 
 `format(source, formatter)` forwards the source to a function you supply.
-It accepts a string or a promise of one as the result. Blood 0.0.28
-[has no built-in formatter](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/compiler/drive/cli_parse.blood#L1546).
+It accepts a string or a promise of one as the result. Blood 0.0.29
+[has no built-in formatter](https://github.com/anomalyco/blood/blob/e81cbcb1b714fe58b5f7105029795fb684385674/compiler/drive/cli_parse.blood#L1631).
 Calling `format` without a provider rejects.
 
 ### Return JSON to JavaScript
@@ -597,16 +597,16 @@ intact. Serve modules with a JavaScript MIME type and permit cross-origin
 requests when hosting assets on a different origin.
 
 For **standalone use**, upload `dist/blood.js` and use
-`<script defer src="./blood.js"></script>`. This single file (about 9.1 MiB) includes the compiler, standard
+`<script defer src="./blood.js"></script>`. This single file (about 8.6 MiB) includes the compiler, standard
 library and notices. It makes no additional compiler requests. For Blood Web,
-also upload **`dist/blood-web.js`** alongside it (about 75 KiB). For syntax
+also upload **`dist/blood-web.js`** alongside it (about 81 KiB). For syntax
 highlighting, include **`dist/highlight.js`** (about 459 KiB). Serve the files
 as JavaScript and allow CORS for cross-origin module requests.
 
 The build also generates the npm module and its TypeScript declarations.
 The first build downloads about 360 MiB of verified archives from
-[Blood](https://github.com/anomalyco/blood/tree/v0.0.28),
-[Blood Web](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e)
+[Blood](https://github.com/anomalyco/blood/tree/v0.0.29),
+[Blood Web](https://github.com/anomalyco/blood-web/tree/6584f92cfdea503d8c436a8d6c6c21040738aab4)
 and the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35).
 It compiles the evaluator from source and can take several minutes.
 Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
@@ -629,15 +629,25 @@ Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
 
 ## Browser standard library
 
-The evaluator includes a subset of Blood 0.0.28.
+The hosted loader and REPL use Blood 0.0.29. The npm package and versioned
+loader for Run Blood 0.2.0 use Blood 0.0.28. Use the unversioned loader or
+build from `main` for the additions below.
+
+The [coverage table](https://github.com/jakiestfu/run-blood/blob/main/docs/stdlib.md)
+compares individual examples with native Blood. Use `run` or a `text/blood`
+tag for the evaluator. For `text.find`, `Vec.sort`, `Map`, `Set` or JSON
+decoding, [run a compiled WASI command](#run-a-precompiled-command).
 
 | Area | Examples |
 | --- | --- |
 | Text | Interpolation, `trim` (ASCII whitespace), `repeat`, `contains`, `matches_at`, `starts_with`, `ends_with`, `split`, `replace`, `std.text.join`, `push_bool`, `push_byte`, `push_scalar`, ASCII classification and case helpers |
-| Collections | `Vec<T>` indexing, `len`, `push`, `get`, `set`, `pop`, `clear`, `truncate`, `get_cloned`, `try_pop`, `swap`, `swap_remove` |
+| UTF-8 and byte offsets | `is_char_boundary`, `floor_char_boundary`, `get_view`, `scalar_len`, `skip_bytes`, `rskip_bytes`, `find_byte_from` |
+| Collections | `Vec<T>` indexing, `len`, `push`, `get`, `set`, `pop`, `clear`, `truncate`, `get_cloned`, `try_pop`, `swap`, `swap_remove`, `reverse`, `insert`, `remove`, `try_remove`, `slice`, `reserve`, `append_cloned` |
+| Vector operations | `filled`, `from_fn`, `map`, `filter`, `fold`, `find_index` |
 | Numbers | Integer conversions, signed and floating-point `abs`, `std.f64.sqrt` and `std.f32.sqrt` |
+| Integers | `i64` floor division and remainder, wrapping arithmetic, unsigned bit counts, rotations and byte swaps |
 | JSON | `std.json.encode` for strings, booleans, integers and vectors of supported types |
-| Time | `std.time.is_leap`, `days_in_month`, `seconds`, `millis` |
+| Time | `std.time.date`, `is_leap`, `days_in_month`, `civil_from_days`, `days_from_civil`, `add_days`, `add_months`, weekday and month names, `seconds`, `millis` |
 | Random | `std.rand.seeded(42)` and `rng.next()` for reproducible sequences |
 | Output | Captured `std.sys.Stdio.println` and `write_out` |
 

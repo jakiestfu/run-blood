@@ -22,9 +22,9 @@ to `dist/` for examples, tests and Pages. Both directories are ignored.
 The first build needs network access, a few GiB of scratch space and a
 supported build host. The resulting Wasm is independent of that host.
 
-1. [scripts/engine.ts](../packages/run-blood/scripts/engine.ts) pins Blood
-   [0.0.28](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211)
-   and WASI SDK 35. It verifies the SHA-256 of each downloaded archive before
+1. [scripts/engine.ts](../packages/run-blood/scripts/engine.ts) reads the [pins](../packages/run-blood/upstream.json) for Blood
+   [0.0.29](https://github.com/anomalyco/blood/tree/e81cbcb1b714fe58b5f7105029795fb684385674)
+   and Blood Web. It also pins WASI SDK 35 and verifies the SHA-256 of each downloaded archive before
    extracting it. The native compiler and SDK run in a temporary workspace
    outside the checkout. No global Blood installation is required.
 2. [scripts/compiler.ts](../packages/run-blood/scripts/compiler.ts) exposes the upstream compiler's
@@ -61,7 +61,7 @@ the engine. Moving the cache aside forces a fresh download and rebuild.
 ## Blood Web integration
 
 [scripts/engine.ts](../packages/run-blood/scripts/engine.ts) verifies and extracts the pinned
-[Blood Web revision](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e)
+[Blood Web revision](https://github.com/anomalyco/blood-web/tree/6584f92cfdea503d8c436a8d6c6c21040738aab4)
 into the ignored cache. A single offline workspace builds the evaluator
 and the upstream counter against the same Blood standard library, motion
 package and Web sources. The build also compiles the
@@ -138,21 +138,31 @@ revisions, the declared compiler, digests and failed steps.
 
 A passing baseline and candidate with a matching toolchain produce the
 `tested-upstream-update` artifact. Review `upstream.patch`, apply it with
-`git apply upstream.patch` on the tested commit and update the REPL version
-and documentation links before merging. The workflow leaves production
+`git apply upstream.patch` on the tested commit and refresh the [coverage report](stdlib.md)
+and documentation links before merging. The REPL reads its version from the pins. The workflow leaves production
 pins, Pages and npm untouched.
 
-## Next steps for standard library coverage
+## Standard library coverage
 
-1. **Measure standard library support.** Collect small upstream examples
-   by symbol and compare results from the matching CLI, browser evaluator
-   and compiled WASI command. Start with text, vectors, JSON, maps and
-   sets. Track wrong results separately from missing symbols, unsupported
-   VM operations and host requirements.
-2. **Close gaps.** Import compatible upstream declarations with a passing
-   parity test. Keep native-only cases on the compiled path. Generate the
-   coverage table from the results and fail CI on regressions in supported
-   cases.
+`pnpm coverage:stdlib` compares the [examples](../test/stdlib.ts) with the
+pinned native compiler. Install Playwright Chromium first, as for `pnpm test`.
+The [runner](../scripts/stdlib.ts) builds one program twice against Blood's
+unmodified `std`. It runs the native binary locally and the WASI command
+through `runWasm` in Chromium. It also evaluates each body separately through
+`run` so one missing symbol cannot hide other results. Each example returns
+a string to preserve whitespace and full-width integers.
+
+Both Pages and the upstream compatibility workflow run this check as part of
+`pnpm test`. Results go to `dist/stdlib.md` and the Actions job summary.
+A wrong result, an unexpected failure or a change to a known gap fails the
+check. Inspect the logged values and compiler diagnostics before changing
+the expected gaps.
+
+To expand coverage, add an example, select the upstream declarations it needs
+in [compiler.ts](../packages/run-blood/scripts/compiler.ts) and rerun the
+comparison. Keep programs that require native facilities on the compiled path.
+Run `pnpm coverage:stdlib --update` to refresh the [checked-in table](stdlib.md)
+after a passing run.
 
 ## Distribution
 
@@ -236,7 +246,7 @@ The `tab` parameter is the zero-based index of the active editor. Test
 old links without a filename and links containing Unicode or HTML delimiters.
 
 The layout, mark, ink filters and typefaces come from the pinned
-[Blood website source](https://github.com/anomalyco/blood/tree/v0.0.28/site).
+[Blood website source](https://github.com/anomalyco/blood/tree/v0.0.29/site).
 The site build copies Anomaly's MIT notice and the OpenMono and Anton
 font licenses alongside the page. Keep those files with the site.
 

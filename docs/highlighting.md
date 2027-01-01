@@ -14,7 +14,7 @@ All dependencies are bundled at build time.
 ## How the adapter works
 
 1. [The site build](../scripts/site.ts) extracts the
-   [TextMate grammar](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/editors/textmate/blood.tmLanguage.json)
+   [TextMate grammar](https://github.com/anomalyco/blood/blob/e81cbcb1b714fe58b5f7105029795fb684385674/editors/textmate/blood.tmLanguage.json)
    from the verified Blood archive used by the evaluator.
 2. [The adapter](../packages/shiki/src/index.ts) registers that grammar as
    `blood` with scope `source.blood`. It extends a copy of Shiki's HTML

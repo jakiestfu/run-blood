@@ -54,28 +54,49 @@ export function compile(work: string, blood: string, sdk: string) {
       adapter("library.blood"),
       ...["bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"].map(type =>
         `impl std.Json for ${type} { fn write_json(value: Self, mut out: str) { std.Show.show(value, mut out) } }`),
-      ...["pop", "get", "get_cloned", "try_pop", "swap", "swap_remove", "set", "clear", "truncate"].map(name =>
+      ...["new", "len", "push", "pop", "get", "get_cloned", "try_pop", "swap", "swap_remove", "set", "clear", "truncate",
+        "fold", "map", "filter", "find_index", "filled", "with_capacity", "from_fn", "reverse",
+        "insert", "remove", "try_remove", "slice", "reserve", "append_cloned"].map(name =>
         declaration("std/vec.blood", "pub fn std.Vec." + name + "<")),
+      lines("std/vec.blood", /^priv fn (vec_slice_mut_raw|grow|truncate_len_raw)</),
+      declaration("std/vec.blood", "priv fn remove_in_bounds<"),
+      declaration("std/vec.blood", "pub fn std.buf.reserve<"),
+      declaration("std/slice.blood", "pub fn std.slice.to_vec<"),
+      section("std/slice.blood", "priv fn slice_swap_raw<", "/// Sets every element"),
+      declaration("std/text/ops.blood", "pub fn std.text.is_empty("),
+      ...["scalar_len", "is_char_boundary", "get_view", "floor_char_boundary"].map(name =>
+        declaration("std/text/utf8.blood", "pub fn std.text." + name + "(")),
+      lines("std/text.blood", /^pub fn std\.text\.trim_(start|end)_view\(/),
       section("std/text/case.blood", "pub fn std.text.is_ascii_space(", "@inline(always)"),
-      ...["push_byte", "push_bool", "push_scalar"].map(name => declaration("std/text.blood", "pub fn std.text." + name + "(")),
+      ...["push_byte", "push_bool", "push_scalar", "trim_view", "skip_bytes", "rskip_bytes", "find_byte_from"].map(name => declaration("std/text.blood", "pub fn std.text." + name + "(")),
       ...["priv fn ws_start(", "priv fn ws_end(", "pub fn std.text.starts_with(", "pub fn std.text.ends_with("]
         .map(prefix => declaration("std/text.blood", prefix)),
-      lines("std/time.blood", /^pub type std\.time\.Month =/),
-      section("std/time.blood", "priv const EPOCH_SHIFT_YEARS:", "/// The date `year-month-day`"),
+      declaration("std/num.blood", "pub struct Malformed {"),
+      declaration("std/num.blood", "pub fn std.i64.div_floor("),
+      declaration("std/num.blood", "pub fn std.i64.rem_floor("),
+      lines("std/time.blood", /^pub type std\.time\.(Month|Day) =/),
+      declaration("std/time.blood", "pub enum std.time.Weekday {"),
+      section("std/time.blood", "pub struct std.time.Date {", "/// Faster"),
+      section("std/time.blood", "pub const std.time.CIVIL_MIN_DAY:", "/// [[add_days]]"),
+      declaration("std/time.blood", "priv fn checked_year("),
+      declaration("std/time.blood", "pub fn std.time.add_months("),
+      section("std/time.blood", "priv const WEEKDAYS_SHORT:", "/// Packs "),
       ...["pub struct std.time.Duration", "pub fn std.time.seconds", "pub fn std.time.millis"]
         .map(prefix => declaration("std/time.blood", prefix))
     ].join("\n"),
     random: "namespace std;\n" + section("std/rand.blood", "pub struct std.rand.Rng", "/// Count of") +
       section("std/rand.blood", "@overflow(wrap)\npub fn std.rand.splitmix_word", "/// An upper bound"),
     rt: fixture("fixture_tests.blood", "FX_STD_RT"),
-    vec: fixture("catch_e2e_tests.blood", "CE_VEC_STD").replace(/pub fn std\.(buf|Vec)\.len<T>/g, "pub fn std.$1.len<T: ?Discard>"),
+    vec: "namespace std;\n@prelude\n" + declaration("std/vec.blood", "pub struct std.Vec<"),
     options: fixture("catch_e2e_tests.blood", "CE_STD"),
     core: [
       "namespace std;",
       section("std/core.blood", "@prelude\npub trait std.Show", "/// An `f64`"),
       lines("std/copy.blood", /^@prelude pub trait std\./),
       lines("std/num.blood", /^pub fn std\.(?:[ui]\d+\.abs|f\d+\.(?:sqrt|abs))\(/),
-      lines("std/vec.blood", /^pub fn std\.buf\.(get|set|pop|truncate|swap)</),
+      lines("std/vec.blood", /^pub fn std\.buf\.(new|len|push|get|set|pop|truncate|swap|slice|slice_mut|filled)</),
+      lines("std/bits.blood", /^pub fn std\.u(8|16|32|64)\.(mul_hi|leading_zeros|trailing_zeros|popcount|swap_bytes|rotate_left|rotate_right)\(/),
+      lines("std/num.blood", /^pub fn std\.[ui]\d+\.wrapping_(add|sub|mul)\(/),
       lines("std/num.blood", /^pub fn std\.[ui]\d+\.to_[ui]\d+\(/)
     ].join("\n"),
     text: adapter("decimal.blood") + lines("std/text.blood", /^pub fn std\.text\.(byte|len|concat|push|from_scalar)\(/),

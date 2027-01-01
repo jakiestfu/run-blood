@@ -25,8 +25,7 @@ pub fn std.text.repeat(s: str, n: u64) -> str {
 }
 
 pub fn std.text.trim(s: str) -> str {
-    let start = ws_start(s)
-    s[start..ws_end(s, start)].clone()
+    s.trim_view().clone()
 }
 
 pub fn std.text.split(s: str, sep: str) -> Vec<str> {

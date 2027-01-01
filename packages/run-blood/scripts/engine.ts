@@ -57,38 +57,42 @@ export async function extractSource(destination: string, files: string[]) {
     ...files.map(file => `blood-${revision}/${file}`)]);
 }
 
-async function toolchain() {
+export async function withToolchain<T>(files: string[], run: (work: string, blood: string, sdk: string) => Promise<T>) {
   const target = `${process.platform}-${process.arch}`;
   const platform = platforms[target as keyof typeof platforms];
   if (!platform) throw Error(`Unsupported build host ${target}. Use Apple silicon or Linux x64/arm64.`);
   const [host, sdk, wasiHash] = platform;
   const bloodHash = binaries[host];
+  await mkdir(cache, { recursive: true });
   const [native, wasi] = await Promise.all([
     archive("blood", `https://github.com/anomalyco/blood/releases/download/v${version}/blood-${version}-${host}.tar.gz`, bloodHash),
     archive("wasi", `https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-${sdk}.tar.gz`, wasiHash)
   ]);
 
-  return { native, wasi };
-}
-
-async function buildEngine(directory: string) {
-  const { native, wasi } = await toolchain();
   // Blood requires its build cache outside the checkout. Use an isolated
   // workspace so the adapter never modifies the upstream archives.
   const temp = await mkdtemp(join(tmpdir(), "run-blood-"));
   try {
     const work = join(temp, "workspace");
     const tools = join(temp, "sdk");
-    await extractSource(work, ["compiler", "std", "pkg", ...bloodNotices]);
+    await extractSource(work, files);
+    await mkdir(tools);
+    execFileSync("tar", ["-xzf", native, "-C", temp, "blood"]);
+    execFileSync("tar", ["-xzf", wasi, "-C", tools, "--strip-components=1"]);
+    return await run(work, join(temp, "blood"), tools);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+async function buildEngine(directory: string) {
+  await withToolchain(["compiler", "std", "pkg", ...bloodNotices], async (work, blood, tools) => {
     await cp(join(webRoot, "pkg/web"), join(work, "web"), { recursive: true });
     await cp("../../examples/wasm", join(work, "sample"), { recursive: true });
     await cp(join(webRoot, "examples/counter"), join(work, "counter"), { recursive: true });
     await copyFile(join(webRoot, "LICENSE"), join(work, "BLOOD-WEB-LICENSE.txt"));
-    await mkdir(tools);
-    execFileSync("tar", ["-xzf", native, "-C", temp, "blood"]);
-    execFileSync("tar", ["-xzf", wasi, "-C", tools, "--strip-components=1"]);
     console.log("Building the Blood evaluator for wasm32-wasip1…");
-    compile(work, join(temp, "blood"), tools);
+    compile(work, blood, tools);
     // A zero-payload Wasm custom section advertises the non-executing check
     // protocol. The name and section lengths both fit in one LEB128 byte.
     const name = Buffer.from("run-blood.check");
@@ -104,9 +108,7 @@ async function buildEngine(directory: string) {
     const sample = join(directory, "sample.wasm");
     await copyFile(join(work, "sample.wasm"), sample);
     await writeFile(join(directory, "sha256"), await digest(asset, counter, sample));
-  } finally {
-    await rm(temp, { recursive: true, force: true });
-  }
+  });
 }
 
 export async function ensureEngine() {

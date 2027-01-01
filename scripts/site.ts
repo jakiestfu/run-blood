@@ -1,6 +1,7 @@
 import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { extractSource, webRoot } from "../packages/run-blood/scripts/engine.ts";
+import { pinned } from "../packages/run-blood/scripts/upstream.ts";
 import { guide } from "./docs.ts";
 
 const output = "dist/site";
@@ -38,6 +39,7 @@ await build({
 for (const [path, script] of [["", "site"], ["repl/", "repl"], ["docs/", "docs"]]) {
   await mkdir(output + "/" + path, { recursive: true });
   let html = await readFile("site/" + path + "index.html", "utf8");
+  if (script === "repl") html = html.replace("<!-- BLOOD_VERSION -->", pinned.blood.version);
   if (script === "docs") {
     const { article, links } = await guide(grammar);
     html = html.replace("<!-- LINKS -->", () => links).replace("<!-- GUIDE -->", () => article);

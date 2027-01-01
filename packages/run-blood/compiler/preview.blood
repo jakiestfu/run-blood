@@ -58,7 +58,6 @@ pub fn App.from<S, M, P>(
     App { init, draw, on }
 }
 
-pub fn std.text.is_empty(s: str) -> bool { s.len == 0 }
 pub fn preview<M>() -> View<M> { View<M> { core: ViewCore { nodes: [] }, routed: [] } }
 pub fn View.frame<M>(move v: View<M>) -> Vec<str> { move v.core.nodes }
 pub fn View.message<M: std.Clone>(v: View<M>, i:u64) -> M { v.routed[i].clone() }

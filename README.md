@@ -43,8 +43,8 @@ To put a compiled Blood Web component on a page, use the [versioned loader](http
 
 | Entry point | What you get |
 | --- | --- |
-| [Hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start) | Follows `main`. Includes the [new APIs](https://jakiestfu.github.io/run-blood/docs/#check-source-without-running-it) for checking, diagnostics, file loading, preloading and projects. |
-| [npm](https://www.npmjs.com/package/run-blood) | `npm install run-blood` for bundlers. Version 0.2.0 includes the project, compiler, highlighting and JSON APIs. |
+| [Hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start) | Follows `main`. Uses Blood 0.0.29 and [Blood Web `6584f92c`](https://github.com/anomalyco/blood-web/tree/6584f92cfdea503d8c436a8d6c6c21040738aab4). |
+| [npm](https://www.npmjs.com/package/run-blood) | `npm install run-blood` for bundlers. Version 0.2.0 still uses Blood 0.0.28. |
 | [Self-hosted build](https://jakiestfu.github.io/run-blood/docs/#build-for-a-public-site) | Serve the module loader and its assets, or use the standalone script with the compiler included. |
 
 ## Packages
@@ -88,7 +88,9 @@ it needs in `workspace.blood`. The two projects are versioned independently.
 - [x] Type checking, evaluation and captured console output in a worker
 - [x] [Multiple source files](https://jakiestfu.github.io/run-blood/docs/#load-blood-files) through script tags or the JavaScript API
 - [x] Unit tests and parameterized tests through Blood's VM runner
-- [x] [Selected standard library functions](https://jakiestfu.github.io/run-blood/docs/#browser-standard-library)
+- [x] [Selected standard library functions](https://jakiestfu.github.io/run-blood/docs/#browser-standard-library) for text, vectors, integers, dates and JSON encoding
+- [x] [Standard library comparisons](docs/stdlib.md) against native Blood for both browser execution modes
+- [ ] `text.find` and `Vec.sort` in interpreted source
 - [ ] Complete standard library
 - [ ] Native package resolution
 - [ ] Property tests
@@ -149,4 +151,4 @@ Install [Run Blood for HTML](packages/vscode/) for inline Blood in VS Code.
 For standalone files, use [Blood's own extension](https://github.com/anomalyco/blood/tree/dev/editors/textmate).
 The guide and REPL use the same upstream grammar through Shiki.
 
-[Documentation](https://jakiestfu.github.io/run-blood/docs/) · [Maintenance](docs/maintenance.md) · [MIT license](LICENSE) · [Upstream notices](https://github.com/anomalyco/blood/blob/v0.0.28/THIRD-PARTY-NOTICES.md)
+[Documentation](https://jakiestfu.github.io/run-blood/docs/) · [Maintenance](docs/maintenance.md) · [MIT license](LICENSE) · [Upstream notices](https://github.com/anomalyco/blood/blob/v0.0.29/THIRD-PARTY-NOTICES.md)
