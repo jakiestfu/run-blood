@@ -1,6 +1,6 @@
-import { progressText } from "../packages/run-blood/src/display.js";
-import type { BloodPhase, BloodRuntime } from "../packages/run-blood/src/index.js";
-import { fetchSource } from "../packages/run-blood/src/source.js";
+import { progressText } from "../../packages/run-blood/src/display.js";
+import type { BloodPhase, BloodRuntime } from "run-blood";
+import { fetchSource } from "../../packages/run-blood/src/source.js";
 
 declare const FILE_SOURCE: string;
 declare const PROGRAMS: string[];

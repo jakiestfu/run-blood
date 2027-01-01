@@ -19,7 +19,7 @@ async function openPage(t: TestContext, path: string) {
   await page.route("https://example.test/**", route => {
     const file = new URL(route.request().url()).pathname.slice(1);
     if (file === "empty.html") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
-    return route.fulfill({ path: file });
+    return route.fulfill({ path: file.endsWith("/") ? file + "index.html" : file });
   });
   await page.goto("https://example.test/" + path);
   return page;
@@ -78,9 +78,38 @@ test("homepage compiles on demand, links to the same source and can run prebuilt
   assert.equal(await page.locator(".points").count(), 0);
 });
 
+test("docs search mounts precompiled Blood Web on demand and preserves REPL edits", async t => {
+  for (const path of ["", "docs/", "repl/#file=main.blood&source=hello"]) {
+    const page = await openPage(t, "dist/site/" + path);
+    const downloads = () => page.evaluate(() => performance.getEntriesByType("resource")
+      .map(r => new URL(r.name).pathname).filter(p => /\.(wasm|gz)$/.test(p)));
+    assert.deepEqual(await downloads(), []);
+    await page.click("#find-docs");
+    const input = page.locator("#docs-search input");
+    const results = page.locator("#docs-search a");
+    await input.fill("no matching search");
+    await page.waitForSelector("#docs-search p");
+    await input.fill("  RunWasmJSON  ");
+    await results.first().waitFor();
+    assert.deepEqual(await results.allTextContents(), ["Run a precompiled command"]);
+    assert.equal(await results.first().getAttribute("href"), "https://example.test/dist/site/docs/#run-a-precompiled-command");
+    assert.match((await downloads()).join(","), /^\/dist\/site\/blood-[a-f0-9]+\.wasm$/);
+    if (path.startsWith("repl")) {
+      assert.equal(await results.first().getAttribute("target"), "_blank");
+      await input.press("Escape");
+      await input.waitFor({ state: "detached" });
+      assert.equal(await page.inputValue("textarea"), "hello");
+    } else {
+      await input.press("Enter");
+      await page.waitForURL("**/docs/#run-a-precompiled-command");
+      await page.waitForSelector("#run-a-precompiled-command");
+    }
+  }
+});
+
 test("highlighted guide code preserves every MDX example for copying and execution", async t => {
   const page = await openPage(t, "dist/site/docs/index.html");
-  const guide = await readFile("site/docs/guide.mdx", "utf8");
+  const guide = await readFile("apps/site/docs/guide.mdx", "utf8");
   const examples = [...guide.matchAll(/```\w+\n([\s\S]*?\n)```/g)].map(match => match[1]);
   assert.deepEqual(await page.locator("article pre code").allTextContents(), examples);
   for (const lang of ["html", "blood"]) {

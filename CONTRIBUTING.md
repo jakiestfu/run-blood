@@ -26,6 +26,6 @@ library tests. To try a change in the Vite example, run `pnpm dev`.
 ## Pull requests
 
 Explain the user-visible change and how you tested it. Add a regression
-test for a fix. For API changes, update the [guide](site/docs/guide.mdx)
+test for a fix. For API changes, update the [guide](apps/site/docs/guide.mdx)
 and examples. Leave generated files and version bumps out of the pull request.
 CI tests both packed packages. Only pushes to `main` can publish to npm.

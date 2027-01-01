@@ -166,24 +166,43 @@ importers:
 
   .:
     devDependencies:
+      '@run-blood/shiki':
+        specifier: workspace:*
+        version: link:packages/shiki
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      playwright:
+        specifier: 1.66.1
+        version: 1.66.1
+      shiki:
+        specifier: 4.8.3
+        version: 4.8.3
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)
+
+  apps/site:
+    dependencies:
+      run-blood:
+        specifier: workspace:*
+        version: link:../../packages/run-blood
+    devDependencies:
       '@mdx-js/mdx':
         specifier: ^3.2.0
         version: 3.2.0
       '@run-blood/shiki':
         specifier: workspace:*
-        version: link:packages/shiki
+        version: link:../../packages/shiki
       '@tailwindcss/cli':
         specifier: ^4.3.5
         version: 4.3.5
-      '@types/node':
-        specifier: 24.19.5
-        version: 24.19.5
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
-      playwright:
-        specifier: 1.66.1
-        version: 1.66.1
       preact:
         specifier: ^11.3.0
         version: 11.3.0(preact-render-to-string@6.8.4)
@@ -202,12 +221,6 @@ importers:
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
-      typescript:
-        specifier: 7.1.2
-        version: 7.1.2
-      vite:
-        specifier: 8.4.6
-        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)
 
   examples/vite:
     dependencies:

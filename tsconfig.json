@@ -16,5 +16,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["packages/run-blood/src", "packages/run-blood/scripts", "scripts", "site", "test", "examples/vite/main.ts"]
+  "include": ["packages/run-blood/src", "packages/run-blood/scripts", "scripts", "apps/site", "test", "examples/vite/main.ts"]
 }

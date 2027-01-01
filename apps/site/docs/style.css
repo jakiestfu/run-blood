@@ -57,7 +57,7 @@ td, th { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertic
   :root { scroll-padding-top: 108px; }
   body { font-size: 15px; }
   main { display: block; }
-  header nav { height: 56px; gap: 14px; font-size: 13px; }
+  header nav { height: 56px; gap: min(3vw, 14px); font-size: 13px; }
   aside { top: 57px; max-height: calc(100dvh - 57px); padding: 9px 0; background: #131214; border-bottom: 1px solid var(--line); }
   aside button { display: flex; width: 100%; justify-content: space-between; }
   aside button::after { content: "+"; color: var(--accent); }

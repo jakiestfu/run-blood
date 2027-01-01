@@ -100,6 +100,10 @@ Visitors skip the compiler download. Both paths run the same WebAssembly.
   `run-blood/vite`. Keep your HTML and `run-blood/auto` import. Development
   compiles in the browser. [Production builds](examples/vite/) replace local scripts with Wasm URLs.
 
+For a working example, try **Search** on the [docs page](https://jakiestfu.github.io/run-blood/docs/).
+The [site build](apps/site/build.ts) precompiles the [Blood Web search component](apps/site/search.blood).
+run-blood mounts it when you open Search.
+
 ## Performance
 
 <!-- benchmark -->
@@ -107,10 +111,10 @@ Median of three fresh sessions per mode with local assets · Chromium 159 · mac
 
 | Measurement | Browser compilation | Prebuilt Wasm | Interval |
 | --- | ---: | ---: | --- |
-| Page boot | **37.8 ms** | **28.1 ms** | Navigation until Run is ready |
-| Cold start | **3.71 s** | **23.8 ms** | First click to output |
-| Warm start | **6.2 ms** | **6.5 ms** | Second click to output |
-| Reload | **41.8 ms** | **43.5 ms** | Reload through first output |
+| Page boot | **34.7 ms** | **30.4 ms** | Navigation until Run is ready |
+| Cold start | **3.61 s** | **27.8 ms** | First click to output |
+| Warm start | **4.4 ms** | **7.0 ms** | Second click to output |
+| Reload | **44.7 ms** | **36.3 ms** | Reload through first output |
 <!-- end benchmark -->
 
 The [benchmark](scripts/benchmark.ts) checks that both paths produce identical
@@ -204,7 +208,7 @@ uses the compiler shipped with `run-blood`.
 
 run-blood displays a script's return value for convenience. Native Blood
 commands return `()` or a `u8` exit status and write their own output. See
-[entry points](site/docs/guide.mdx#entry-points) for both forms.
+[entry points](apps/site/docs/guide.mdx#entry-points) for both forms.
 
 **Where does shared code go?**
 

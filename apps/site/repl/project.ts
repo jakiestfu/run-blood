@@ -1,4 +1,4 @@
-import { isWebApp } from "../../packages/run-blood/src/entry.js";
+import { isWebApp } from "../../../packages/run-blood/src/entry.js";
 
 export type FileSource = [name: string, text: string];
 

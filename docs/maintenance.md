@@ -11,7 +11,7 @@ npm manifest, TypeScript runtime, Blood adapters and build scripts. The
 [packages/shiki](../packages/shiki/) is a private adapter used by the MDX
 build and on-demand highlighter. It shares the HTML injection with [packages/vscode](../packages/vscode/).
 The REPL worker, guide and VSIX use the same pinned Blood grammar.
-The [site](../site/), browser tests and deployment tooling stay at the root.
+The [site](../apps/site/) is a private workspace app. Browser tests and deployment tooling stay at the root.
 
 Run commands from the workspace root. `pnpm --filter run-blood build` writes
 to `packages/run-blood/dist/`. The root `pnpm build` also copies that output
@@ -22,7 +22,7 @@ to `dist/` for examples, tests and Pages. Both directories are ignored.
 Building the runtime from source requires Apple silicon (macOS 15+) or
 Linux (x64 or arm64), Node 24, pnpm 12.9.1 and tar. The first build downloads
 about 360 MiB of verified archives and can take several minutes. Consumers
-can [self-host the files from npm](../site/docs/guide.mdx#build-for-a-public-site).
+can [self-host the files from npm](../apps/site/docs/guide.mdx#build-for-a-public-site).
 
 See [architecture.md](../architecture.md) for the execution pipeline and ownership boundaries.
 
@@ -96,7 +96,7 @@ selected, the page must fetch Wasm and skip both compiler archives.
 Boot measures navigation to the load event. Cold and warm starts measure
 click to output on the first and second run. Reload measures navigation
 through first output. Each run must return 42. The test checks the source
-against `site/inline.blood` and compares the Wasm bytes with the Node build.
+against `apps/site/inline.blood` and compares the Wasm bytes with the Node build.
 These measurements exclude internet latency and paint time.
 
 For a first visit over the network, save the README example as `index.html`
@@ -326,14 +326,20 @@ separately with `pnpm build:vscode`.
 
 ## GitHub Pages
 
-`pnpm build:site` assembles the homepage, [REPL](../site/repl/) and
-[MDX guide](../site/docs/guide.mdx) in `dist/site/`. All three use the lightweight loader.
-[scripts/docs.ts](../scripts/docs.ts) evaluates the repository's trusted MDX at build
+`pnpm build:site` assembles the homepage, [REPL](../apps/site/repl/) and
+[MDX guide](../apps/site/docs/guide.mdx) in `dist/site/`. All three use the lightweight loader.
+[apps/site/guide.ts](../apps/site/guide.ts) evaluates the repository's trusted MDX at build
 time with Preact and emits static HTML. Keep each `<Demo />` directly after
 the HTML block it runs. The browser uses run-blood to execute those examples.
 Only trusted project files should be evaluated as MDX. Copied HTML points at the
 latest npm loader on UNPKG. Pages serves only the current build. Use a pinned npm
 version for stable CDN URLs.
+
+The same headings feed the table of contents and [docs search](../apps/site/search.blood).
+The build adds inline code terms to each section and precompiles the Blood Web
+component with the [JSON props adapter](../packages/run-blood/compiler/props.blood).
+[search.ts](../apps/site/search.ts) mounts it on demand and passes the index as props.
+Keep section titles plain text so both lists pick them up.
 
 Tailwind scans only the REPL HTML and compiles the REPL
 stylesheet during `pnpm build:site`. The landing page has its own stylesheet.

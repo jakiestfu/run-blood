@@ -61,7 +61,7 @@ try {
           const { compile }: BloodRuntime = await import(new URL("/index.js", document.baseURI).href);
           return { text, bytes: Array.from(await compile(text)) };
         });
-        assert.equal(source.text, (await readFile("site/inline.blood", "utf8")).trim());
+        assert.equal(source.text, (await readFile("apps/site/inline.blood", "utf8")).trim());
         compiled = Buffer.from(source.bytes);
       } else {
         assert.equal(assets.length, 2);

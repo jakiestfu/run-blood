@@ -1,6 +1,6 @@
-import { isWebApp } from "../../packages/run-blood/src/entry.js";
-import type { BloodError, BloodPhase } from "../../packages/run-blood/src/index.js";
-import { showError, showTests } from "../../packages/run-blood/src/display.js";
+import { isWebApp } from "../../../packages/run-blood/src/entry.js";
+import type { BloodError, BloodPhase } from "run-blood";
+import { showError, showTests } from "../../../packages/run-blood/src/display.js";
 import { checkFiles, chooseEntry, detectMode, githubFiles, sharedFiles, type FileSource } from "./project.ts";
 import { examples } from "./examples.ts";
 

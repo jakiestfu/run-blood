@@ -13,7 +13,7 @@ import shell from "shiki/langs/shellscript.mjs";
 
 // MDX runs only at build time, on the guide checked into this repository.
 export async function guide(grammarPath: string) {
-  const mdx = await readFile("site/docs/guide.mdx", "utf8");
+  const mdx = await readFile("docs/guide.mdx", "utf8");
   const { default: Guide } = await evaluate(mdx, {
     ...jsx, remarkPlugins: [gfm], rehypePlugins: [slug]
   });
@@ -46,7 +46,13 @@ export async function guide(grammarPath: string) {
   } finally {
     highlighter.dispose();
   }
-  const links = Array.from(article.matchAll(/<h([23]) id="([^"]+)">([^<]+)<\/h[23]>/g),
-    ([, level, id, title]) => h("a", { href: "#" + id, class: "level-" + level }, title));
-  return { article, links: render(h("nav", { "aria-label": "On this page" }, links)) };
+  const headings = [...article.matchAll(/<h([23]) id="([^"]+)">([^<]+)<\/h[23]>/g)];
+  const links = headings.map(([, level, id, title]) =>
+    h("a", { href: "#" + id, class: "level-" + level }, title));
+  const sections = headings.map((heading, i) => {
+    const content = article.slice(heading.index, headings[i + 1]?.index);
+    const terms = [...content.matchAll(/<code>([^<]+)<\/code>/g)].map(m => m[1].toLowerCase());
+    return { id: heading[2], title: heading[3], keywords: [...new Set(terms)].join(" ") };
+  });
+  return { article, sections, links: render(h("nav", { "aria-label": "On this page" }, links)) };
 }

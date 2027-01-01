@@ -5,7 +5,7 @@ build can do that work before deployment using the same Blood compiler,
 standard library and LLVM linker. Both paths run the resulting module
 in the browser.
 
-[Getting started](README.md#getting-started) · [API guide](site/docs/guide.mdx) · [Maintainer guide](docs/maintenance.md)
+[Getting started](README.md#getting-started) · [API guide](apps/site/docs/guide.mdx) · [Maintainer guide](docs/maintenance.md)
 
 ## One compilation pipeline
 
@@ -93,9 +93,14 @@ two archives from the installed package. It shares [input validation and diagnos
 with the browser. It returns bytes, a target and a content-derived filename.
 The build never executes a guest program. In the browser `data-wasi` sends a
 compiled command to `runWasm`. An island URL goes to `mount`. These skip both
-compiler downloads. The [homepage](site/main.ts) compiles on **Run** unless you
+compiler downloads. The [homepage](apps/site/main.ts) compiles on **Run** unless you
 select **Use prebuilt Wasm**. That option loads the same examples compiled
-by the [site build](scripts/site.ts) with the Node API.
+by the [site build](apps/site/build.ts) with the Node API.
+
+The site uses this path for [docs search](apps/site/search.blood) on all three
+pages. Opening the dialog calls [`mount`](apps/site/search.ts) with the precompiled
+module URL and a section index generated from the guide. Blood Web handles the
+input, filters the list and renders links. Closing the dialog aborts the mount.
 
 ## Automatic incremental compilation
 
@@ -151,6 +156,6 @@ Like final binaries, objects can contain program literals.
 
 The workspace adapter currently calls internal Blood query and emission APIs. An upstream entry point that accepts in-memory packages, an entry and a target and returns diagnostics and LLVM IR would let us remove that adapter. Until then, the [compatibility workflow](.github/workflows/compat.yml) tests changes to both upstream projects.
 
-The build uses the pinned upstream packages. The host determines which operations a module can perform. The run-blood WASI host supplies standard streams and exit handling. Blood Web supplies the page interface. See the [guide](site/docs/guide.mdx#limits) for browser limits.
+The build uses the pinned upstream packages. The host determines which operations a module can perform. The run-blood WASI host supplies standard streams and exit handling. Blood Web supplies the page interface. See the [guide](apps/site/docs/guide.mdx#limits) for browser limits.
 
 [Standard library tests](docs/stdlib.md) compare native results with both CLI-built and browser-built Wasm. [Browser tests](test/browser.test.ts) exercise the loader, cancellation, caching, diagnostics and real component interactions. The [maintenance guide](docs/maintenance.md) covers toolchain updates and packaging.

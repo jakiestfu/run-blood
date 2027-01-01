@@ -892,6 +892,10 @@ pnpm test
 
 The tests build both distributions, check TypeScript and run in Chromium.
 With Chrome installed, `PLAYWRIGHT_CHANNEL=chrome pnpm test` also works.
-Run `pnpm build:site` to build the GitHub Pages demo in `dist/site/`.
+Run `pnpm build:site` to build [the site](https://github.com/jakiestfu/run-blood/tree/main/apps/site) in `dist/site/`.
+For a working example of a precompiled Blood Web component, open **Search**.
+[The search component](https://github.com/jakiestfu/run-blood/blob/main/apps/site/search.blood)
+receives this guide’s section titles and API names as props. It runs without
+downloading the compiler.
 See [maintenance notes](https://github.com/jakiestfu/run-blood/blob/main/docs/maintenance.md) for the source layout,
 compiler revision and release checks.

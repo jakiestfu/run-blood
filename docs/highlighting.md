@@ -13,13 +13,13 @@ All dependencies are bundled at build time.
 
 ## How the adapter works
 
-1. [The site build](../scripts/site.ts) extracts the
+1. [The site build](../apps/site/build.ts) extracts the
    [TextMate grammar](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/editors/textmate/blood.tmLanguage.json)
    from the verified Blood archive used by the compiler.
 2. [The adapter](../packages/shiki/src/index.ts) registers that grammar as
    `blood` with scope `source.blood`. It extends a copy of Shiki's HTML
    grammar and retains its JavaScript, CSS and existing injection rules.
-3. [The guide renderer](../scripts/docs.ts) renders the tokens as escaped
+3. [The guide renderer](../apps/site/guide.ts) renders the tokens as escaped
    text in colored spans. Only the displayed example receives markup.
    Copy, Run and Open in REPL read the original source through `textContent`.
 
@@ -43,7 +43,7 @@ Run `pnpm test` after changing the grammar, Shiki version or rendering.
 
 ## Editor support
 
-The [REPL worker](../site/repl/highlight.ts) uses Shiki's JavaScript regex
+The [REPL worker](../apps/site/repl/highlight.ts) uses Shiki's JavaScript regex
 engine and the pinned grammar to color plain Blood without loading another
 Wasm module. The textarea stays editable while highlighting is in flight.
 The editor ignores stale results and renders tokens as text.
