@@ -65,5 +65,20 @@ jobs:
             *) echo "npm metadata request failed (HTTP $status)" >&2; exit 1 ;;
           esac
           expected="sha512-$(openssl dgst -sha512 -binary package.tgz | openssl base64 -A)"
-          actual=$(npm view "$PACKAGE_NAME@$version" dist.integrity --prefer-online)
-          [[ "$actual" == "$expected" ]] || { echo 'Registry archive differs from release' >&2; exit 1; }
+          # npm can accept a tarball before its version metadata is indexed.
+          # Poll the read endpoint only. Never repeat the publish in this loop.
+          for attempt in {1..30}; do
+            status=$(curl -sS --max-time 8 -o metadata.json -w '%{http_code}' "https://registry.npmjs.org/$PACKAGE_NAME/$version")
+            case "$status" in
+              200)
+                actual=$(jq -er '.dist.integrity' metadata.json)
+                [[ "$actual" == "$expected" ]] || { echo 'Registry archive differs from release' >&2; exit 1; }
+                echo "Verified $PACKAGE_NAME@$version against the release archive"
+                exit 0 ;;
+              404) echo "Waiting for npm to index $PACKAGE_NAME@$version ($attempt/30)" ;;
+              *) echo "npm metadata request failed (HTTP $status)" >&2; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo 'Timed out waiting for npm version metadata' >&2
+          exit 1
