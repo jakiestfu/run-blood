@@ -89,12 +89,12 @@ it needs in `workspace.blood`. The two projects are versioned independently.
 - [x] [Multiple source files](https://jakiestfu.github.io/run-blood/docs/#load-blood-files) through script tags or the JavaScript API
 - [x] Unit tests and parameterized tests through Blood's VM runner
 - [x] [Selected standard library functions](https://jakiestfu.github.io/run-blood/docs/#browser-standard-library) for text, vectors, integers, dates and JSON encoding
-- [x] [Standard library comparisons](docs/stdlib.md) against native Blood for both browser execution modes
-- [ ] `text.find` and `Vec.sort` in interpreted source
-- [ ] Complete standard library
+- [x] [100 standard library examples](docs/stdlib.md) match native Blood in the evaluator and browser WASI
+- [x] `text.find` and `Vec.sort` in interpreted source
+- [x] [Use `Map`, `Set` and `std.json.decode` in the REPL](https://jakiestfu.github.io/run-blood/repl/#example=collections)
+- [ ] Complete upstream standard library
 - [ ] Native package resolution
 - [ ] Property tests
-- [ ] `Map`, `Set` and `std.json.decode` in interpreted source
 - [ ] Native compilation
 - [ ] Verification workflows
 

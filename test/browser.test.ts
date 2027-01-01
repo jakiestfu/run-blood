@@ -244,7 +244,7 @@ test("repl examples, editing, tests, sharing, HTML export and download", async t
   await waitFor("Hello from Blood!");
   for (const [label, expected] of [
     ["Dice & JSON", "[2,2,1,1,5,1]"], ["Strings", "red + green + blue"],
-    ["Leap years", "29"], ["Type error", "type_mismatch"], ["Unit tests", "2 passed"]
+    ["JSON & collections", "coffee × 2\ntea × 3"], ["Leap years", "29"], ["Type error", "type_mismatch"], ["Unit tests", "2 passed"]
   ]) {
     await page.selectOption("#example", { label });
     await waitFor(expected);

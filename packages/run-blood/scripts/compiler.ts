@@ -42,68 +42,59 @@ export function compile(work: string, blood: string, sdk: string) {
   copyFileSync("compiler/evaluate.blood", resolve(work, "compiler/eval/script.blood"));
   copyFileSync("compiler/main.blood", resolve(work, "compiler/drive/script.blood"));
 
-  // Assemble the small VM-compatible standard library from the pinned sources.
-  const fixture = (file: string, name: string) =>
-    section("compiler/check/" + file, `priv const ${name}: str = """\n`, '"""').split('"""\n')[1];
+  // Use upstream implementations, including their private helpers. Omit
+  // declarations tied to native storage, OS handles, Unicode tables, float
+  // codecs and other packages outside the browser workspace.
+  const modules = [
+    "core", "num", "bits", "copy", "vec", "slice", "mem", "mem/zeroable", "mem/buf_view_of",
+    "ord", "simd", "text", "text/ops", "text/case", "text/utf8", "text/split", "text/fmt",
+    "bytes", "bytes/ops", "bytes/set", "option", "result", "map", "map/ops", "map/table",
+    "map/writes", "hash_fast", "json", "json/parse", "json/emit", "json/dom", "sort", "parse"
+  ];
+  const excluded = [
+    /std\.(os\.|rt\.(rt_slice_mut_at|str_with_capacity|str_clear|str_reserve|str_zeroize|buf_flush_caches|crypto_volatile_zero_vec_u8))/,
+    /std\.(Iter<|enc\.(Case|hex_decode)|BTreeMap|OrderedMap|text\.(with_capacity|reserve|upper_char))/,
+    /\b(crc32|radix_sort_u32_mapped|radix_sort_u64_mapped|map_case_utf8|map_case|push_utf8_sso_chunks(_long)?)\b/,
+    /\b(show_value_into|dbx_push_packed|json_digits|try_parse_f64_in|put_f64|put_f32|json_derive_open_object)\b/,
+    /\b(json_get_f64_delim(_slow)?|get_f32_slow)\b|impl std.Json for f(32|64)/
+  ];
+  // Pinned modules put declarations at column zero. Keep attributes with
+  // their declaration. Only Copy is a built-in derive in this workspace.
+  const item = /^(?:@\w+(?:\([^)]*\))?\s+)*(?:pub |priv )?(?:fn |impl[< ]|enum |trait |struct |const |type |service |layer )/gm;
+  function vmSource(name: string) {
+    return read(`std/${name}.blood`)
+      .replace(/^\s*\/\/.*$/gm, "").replace(/\n\s*\n/g, "\n")
+      .replace(/@deriver\([^)]*\)/g, "")
+      .replace(/@derive\(([^)]*)\)/g, (_, traits: string) => /\bCopy\b/.test(traits) ? "@derive(Copy)" : "")
+      .replace(item, "\0$&").split("\0")
+      .filter(source => !excluded.some(pattern => pattern.test(source)))
+      .join("");
+  }
   const lines = (file: string, pattern: RegExp) => read(file).split("\n").filter(line => pattern.test(line)).join("\n");
-  const declaration = (file: string, prefix: string) =>
-    section(file, prefix, "\n}") + "\n}";
+  const declaration = (file: string, prefix: string) => section(file, prefix, "\n}") + "\n}";
   const library = {
+    ...Object.fromEntries(modules.map(name => [name, vmSource(name)])),
     asserts: 'namespace std; pub service std.r#test.Asserts { fn check(site: u64, ok: bool); } pub layer std.r#test.RecordAsserts: std.r#test.Asserts { fn check(site: u64, ok: bool) = @intrinsic("test_check"); }',
+    rt: section("compiler/check/fixture_tests.blood", 'priv const FX_STD_RT: str = """\n', '"""').split('"""\n')[1]
+      + "\n" + lines("std/rt/str.blood", /^pub const SSO_CEIL:/),
     extra: [
-      adapter("library.blood"),
-      ...["bool", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"].map(type =>
-        `impl std.Json for ${type} { fn write_json(value: Self, mut out: str) { std.Show.show(value, mut out) } }`),
-      ...["new", "len", "push", "pop", "get", "get_cloned", "try_pop", "swap", "swap_remove", "set", "clear", "truncate",
-        "fold", "map", "filter", "find_index", "filled", "with_capacity", "from_fn", "reverse",
-        "insert", "remove", "try_remove", "slice", "reserve", "append_cloned"].map(name =>
-        declaration("std/vec.blood", "pub fn std.Vec." + name + "<")),
-      lines("std/vec.blood", /^priv fn (vec_slice_mut_raw|grow|truncate_len_raw)</),
-      declaration("std/vec.blood", "priv fn remove_in_bounds<"),
-      declaration("std/vec.blood", "pub fn std.buf.reserve<"),
-      declaration("std/slice.blood", "pub fn std.slice.to_vec<"),
-      section("std/slice.blood", "priv fn slice_swap_raw<", "/// Sets every element"),
-      declaration("std/text/ops.blood", "pub fn std.text.is_empty("),
-      ...["scalar_len", "is_char_boundary", "get_view", "floor_char_boundary"].map(name =>
-        declaration("std/text/utf8.blood", "pub fn std.text." + name + "(")),
-      lines("std/text.blood", /^pub fn std\.text\.trim_(start|end)_view\(/),
-      section("std/text/case.blood", "pub fn std.text.is_ascii_space(", "@inline(always)"),
-      ...["push_byte", "push_bool", "push_scalar", "trim_view", "skip_bytes", "rskip_bytes", "find_byte_from"].map(name => declaration("std/text.blood", "pub fn std.text." + name + "(")),
-      ...["priv fn ws_start(", "priv fn ws_end(", "pub fn std.text.starts_with(", "pub fn std.text.ends_with("]
-        .map(prefix => declaration("std/text.blood", prefix)),
-      declaration("std/num.blood", "pub struct Malformed {"),
-      declaration("std/num.blood", "pub fn std.i64.div_floor("),
-      declaration("std/num.blood", "pub fn std.i64.rem_floor("),
+      "namespace std;",
+      lines("std/perf.blood", /^pub fn std\.perf\.steps\(/),
+      section("std/enc.blood", "priv const HEX_DIGITS:", "\n];") + "\n];",
+      declaration("std/enc.blood", "pub fn std.enc.hex_digit_lower("),
       lines("std/time.blood", /^pub type std\.time\.(Month|Day) =/),
       declaration("std/time.blood", "pub enum std.time.Weekday {"),
-      section("std/time.blood", "pub struct std.time.Date {", "/// Faster"),
-      section("std/time.blood", "pub const std.time.CIVIL_MIN_DAY:", "/// [[add_days]]"),
-      declaration("std/time.blood", "priv fn checked_year("),
-      declaration("std/time.blood", "pub fn std.time.add_months("),
+      section("std/time.blood", "pub struct std.time.Date {", "/// Wall-clock time as nanoseconds"),
       section("std/time.blood", "priv const WEEKDAYS_SHORT:", "/// Packs "),
-      ...["pub struct std.time.Duration", "pub fn std.time.seconds", "pub fn std.time.millis"]
+      ...["pub struct std.time.Duration", "pub fn std.time.seconds", "pub fn std.time.millis", "pub fn std.time.nanos"]
         .map(prefix => declaration("std/time.blood", prefix))
     ].join("\n"),
     random: "namespace std;\n" + section("std/rand.blood", "pub struct std.rand.Rng", "/// Count of") +
       section("std/rand.blood", "@overflow(wrap)\npub fn std.rand.splitmix_word", "/// An upper bound"),
-    rt: fixture("fixture_tests.blood", "FX_STD_RT"),
-    vec: "namespace std;\n@prelude\n" + declaration("std/vec.blood", "pub struct std.Vec<"),
-    options: fixture("catch_e2e_tests.blood", "CE_STD"),
-    core: [
-      "namespace std;",
-      section("std/core.blood", "@prelude\npub trait std.Show", "/// An `f64`"),
-      lines("std/copy.blood", /^@prelude pub trait std\./),
-      lines("std/num.blood", /^pub fn std\.(?:[ui]\d+\.abs|f\d+\.(?:sqrt|abs))\(/),
-      lines("std/vec.blood", /^pub fn std\.buf\.(new|len|push|get|set|pop|truncate|swap|slice|slice_mut|filled)</),
-      lines("std/bits.blood", /^pub fn std\.u(8|16|32|64)\.(mul_hi|leading_zeros|trailing_zeros|popcount|swap_bytes|rotate_left|rotate_right)\(/),
-      lines("std/num.blood", /^pub fn std\.[ui]\d+\.wrapping_(add|sub|mul)\(/),
-      lines("std/num.blood", /^pub fn std\.[ui]\d+\.to_[ui]\d+\(/)
-    ].join("\n"),
-    text: adapter("decimal.blood") + lines("std/text.blood", /^pub fn std\.text\.(byte|len|concat|push|from_scalar)\(/),
     console: adapter("console.blood")
   };
   const files = Object.entries(library).map(([name, source]) =>
-    `("${name}.blood", ${JSON.stringify(source)})`).join(",\n");
+    `("${name}.blood", ${JSON.stringify(source).replaceAll("$", "\\u{24}")})`).join(",\n");
   write("compiler/drive/script_library.blood",
     `namespace blood.drive\npriv fn script_library() -> Vec<(str, str)> { [\n${files}\n] }\n`);
 

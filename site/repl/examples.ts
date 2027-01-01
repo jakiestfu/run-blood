@@ -32,6 +32,32 @@ pub fn main() -> str {
 }`
   },
   {
+    id: "collections", name: "JSON & collections",
+    source: String.raw`namespace orders
+
+pub fn main() -> str {
+    let data = "[\"tea\", \"coffee\", \"tea\", \"coffee\", \"tea\"]"
+    let orders = std.json.decode<Vec<str>>(data) ?? return "Invalid order list"
+    let counts: Map<str, u64> = Map.new()
+    let seen: Set<str> = Set.new()
+    let menu: Vec<str> = []
+
+    for item in orders {
+        if seen.insert(item.clone()) { menu.push(item.clone()) }
+        let n = counts.get_cloned(item) ?? 0u64
+        counts.insert(item.clone(), n + 1u64)
+    }
+
+    menu.sort()
+    let lines: Vec<str> = []
+    for item in menu {
+        let n = counts.get_cloned(item) ?? 0u64
+        lines.push("$item × $n")
+    }
+    std.text.join(lines, "\n")
+}`
+  },
+  {
     id: "strings", name: "Strings",
     source: `namespace colors
 

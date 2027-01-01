@@ -9,12 +9,6 @@ import { samples } from "../test/stdlib.ts";
 
 const names = Object.keys(samples);
 const bodies = Object.values(samples);
-// Only the expected lookup failure is allowed. A trap or a wrong value
-// on one of these examples is still a regression.
-const missing = new Map([
-  ["text.find", "find"], ["Vec.sort", "sort"], ["json.decode", "std.json.decode"],
-  ["Map.insert", "Map"], ["Set.insert", "Set"]
-]);
 
 // Compile the same program twice against the complete, unmodified std.
 // Each result travels as a string to preserve whitespace and 64-bit integers.
@@ -77,9 +71,7 @@ try {
     const vm = value === native[i] ? "Match" : !error ? "Wrong result"
       : /rejected (unbound_name|dot_call)\b/.test(error) ? "Missing"
       : error.includes("Unavailable in the browser:") ? "Missing runtime" : "Error";
-    const gap = missing.get(name);
-    const expected = gap ? vm === "Missing" && error?.includes(gap) : vm === "Match";
-    if (wasi !== "Match" || !expected) {
+    if (wasi !== "Match" || vm !== "Match") {
       failures.push(`${name}: ${JSON.stringify({ native: native[i], wasi: compiled[i], value, error })}`);
     }
     return { name, wasi, vm };
@@ -89,7 +81,7 @@ try {
   const report = [
     `# Standard library coverage for Blood ${pinned.blood.version}`, "", summary, "",
     "Each row compares one [example](https://github.com/jakiestfu/run-blood/blob/main/test/stdlib.ts) with its native Blood result.",
-    "A match covers the tested input only. Missing means the evaluator could not resolve the name or method.",
+    "The suite covers selected inputs. It does not measure the entire upstream library.",
     "", "| Symbol | Browser WASI | Source evaluator |", "| --- | --- | --- |",
     ...rows.map(({ name, wasi, vm }) => `| \`${name}\` | ${wasi} | ${vm} |`), ""
   ].join("\n");

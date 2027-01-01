@@ -1,9 +1,9 @@
 # Standard library coverage for Blood 0.0.29
 
-Browser WASI matched 63/63 examples. The source evaluator matched 58/63.
+Browser WASI matched 100/100 examples. The source evaluator matched 100/100.
 
 Each row compares one [example](https://github.com/jakiestfu/run-blood/blob/main/test/stdlib.ts) with its native Blood result.
-A match covers the tested input only. Missing means the evaluator could not resolve the name or method.
+The suite covers selected inputs. It does not measure the entire upstream library.
 
 | Symbol | Browser WASI | Source evaluator |
 | --- | --- | --- |
@@ -26,7 +26,16 @@ A match covers the tested input only. Missing means the evaluator could not reso
 | `text.is_char_boundary` | Match | Match |
 | `text.floor_char_boundary` | Match | Match |
 | `text.get_view` | Match | Match |
-| `text.find` | Match | Missing |
+| `text.find` | Match | Match |
+| `text.find (missing)` | Match | Match |
+| `text.find (UTF-8 offset)` | Match | Match |
+| `text.find_from` | Match | Match |
+| `text.rfind` | Match | Match |
+| `text.strip_prefix` | Match | Match |
+| `text.strip_suffix` | Match | Match |
+| `text.splitn` | Match | Match |
+| `bytes.count_byte` | Match | Match |
+| `bytes.is_ascii` | Match | Match |
 | `Vec.get_cloned` | Match | Match |
 | `Vec.try_pop` | Match | Match |
 | `Vec.swap_remove` | Match | Match |
@@ -43,11 +52,39 @@ A match covers the tested input only. Missing means the evaluator could not reso
 | `Vec.slice` | Match | Match |
 | `Vec.reserve` | Match | Match |
 | `Vec.append_cloned` | Match | Match |
-| `Vec.sort` | Match | Missing |
+| `Vec.sort` | Match | Match |
+| `Vec.sort (strings)` | Match | Match |
+| `Vec.sort (descending input)` | Match | Match |
+| `Vec.sort (empty)` | Match | Match |
+| `Vec.contains` | Match | Match |
+| `Vec.index_of` | Match | Match |
+| `Vec.binary_search` | Match | Match |
+| `Vec.dedup` | Match | Match |
+| `Vec.retain` | Match | Match |
 | `json.encode` | Match | Match |
-| `json.decode` | Match | Missing |
-| `Map.insert` | Match | Missing |
-| `Set.insert` | Match | Missing |
+| `json.decode` | Match | Match |
+| `json.decode (invalid)` | Match | Match |
+| `json.decode (strings)` | Match | Match |
+| `json.decode (nested)` | Match | Match |
+| `json.decode (map)` | Match | Match |
+| `json.Value.get` | Match | Match |
+| `Map.insert` | Match | Match |
+| `Map.get` | Match | Match |
+| `Map.insert (overwrite)` | Match | Match |
+| `Map.remove` | Match | Match |
+| `Map.clear` | Match | Match |
+| `Map.contains` | Match | Match |
+| `Map.insert (growth)` | Match | Match |
+| `Map.keys_view` | Match | Match |
+| `Set.insert` | Match | Match |
+| `Set.contains` | Match | Match |
+| `Set.remove` | Match | Match |
+| `Set.len` | Match | Match |
+| `Set.insert (growth)` | Match | Match |
+| `Option.unwrap_or` | Match | Match |
+| `Result.is_ok` | Match | Match |
+| `num.parse_i64` | Match | Match |
+| `num.parse_bool` | Match | Match |
 | `i64.div_floor` | Match | Match |
 | `i64.rem_floor` | Match | Match |
 | `u64.popcount` | Match | Match |

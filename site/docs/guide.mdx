@@ -526,8 +526,8 @@ strings to preserve precision.
 
 ### Run a precompiled command
 
-Use Blood's CLI to build a trusted `wasm32-wasip1` command when you need
-the upstream standard library. The [sample](https://github.com/jakiestfu/run-blood/tree/main/examples/wasm)
+Use Blood's CLI to build a trusted `wasm32-wasip1` command for code that
+needs more of the standard library than the evaluator includes. The [sample](https://github.com/jakiestfu/run-blood/tree/main/examples/wasm)
 uses `std.json.decode`, `Map` and `Set`. Build `sample.main` with
 `blood build sample.main --target wasm32-wasip1 -o sample.wasm` in a
 Blood workspace containing the sample package and serve the file as
@@ -597,7 +597,7 @@ intact. Serve modules with a JavaScript MIME type and permit cross-origin
 requests when hosting assets on a different origin.
 
 For **standalone use**, upload `dist/blood.js` and use
-`<script defer src="./blood.js"></script>`. This single file (about 8.6 MiB) includes the compiler, standard
+`<script defer src="./blood.js"></script>`. This single file (about 8.7 MiB) includes the compiler, standard
 library and notices. It makes no additional compiler requests. For Blood Web,
 also upload **`dist/blood-web.js`** alongside it (about 81 KiB). For syntax
 highlighting, include **`dist/highlight.js`** (about 459 KiB). Serve the files
@@ -634,19 +634,21 @@ loader for Run Blood 0.2.0 use Blood 0.0.28. Use the unversioned loader or
 build from `main` for the additions below.
 
 The [coverage table](https://github.com/jakiestfu/run-blood/blob/main/docs/stdlib.md)
-compares individual examples with native Blood. Use `run` or a `text/blood`
-tag for the evaluator. For `text.find`, `Vec.sort`, `Map`, `Set` or JSON
-decoding, [run a compiled WASI command](#run-a-precompiled-command).
+compares the same examples in native Blood, browser WASI and the source
+evaluator. The evaluator uses Blood's own text, collection and JSON modules.
+Try [JSON and collections](https://jakiestfu.github.io/run-blood/repl/#example=collections)
+to decode a list of orders, count each item and sort the menu in the browser.
 
 | Area | Examples |
 | --- | --- |
-| Text | Interpolation, `trim` (ASCII whitespace), `repeat`, `contains`, `matches_at`, `starts_with`, `ends_with`, `split`, `replace`, `std.text.join`, `push_bool`, `push_byte`, `push_scalar`, ASCII classification and case helpers |
+| Text | Interpolation, `trim` (ASCII whitespace), `repeat`, `contains`, `find`, `find_from`, `rfind`, `matches_at`, `starts_with`, `ends_with`, `split`, `replace`, `std.text.join`, `push_bool`, `push_byte`, `push_scalar`, ASCII classification and case helpers |
 | UTF-8 and byte offsets | `is_char_boundary`, `floor_char_boundary`, `get_view`, `scalar_len`, `skip_bytes`, `rskip_bytes`, `find_byte_from` |
 | Collections | `Vec<T>` indexing, `len`, `push`, `get`, `set`, `pop`, `clear`, `truncate`, `get_cloned`, `try_pop`, `swap`, `swap_remove`, `reverse`, `insert`, `remove`, `try_remove`, `slice`, `reserve`, `append_cloned` |
-| Vector operations | `filled`, `from_fn`, `map`, `filter`, `fold`, `find_index` |
+| Vector operations | `filled`, `from_fn`, `map`, `filter`, `fold`, `find_index`, `sort`, `binary_search`, `dedup`, `retain` |
+| Maps and sets | `Map` and `Set` creation, insertion, lookup, removal, membership and length |
 | Numbers | Integer conversions, signed and floating-point `abs`, `std.f64.sqrt` and `std.f32.sqrt` |
 | Integers | `i64` floor division and remainder, wrapping arithmetic, unsigned bit counts, rotations and byte swaps |
-| JSON | `std.json.encode` for strings, booleans, integers and vectors of supported types |
+| JSON | `std.json.encode` and `std.json.decode` for strings, booleans, integers, vectors, string-keyed maps and `std.json.Value` |
 | Time | `std.time.date`, `is_leap`, `days_in_month`, `civil_from_days`, `days_from_civil`, `add_days`, `add_months`, weekday and month names, `seconds`, `millis` |
 | Random | `std.rand.seeded(42)` and `rng.next()` for reproducible sequences |
 | Output | Captured `std.sys.Stdio.println` and `write_out` |
@@ -654,9 +656,10 @@ decoding, [run a compiled WASI command](#run-a-precompiled-command).
 ## Limits
 
 - Interpreted programs have no direct access to the DOM, filesystem, network, system
-  clock or JavaScript. Interpreted source omits
-  `Map`, `Set`, JSON decoding and OS randomness. For the first three,
-  [run a precompiled command](#run-a-precompiled-command).
+  clock, OS randomness or JavaScript. The evaluator omits native memory
+  helpers, floating-point JSON codecs and custom derive macros. For more
+  library support, [run a compiled WASI command](#run-a-precompiled-command)
+  that only needs the available standard streams.
 - Use trusted snippets. Each run accepts up to 64 files of at most 64 KiB
   each, encoded as UTF-8 without NUL bytes. Combined input including framing
   and compiler output are each limited to 256 KiB. Each worker has a

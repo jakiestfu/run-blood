@@ -30,8 +30,11 @@ supported build host. The resulting Wasm is independent of that host.
 2. [scripts/compiler.ts](../packages/run-blood/scripts/compiler.ts) exposes the upstream compiler's
    in-memory workspace, linker and diagnostic helpers in that workspace.
    These are internal APIs normally compiled only for Blood's own tests.
-   It builds a small library from Anomaly's VM fixtures and `std` sources
-   plus our decimal formatting, console and [library helpers](../packages/run-blood/compiler/library.blood).
+   It selects modules from Blood's `std` sources, including text, collections
+   and JSON. Blood provides the VM runtime fixture. Run Blood supplies the
+   [captured console](../packages/run-blood/compiler/console.blood).
+   Check the declaration boundaries, excluded dependencies and derive
+   attributes in `vmSource` when the pinned sources change.
 3. [compiler/main.blood](../packages/run-blood/compiler/main.blood) reads a NUL-separated mode,
    entry file and optional libraries. [compiler/workspace.blood](../packages/run-blood/compiler/workspace.blood)
    places all user files in the same unprivileged package, then checks and
@@ -154,9 +157,9 @@ a string to preserve whitespace and full-width integers.
 
 Both Pages and the upstream compatibility workflow run this check as part of
 `pnpm test`. Results go to `dist/stdlib.md` and the Actions job summary.
-A wrong result, an unexpected failure or a change to a known gap fails the
-check. Inspect the logged values and compiler diagnostics before changing
-the expected gaps.
+Both browser modes must match every native result. A missing declaration,
+runtime error or differing value fails the job. The report lists examples
+by input. Coverage is measured only over those examples.
 
 To expand coverage, add an example, select the upstream declarations it needs
 in [compiler.ts](../packages/run-blood/scripts/compiler.ts) and rerun the
