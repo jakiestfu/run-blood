@@ -1,0 +1,11 @@
+{
+  "name": "@run-blood/shiki",
+  "private": true,
+  "description": "Shiki language registrations for Blood source and text/blood in HTML.",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "peerDependencies": {
+    "shiki": "^4.8.3"
+  }
+}

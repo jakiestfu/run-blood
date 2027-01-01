@@ -11,6 +11,7 @@ const files = ["anton.woff2", "openmono-kinky-400.woff2", "openmono-brand-700.wo
 
 // Use Anomaly's own font subsets and ink filters at the same pinned revision.
 await extractSource(assets, ["site/builder/main.blood", "site/public/favicon.svg",
+  "editors/textmate/blood.tmLanguage.json",
   ...files.map(file => fonts + file)]);
 await mkdir(output, { recursive: true });
 for (const file of files) await copyFile(assets + "/" + fonts + file, output + "/" + file);
@@ -32,7 +33,7 @@ for (const [path, script] of [["", "site"], ["repl/", "repl"], ["docs/", "docs"]
   await mkdir(output + "/" + path, { recursive: true });
   let html = await readFile("site/" + path + "index.html", "utf8");
   if (script === "docs") {
-    const { article, links } = await guide();
+    const { article, links } = await guide(assets + "/editors/textmate/blood.tmLanguage.json");
     html = html.replace("<!-- LINKS -->", () => links).replace("<!-- GUIDE -->", () => article);
     await copyFile("site/docs/style.css", output + "/docs/style.css");
   }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, test, type TestContext } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
 import { build } from "vite";
@@ -30,6 +31,17 @@ async function outputs(page: Page, count: number) {
   }, count);
   return page.locator(".blood-output").allTextContents();
 }
+
+test("highlighted guide code preserves every MDX example for copying and execution", async t => {
+  const page = await openPage(t, "dist/site/docs/index.html");
+  const guide = await readFile("site/docs/guide.mdx", "utf8");
+  const examples = [...guide.matchAll(/```\w+\n([\s\S]*?\n)```/g)].map(match => match[1]);
+  assert.deepEqual(await page.locator("article pre code").allTextContents(), examples);
+  for (const lang of ["html", "blood"]) {
+    const keyword = page.locator("code.language-" + lang + " span").filter({ hasText: /^fn$/ });
+    assert.ok(await keyword.count());
+  }
+});
 
 test("ESM is inert, validates before loading, retries a failed fetch and shares compilation", async t => {
   const page = await openPage(t, "empty.html");

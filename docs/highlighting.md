@@ -1,96 +1,57 @@
 # Highlighting Blood in HTML
 
-**Recommendation** — use [Shiki](https://shiki.style/guide/load-lang) at
-build time for the MDX guide. Reuse the
-[TextMate grammar shipped with Blood](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/editors/textmate/blood.tmLanguage.json)
-from the archive the site already downloads. This keeps the syntax rules in
-sync with the evaluator without adding a highlighter to the runtime.
+The [MDX guide](https://jakiestfu.github.io/run-blood/docs/) highlights
+`blood` code fences and Blood inside HTML examples with
+[`@run-blood/shiki`](../packages/shiki/). This private workspace package
+uses [Shiki's custom language support](https://shiki.style/guide/load-lang).
+The browser receives static HTML. The runtime and REPL have no Shiki dependency.
 
-## What worked in a temporary project
+## How the adapter works
 
-With Shiki 4.8.3, registering the grammar as `blood` and keeping its
-`source.blood` scope highlighted a standalone program. The built-in HTML
-grammar still classified the body of `<script type="text/blood">` as
-`source.unknown`. A language alias alone does not teach HTML how to
-switch grammars inside a script.
+1. [The site build](../scripts/site.ts) extracts the
+   [TextMate grammar](https://github.com/anomalyco/blood/blob/c3b7430d145ebedb7248e0b92a86780d14c8c211/editors/textmate/blood.tmLanguage.json)
+   from the verified Blood archive used by the evaluator.
+2. [The adapter](../packages/shiki/src/index.ts) registers that grammar as
+   `blood` with scope `source.blood`. It extends a copy of Shiki's HTML
+   grammar and retains its JavaScript, CSS and existing injection rules.
+3. [The guide renderer](../scripts/docs.ts) renders the tokens as escaped
+   text in colored spans. Only the displayed example receives markup.
+   Copy, Run and Open in REPL read the original source through `textContent`.
 
-A first attempt matched the entire opening tag. That missed multiline
-tags. **Injecting at the type attribute worked in both Shiki 4.8.3 and
-vscode-textmate 9.4.1** with [VS Code's HTML grammar](https://github.com/microsoft/vscode/blob/main/extensions/html/syntaxes/html.tmLanguage.json).
-The HTML grammar already tracks whether it is parsing a script. Let it
-handle the attributes up to the point where it chooses a language.
+Registering Blood alone leaves the body of a `text/blood` script in
+`source.unknown`. Matching the entire opening tag misses multiline
+attributes. The adapter lets HTML parse the tag and injects at the
+`type` attribute when the grammar chooses an embedded language. Excluding
+`meta.tag.metadata.script.start.html` lets the opening-tag rule finish
+so JavaScript highlighting cannot leak into the following HTML.
 
-- Single quotes, double quotes, unquoted values and multiline opening tags
-  worked. The `fn` token received `storage.type.blood` in each case.
-- `data-type`, `type="module"` and `type="text/plain"` stayed out of Blood.
-  The next HTML element and JavaScript block kept their original scopes.
-- Reassembling the Shiki tokens reproduced all six HTML examples in the
-  MDX guide exactly. Both examples with `pub fn` got Blood function tokens.
+## Checking changes
 
-### Tested injection
+Run `pnpm test` after changing the grammar, Shiki version or rendering.
 
-This prototype depends on the HTML grammar's scope names. Excluding
-`meta.tag.metadata.script.start.html` is important. Without it, the first
-version leaked JavaScript highlighting into the HTML after the closing tag.
+- [Scope tests](../test/highlighting.test.ts) check quoted, unquoted and
+  multiline attributes, neighboring JavaScript, ordinary HTML and a
+  `data-type` lookalike.
+- [Browser tests](../test/browser.test.ts) compare the text of every
+  rendered block with the original MDX, check highlighting in both kinds
+  of examples and exercise the interactive demos.
 
-```ts
-const injection = {
-  scopeName: "blood.injection",
-  injectionSelector: "L:text.html.basic meta.embedded.block.html - meta.tag.metadata.script.start.html - source - string - comment - meta.embedded.block.blood",
-  patterns: [{
-    begin: String.raw`(?i)(?<!\S)(type)\s*=\s*("text/blood"|'text/blood'|text/blood(?=[\s>]))`,
-    beginCaptures: {
-      1: { name: "entity.other.attribute-name.html" },
-      2: { name: "string.quoted.html" }
-    },
-    end: String.raw`(<)(?=/(?i:script))`,
-    endCaptures: { 1: { name: "punctuation.definition.tag.begin.html" } },
-    patterns: [
-      { begin: ">", end: "(?=</(?i:script))", contentName: "meta.embedded.block.blood",
-        patterns: [{ include: "source.blood" }] },
-      { include: "text.html.basic#attribute" }
-    ]
-  }]
-}
-```
+If a future HTML grammar changes how script scopes work, a fallback is
+[parse5 with source locations](https://parse5.js.org/interfaces/parse5.ParserOptions.html).
+In a separate experiment, the parser identified the exact inline source
+ranges even with a quoted `>` in another attribute. It isn't needed for
+the current build.
 
-For Shiki, register the upstream grammar with `name: "blood"`. Clone the
-`html` registration from `shiki/langs/html.mjs`, append `blood` to
-`embeddedLangs` and add `{ patterns: injection.patterns }` to its
-`injections` under the key `injection.injectionSelector`. Keep existing
-injections and register JavaScript and CSS too. Test again when updating
-the grammar. This experiment used a tokenizer, not a packaged extension.
+## Editor support
 
-### Parser alternative
+The REPL has its own small tokenizer. It receives plain Blood, so it
+doesn't need the HTML injection. Measure download size, typing latency
+and scroll alignment before changing it.
 
-[parse5](https://parse5.js.org/interfaces/parse5.ParserOptions.html) 8.1.1
-with `sourceCodeLocationInfo: true` found both inline programs in a second
-test, including a multiline tag with a quoted `>` in another attribute.
-It skipped the `data-type` lookalike and an external script when filtered
-by exact attribute name and absence of `src`. Shiki highlighted both bodies.
-
-## Where to integrate
-
-- **Docs.** In [the MDX build](../scripts/docs.ts), use
-  [Shiki's rehype integration](https://shiki.style/packages/rehype) with
-  the extended HTML grammar. Preserve the exact code text, including
-  newlines. The live demos and REPL links read it back through `textContent`.
-  Leave external `src` tags alone. Highlight only the displayed copy, never
-  insert spans into a runnable script.
-- **REPL.** It already receives plain Blood. If the current small tokenizer
-  falls short, try the same grammar in a lazy-loaded editor module. Measure
-  download size, typing latency and scroll alignment before switching.
-- **VS Code.** For people authoring HTML, contribute this
-  [grammar injection](https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide#injection-grammars)
-  targeting `text.html.basic` and pulling in `source.blood` from
-  [Blood's extension](https://github.com/anomalyco/blood/tree/dev/editors/textmate).
-  Map `meta.embedded.block.blood` to the `blood` language ID using
-  `embeddedLanguages`. Test it in an actual editor. A browser
-  loader cannot enable editor highlighting by itself.
-- **Structural editing.** Blood also has a
-  [Tree-sitter parser](https://github.com/anomalyco/tree-sitter-blood).
-  Consider it if the editor needs incremental parsing or syntax-aware
-  navigation.
-
-This is a feasibility check. The site and published runtime do not depend on
-Shiki or parse5 for highlighting.
+The same injection worked in a separate test with `vscode-textmate` 9.4.1
+and [VS Code's HTML grammar](https://github.com/microsoft/vscode/blob/main/extensions/html/syntaxes/html.tmLanguage.json).
+For an editor extension, contribute a [grammar injection](https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide#injection-grammars)
+to `text.html.basic`, use `source.blood` from
+[Blood's extension](https://github.com/anomalyco/blood/tree/dev/editors/textmate)
+and map `meta.embedded.block.blood` to the `blood` language ID using
+`embeddedLanguages`. There is no packaged editor extension in this repository.

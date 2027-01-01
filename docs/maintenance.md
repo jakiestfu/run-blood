@@ -1,12 +1,14 @@
 # Maintaining Run Blood
 
-[User guide](https://jakiestfu.github.io/run-blood/docs/) · [Feature checklist](../README.md#feature-matrix) · [Syntax highlighting research](highlighting.md)
+[User guide](https://jakiestfu.github.io/run-blood/docs/) · [Feature checklist](../README.md#feature-matrix) · [Syntax highlighting](highlighting.md)
 
 ## Workspace
 
 The root is private. [packages/run-blood](../packages/run-blood/) owns the
 npm manifest, TypeScript runtime, Blood adapters and build scripts. The
 [Vite example](../examples/vite/) consumes it through pnpm's workspace link.
+[packages/shiki](../packages/shiki/) is a private adapter used by the MDX
+build. It loads the TextMate grammar from the same pinned Blood archive.
 The [site](../site/), browser tests and deployment tooling stay at the root.
 
 Run commands from the workspace root. `pnpm --filter run-blood build` writes
@@ -127,6 +129,9 @@ the trusted publisher on npm.
 ### Stable releases
 
 Update the version in [the package manifest](../packages/run-blood/package.json) and check the release notes in the [MDX guide](../site/docs/guide.mdx).
+Check the [GitHub README](../README.md) and [npm README](../packages/run-blood/README.md)
+for version-specific instructions. GitHub shows the root file from main.
+npm receives the package README only when a new version ships.
 Run the build and tests above on the release commit. Upload exactly one
 package archive with each stable release.
 

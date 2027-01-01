@@ -4,50 +4,68 @@
 
 **The easiest way to run Blood in the browser.**
 
-[REPL](https://jakiestfu.github.io/run-blood/repl/) · [npm](https://www.npmjs.com/package/run-blood) · [Website](https://jakiestfu.github.io/run-blood/) · [Documentation](https://jakiestfu.github.io/run-blood/docs/) · [Examples](examples/) · [Feature matrix](#feature-matrix) · [FAQ](#faq) · [Releases](https://github.com/jakiestfu/run-blood/releases)
+[Website](https://jakiestfu.github.io/run-blood/) · [Open the REPL](https://jakiestfu.github.io/run-blood/repl/) · [Docs](https://jakiestfu.github.io/run-blood/docs/) · [npm](https://www.npmjs.com/package/run-blood) · [Examples](examples/) · [Feature matrix](#feature-matrix) · [FAQ](#faq)
 
 </div>
 
-[![Run Blood showing an inline program and its output](docs/assets/hero.jpg)](https://jakiestfu.github.io/run-blood/)
+Run Blood is an unofficial browser runtime and loader. [Blood](https://github.com/anomalyco/blood)
+provides the language, compiler and evaluator. [Blood Web](https://github.com/anomalyco/blood-web)
+provides the UI framework and DOM renderer. Run Blood connects both to HTML.
 
-**Run Blood is an unofficial browser runtime and loader for [Blood](https://github.com/anomalyco/blood) and [Blood Web](https://github.com/anomalyco/blood-web).**
+Put a program in a `<script type="text/blood">` tag or point `src` at a
+`.blood` file. The browser runs the code locally. Readers can try a tutorial,
+share a failing test or change a working UI without installing a toolchain.
 
-Blood supplies the language, compiler and evaluator. Blood Web supplies the
-UI framework and DOM renderer. Run Blood connects them to your page. It loads
-`.blood` files, runs source in a worker and mounts interactive views on demand.
-The browser supports a [subset of the standard library](https://jakiestfu.github.io/run-blood/docs/#browser-standard-library) and [Blood Web views](https://jakiestfu.github.io/run-blood/docs/#blood-web).
+<p align="center">
+  <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="The Run Blood homepage with an inline program that prints Hello from Blood!"></a>
+</p>
 
-## Why Run Blood exists
+## Try it
 
-A reader should be able to change a line in a tutorial and see what happens
-without installing a toolchain. A bug report should be able to include a
-[runnable example](https://jakiestfu.github.io/run-blood/repl/#example=tests).
-A static site should be able to host an [interactive counter](https://jakiestfu.github.io/run-blood/repl/#example=counter)
-without setting up an application build.
+[Edit a program](https://jakiestfu.github.io/run-blood/repl/#example=hello) · [Run unit tests](https://jakiestfu.github.io/run-blood/repl/#example=tests) · [Change a Blood Web counter](https://jakiestfu.github.io/run-blood/repl/#example=counter)
+
+Paste this into an HTML page to display **42**.
+
+```html
+<script type="module" src="https://jakiestfu.github.io/run-blood/auto.js"></script>
+<script type="text/blood">
+  namespace math
+  pub fn main() -> i64 { 6 * 7 }
+</script>
+```
+
+| Entry point | What you get |
+| --- | --- |
+| [Hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start) | Follows `main`. Detects conventional Blood Web apps and loads the renderer on demand. |
+| [npm](https://www.npmjs.com/package/run-blood) | `npm install run-blood` for bundlers. Version 0.1.1 requires [explicit Blood Web attributes](https://jakiestfu.github.io/run-blood/docs/#blood-web). |
+| [Self-hosted build](https://jakiestfu.github.io/run-blood/docs/#build-for-a-public-site) | Serve the module loader and its assets, or use the standalone script with the compiler included. |
+
+## Packages
+
+| Workspace package | Purpose |
+| --- | --- |
+| [`run-blood`](packages/run-blood/) | The public browser package. Import `run-blood/auto` to scan a page, or call `run`, `test` and `mount` yourself. |
+| [`@run-blood/shiki`](packages/shiki/) | Private build tool for highlighting Blood files and `text/blood` blocks inside HTML in the [MDX guide](site/docs/guide.mdx). |
 
 ## Feature matrix
 
-This checklist tracks the [hosted loader](https://jakiestfu.github.io/run-blood/auto.js).
-Unchecked items are gaps in Run Blood’s browser support. The npm 0.1.1
-loader still requires [explicit Blood Web attributes](https://jakiestfu.github.io/run-blood/docs/#blood-web).
+This tracks the hosted build. Unchecked items are gaps in browser support.
 
 ### What Run Blood adds
 
-- [x] Inline and external `.blood` scripts on static pages
-- [x] Lightweight module loader with on-demand compiler loading
-- [x] Single-file standalone runtime with the compiler included
-- [x] [Install from npm with `npm install run-blood`](https://www.npmjs.com/package/run-blood)
-- [x] Detect Blood Web apps and load the renderer on demand
-- [x] [TypeScript API and automatic script loading](https://jakiestfu.github.io/run-blood/docs/#use-with-a-bundler) for bundlers
-- [x] Browser workers, cancellation, output targets and DOM events
-- [x] [Editable embeds](https://jakiestfu.github.io/run-blood/docs/#repl-and-embeds) and shareable URLs for programs, tests and Web previews
-- [x] Local file editing, diagnostic jumps, HTML export and source downloads
+- [x] Inline programs, external files and shared libraries
+- [x] On-demand compiler loading and automatic Blood Web detection
+- [x] TypeScript API, cancellation, output targets and DOM events
+- [x] [Full-screen REPL, editable embeds and shareable URLs](https://jakiestfu.github.io/run-blood/docs/#repl-and-embeds)
+- [x] Local files, diagnostic jumps, HTML export and source downloads
+- [x] [Syntax highlighting](docs/highlighting.md) for standalone Blood and inline HTML examples in the guide
 - [ ] Multi-file editing and sharing in the REPL
+- [ ] Editor extension for `text/blood` inside HTML
 
 ### Running Blood source
 
-- [x] Type checking, evaluation and captured console output
-- [x] Multiple source files through script tags or the JavaScript API
+- [x] Type checking, evaluation and captured console output in a worker
+- [x] [Multiple source files](https://jakiestfu.github.io/run-blood/docs/#load-blood-files) through script tags or the JavaScript API
 - [x] Parameterless unit tests with individual verdicts
 - [x] [Selected standard library functions](https://jakiestfu.github.io/run-blood/docs/#browser-standard-library)
 - [ ] Complete standard library
@@ -71,34 +89,32 @@ loader still requires [explicit Blood Web attributes](https://jakiestfu.github.i
 
 ## FAQ
 
-**When should I use this?**
-
-Use it for runnable documentation, teaching, small experiments, bug reports
-and embedding an existing compiled island. For a full application, build
-with Blood Web and use its native tooling.
-
 **Does the browser run real Blood?**
 
 Yes. Blood's compiler and evaluator run as WebAssembly in a worker. Source
-runs use an interpreter and a subset of the standard library. They do not
-predict native performance.
+runs use an interpreter and a subset of the standard library. For native
+builds, verification and performance measurements, use Blood's own tools.
 
-**Is this the `bloodscript` package on npm?**
+**Can I use Blood Web for a production app?**
 
-No. [BloodScript](https://github.com/Indosaram/bloodscript) is a separate
-language with a compiler written in Blood. This project runs `.blood`
-source directly. Its package name is `run-blood`. See the [installation guide](https://jakiestfu.github.io/run-blood/docs/#use-with-a-bundler)
-for the current package.
+Build the app with Blood Web's tooling. Run Blood can mount a trusted
+compiled island on an existing page. The editable [source preview](https://jakiestfu.github.io/run-blood/docs/#blood-web)
+supports a smaller set of views and events.
 
 **Does every visitor download the compiler?**
 
-The lightweight loader fetches it on the first source run. A compiled
-island skips that download. The standalone file always includes it.
+The module loader fetches it on the first source run, test or Web preview.
+A page with only compiled islands skips that download. The standalone file
+always includes it.
 
 **Where does shared code go?**
 
-The REPL stores a snapshot in the URL fragment. Anyone with the link
-can read it. Custom snippets open paused for review. No account or code
-hosting service is required.
+The REPL puts a snapshot in the URL fragment. Anyone with the link can read
+it. Custom snippets open paused for review.
 
-[Read the guide](https://jakiestfu.github.io/run-blood/docs/) · [Package source](packages/run-blood/) · [Maintenance](docs/maintenance.md) · [MIT license](LICENSE) · [Upstream notices](https://github.com/anomalyco/blood/blob/v0.0.28/THIRD-PARTY-NOTICES.md)
+**Will my editor highlight Blood in HTML?**
+
+The guide uses Shiki at build time. Your editor needs its own support for
+embedded languages. See the [highlighting notes](docs/highlighting.md).
+
+[Documentation](https://jakiestfu.github.io/run-blood/docs/) · [Maintenance](docs/maintenance.md) · [MIT license](LICENSE) · [Upstream notices](https://github.com/anomalyco/blood/blob/v0.0.28/THIRD-PARTY-NOTICES.md)
