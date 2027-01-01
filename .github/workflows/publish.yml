@@ -38,7 +38,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'release' && !github.event.release.prerelease)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
       PACKAGE_NAME: run-blood
@@ -107,9 +107,10 @@ jobs:
             *) echo "npm metadata request failed (HTTP $status)" >&2; exit 1 ;;
           esac
           expected="sha512-$(openssl dgst -sha512 -binary package.tgz | openssl base64 -A)"
-          # npm can accept a tarball before its version metadata is indexed.
+          # Indexing and cached 404s can delay visibility for over five minutes.
           # Poll the read endpoint only. Never repeat the publish in this loop.
-          for attempt in {1..30}; do
+          attempts=60
+          for ((attempt=1; attempt<=attempts; attempt++)); do
             status=$(curl -sS --max-time 8 -o metadata.json -w '%{http_code}' "https://registry.npmjs.org/$PACKAGE_NAME/$version")
             case "$status" in
               200)
@@ -117,7 +118,7 @@ jobs:
                 [[ "$actual" == "$expected" ]] || { echo 'Registry archive differs from the selected package' >&2; exit 1; }
                 echo "Verified $PACKAGE_NAME@$version against the selected archive"
                 exit 0 ;;
-              404) echo "Waiting for npm to index $PACKAGE_NAME@$version ($attempt/30)" ;;
+              404) echo "Waiting for npm to index $PACKAGE_NAME@$version ($attempt/$attempts)" ;;
               *) echo "npm metadata request failed (HTTP $status)" >&2; exit 1 ;;
             esac
             sleep 10
