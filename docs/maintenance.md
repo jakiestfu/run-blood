@@ -161,30 +161,45 @@ the trusted publisher on npm.
 
 ### Stable releases
 
-Update the versions in [the package manifest](../packages/run-blood/package.json) and [VS Code manifest](../packages/vscode/package.json) and check the release notes in the [MDX guide](../site/docs/guide.mdx).
-Check the [GitHub README](../README.md) and [npm README](../packages/run-blood/README.md)
-for version-specific instructions. GitHub shows the root file from main.
-npm receives the package README only when a new version ships.
-Run the build and tests above on the release commit. Upload exactly one
-package archive with each stable release.
+Bump `version` in [packages/run-blood/package.json](../packages/run-blood/package.json)
+and push to `main` to release. Update version-specific notes in the
+[guide](../site/docs/guide.mdx), [GitHub README](../README.md) and
+[npm README](../packages/run-blood/README.md) in the same commit.
+
+1. [Build and deploy Run Blood](../.github/workflows/pages.yml) tests the
+   runtime and uploads `npm-package` containing `package.tgz`.
+2. After a successful push build on the current `main` commit, [Publish to
+   npm](../.github/workflows/publish.yml) checks that commit's package version.
+   Existing versions, prereleases and versions older than npm's `latest` are
+   skipped. Registry errors fail the job.
+3. For a new stable version, the publisher downloads the archive from that
+   build, checks the package name, repository and version, publishes with
+   provenance and verifies npm's integrity value against the archive.
+   To retry after a transient failure, rerun the publisher on the same commit.
+
+### GitHub releases and versioned loaders
+
+A GitHub release is optional for npm. To add a versioned Pages loader and a
+VSIX download, use the exact archive from the successful push build. Set
+`BUILD_ID` to its Actions run ID and check out the same commit. Update the
+[VS Code manifest](../packages/vscode/package.json) alongside the runtime
+if shipping both together.
 
 ```sh
 version=$(node -p 'require("./packages/run-blood/package.json").version')
-archive="$PWD/dist/run-blood-$version.tgz"
-pnpm --filter run-blood pack --out "$archive"
-npm publish "$archive" --dry-run --access public
+mkdir -p dist
+gh run download "$BUILD_ID" --name npm-package --dir dist
+archive="dist/run-blood-$version.tgz"
+mv dist/package.tgz "$archive"
 pnpm build:vscode
 gh release create "v$version" "$archive" "dist/run-blood-html-$version.vsix" --target "$(git rev-parse HEAD)" --generate-notes
 gh workflow run pages.yml --ref main
 ```
 
-Publishing a stable GitHub release triggers the workflow. It validates the
-archive against the tagged manifest, publishes with provenance and checks
-npm's integrity value against the uploaded bytes. Rerunning a published
-version only checks whether the archives match. Drafts, prereleases and
-ordinary pushes do not publish. For a manual check, select **Publish to npm**
-in Actions, run from `main`, enter a stable tag and leave **dry_run** enabled.
-Check the GitHub release download and versioned loader in a clean browser.
+The stable release trigger verifies the archive against npm or publishes
+it if missing. Drafts and prereleases are excluded. For a manual check,
+select **Publish to npm** in Actions, run from `main`, enter a stable
+release tag and leave **dry_run** enabled.
 
 ## GitHub Pages
 

@@ -32,6 +32,17 @@ jobs:
       - run: pnpm build:site
       - run: pnpm exec playwright install chromium --only-shell
       - run: pnpm test
+      - name: Pack the tested runtime for npm
+        if: github.event_name == 'push'
+        run: pnpm --filter run-blood pack --out "$RUNNER_TEMP/package.tgz"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/package.tgz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
       - uses: actions/upload-artifact@v7
         with:
           name: run-blood
