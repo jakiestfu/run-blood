@@ -1,5 +1,5 @@
 import { isWebApp } from "../../packages/run-blood/src/entry.js";
-import type { BloodError } from "../../packages/run-blood/src/index.js";
+import type { BloodError, BloodPhase } from "../../packages/run-blood/src/index.js";
 import { showError, showTests } from "../../packages/run-blood/src/display.js";
 import { checkFiles, chooseEntry, detectMode, githubFiles, sharedFiles, type FileSource } from "./project.ts";
 import { examples } from "./examples.ts";
@@ -127,10 +127,15 @@ async function run() {
   const controller = new AbortController();
   active = controller;
   const project = window.RunBlood.createProject(Object.fromEntries(files), files[0][0]);
-  const options = { signal: controller.signal };
+  const options = {
+    signal: controller.signal,
+    onProgress(phase: BloodPhase) {
+      if (active === controller) status.textContent = phase + "…";
+    }
+  };
   let interactive = false;
   runButton.textContent = "stop";
-  status.textContent = "running…";
+  status.textContent = "preparing…";
   output.replaceChildren();
   output.classList.remove("blood-error");
   const start = performance.now();

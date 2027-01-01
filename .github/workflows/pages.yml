@@ -3,14 +3,16 @@ name: Build and deploy Run Blood
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: github-pages
-  cancel-in-progress: false
+  group: github-pages-${{ github.event.pull_request.number || 'deploy' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -34,7 +36,6 @@ jobs:
       - run: pnpm test:budgets
       - run: pnpm benchmark
       - name: Test both npm archives in an isolated Vite project
-        if: github.event_name == 'push'
         run: node scripts/packed.ts
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
@@ -47,6 +48,7 @@ jobs:
           compression-level: 0
           overwrite: true
       - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
         with:
           name: run-blood
           path: |
@@ -60,10 +62,12 @@ jobs:
             dist/notices/
             LICENSE
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           path: dist/site
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

@@ -26,10 +26,9 @@ async function openPage(t: TestContext, path: string) {
 }
 
 async function outputs(page: Page, count: number) {
-  await page.waitForFunction(n => {
-    const items = document.querySelectorAll(".blood-output");
-    return items.length === n && [...items].every(item => item.textContent !== "Running…");
-  }, count);
+  await page.waitForFunction(n => document.querySelectorAll(".blood-output").length === n, count);
+  // Wait behind the automatic scan, independent of the progress label.
+  await page.evaluate(() => window.RunBlood?.scan());
   return page.locator(".blood-output").allTextContents();
 }
 
@@ -114,11 +113,16 @@ test("ESM is inert, validates before loading, retries a failed fetch and shares 
   }, source), /HTTP 503/);
   const results = await page.evaluate(async source => {
     const { run } = await import("/dist/index.js");
-    const values = await Promise.all([run(source), run(source.replace("6 * 7", "3"))]);
+    const phases: string[][] = [[], [], []];
+    const track = (i: number) => ({ onProgress: (phase: string) => phases[i].push(phase) });
+    const values = await Promise.all([run(source, track(0)), run(source.replace("6 * 7", "3"), track(1))]);
+    await run(source, track(2));
     await import("/dist/auto.js");
-    return [window.RunBlood.run === run, ...values];
+    return [window.RunBlood.run === run, ...values, ...phases];
   }, source);
-  assert.deepEqual(results, [true, "42", "3"]);
+  assert.deepEqual(results, [true, "42", "3",
+    ["downloading", "compiling", "linking", "running"], ["compiling", "linking", "running"], ["running"]
+  ]);
   assert.equal(requests, 2);
 });
 
@@ -363,6 +367,9 @@ test("data-output routes plain text and bubbling events identify results and err
       document.addEventListener("blood:error", event => {
         events.push([(event.target as HTMLElement).id, event.detail instanceof Error, event.detail.location?.line ?? null]);
       });
+      document.addEventListener("blood:progress", event => {
+        if ((event.target as HTMLElement).id === "hello") events.push(event.detail);
+      });
       document.querySelector<HTMLScriptElement>("#hello")!.addEventListener("blood:result", () => {
         events.push(document.querySelector("#answer")!.textContent);
       });
@@ -372,6 +379,7 @@ test("data-output routes plain text and bubbling events identify results and err
     return events;
   });
   assert.deepEqual(events, [
+    "downloading", "compiling", "linking", "running",
     "<em>hello</em>", ["hello", "<em>hello</em>"], ["checks", 1], ["missing", true, null],
     ["invalid", true, null], ["bad", true, 3], ["after", "42"]
   ]);
@@ -503,7 +511,10 @@ test("ESM mount skips the compiler for Wasm and cleans up compiled and source is
     const loaded = (name: string) => performance.getEntriesByType("resource").some(r => r.name.endsWith(name));
     if (loaded("blood-web.js")) throw Error("Web package loaded eagerly");
     const target = document.body.appendChild(document.createElement("div"));
+    const phases: string[] = [];
+    const onProgress = (phase: string) => phases.push(phase);
     const wasm = await mount(target, new URL("/dist/site/counter.wasm", location.href), {
+      onProgress,
       features: ["host", "net", "motion"], props: new Uint8Array()
     });
     if (loaded("compiler.wasm.gz")) throw Error("Unexpected compiler load");
@@ -515,7 +526,7 @@ test("ESM mount skips the compiler for Wasm and cleans up compiled and source is
       .replace('label: str = ""', 'label: str = "<em>🩸</em>"')
       .replace('v.cls_text("span", "counter__label"', 'v.cls_text("button", "counter__label"')
       .replace('label: "Increment"', 'label: "Increment", title: "café 🩸", disabled: true');
-    await mount(target, edited, { signal: controller.signal });
+    await mount(target, edited, { signal: controller.signal, onProgress });
     const initial = target.textContent;
     if (target.querySelector("em")) throw Error("Rendered source as markup");
     if (!target.querySelector('button.counter__label')) throw Error("Missing plain button");
@@ -523,11 +534,11 @@ test("ESM mount skips the compiler for Wasm and cleans up compiled and source is
     controller.abort();
     const invalid = await mount(target, source.replace('v.cls("div"', 'v.cls("script"'))
       .then(() => "unexpected success", error => error.message);
-    return [initial, invalid, target.childNodes.length, target.hasAttribute("data-bw-hydrated")];
+    return [initial, invalid, target.childNodes.length, target.hasAttribute("data-bw-hydrated"), phases];
   });
   assert.equal(result[0], "<em>🩸</em>-17+");
   assert.match(String(result[1]), /cannot mount script elements/);
-  assert.deepEqual(result.slice(2), [0, false]);
+  assert.deepEqual(result.slice(2), [0, false, ["running", "downloading", "compiling", "linking", "running"]]);
 });
 
 test("Web repl runs edited Blood, supports stop and exports a working HTML mount", async t => {

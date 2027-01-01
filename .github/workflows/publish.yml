@@ -5,18 +5,6 @@ on:
     workflows: [Build and deploy Run Blood]
     types: [completed]
     branches: [main]
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Published release tag (vX.Y.Z)
-        required: true
-        type: string
-      dry_run:
-        description: Validate the release without publishing
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -30,21 +18,17 @@ concurrency:
 jobs:
   publish:
     if: >-
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_repository.full_name == github.repository &&
-       github.event.workflow_run.head_sha == github.sha) ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'release' && !github.event.release.prerelease)
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        package: ${{ fromJSON(github.event_name == 'workflow_run' && '["run-blood","vite-plugin-run-blood"]' || '["run-blood"]') }}
+        package: [run-blood, vite-plugin-run-blood]
     env:
-      TAG: ${{ inputs.tag || github.event.release.tag_name }}
       PACKAGE_NAME: ${{ matrix.package }}
       PACKAGE_DIR: ${{ matrix.package == 'run-blood' && 'run-blood' || 'vite' }}
     steps:
@@ -52,65 +36,48 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Select the tested package or stable release
+      - name: Check the npm version and verify the tested archive
         id: package
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BUILD_ID: ${{ github.event.workflow_run.id }}
         run: |
-          if [[ -n "$BUILD_ID" ]]; then
-            ref="$GITHUB_SHA"
-          else
-            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            [[ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" == false ]]
-            ref="$TAG"
-          fi
-          gh api "repos/$GH_REPO/contents/packages/$PACKAGE_DIR/package.json?ref=$ref" -H 'Accept: application/vnd.github.raw+json' > manifest.json
-          if [[ -n "$BUILD_ID" ]]; then
-            version=$(jq -er 'select(.name == env.PACKAGE_NAME) | .version' manifest.json)
-            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-              echo "Skipping non-stable version $version"
-              exit 0
-            fi
-            status=$(curl -sS --retry 3 -w '%{http_code}' "https://registry.npmjs.org/$PACKAGE_NAME" -o registry.json)
-            if [[ "$status" == 200 ]]; then
-              latest=$(jq -er 'select(.versions | type == "object") | .["dist-tags"].latest' registry.json)
-              [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-              if jq -e --arg v "$version" '.versions | has($v)' registry.json >/dev/null; then
-                echo "$PACKAGE_NAME@$version is already published. Skipping." | tee -a "$GITHUB_STEP_SUMMARY"
-                exit 0
-              fi
-              # Never move the latest tag backwards on a rollback.
-              if [[ "$(printf '%s\n' "$latest" "$version" | sort -V | tail -1)" != "$version" ]]; then
-                echo "Skipping $version because npm latest is $latest"
-                exit 0
-              fi
-            elif [[ "$status" != 404 ]]; then
-              echo "::error::Registry returned HTTP $status for $PACKAGE_NAME"
-              exit 1
-            fi
-            export TAG="v$version"
-            gh run download "$BUILD_ID" --name npm-packages
-            mv "$PACKAGE_NAME.tgz" package.tgz
-          else
-            gh release download "$TAG" --pattern "$PACKAGE_NAME-${TAG#v}.tgz" --output package.tgz
-          fi
-          tar -xOf package.tgz package/package.json > packed.json
-          jq -se 'all(.[]; .name == env.PACKAGE_NAME and ("v" + .version) == env.TAG and
-            .repository.url == ("git+https://github.com/" + env.GH_REPO + ".git")) and length == 2' manifest.json packed.json
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-      - name: Publish the same archive using npm trusted publishing
-        if: steps.package.outputs.tag != ''
-        env:
-          TAG: ${{ steps.package.outputs.tag }}
-          DRY_RUN: ${{ inputs.dry_run }}
-        run: |
-          if [[ "$DRY_RUN" == true ]]; then
-            npm publish ./package.tgz --access public --ignore-scripts --dry-run
+          gh api "repos/$GH_REPO/contents/packages/$PACKAGE_DIR/package.json?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > manifest.json
+          version=$(jq -er 'select(.name == env.PACKAGE_NAME) | .version' manifest.json)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Skipping non-stable version $version"
             exit 0
           fi
-          version="${TAG#v}"
+          status=$(curl -sS --retry 3 -w '%{http_code}' "https://registry.npmjs.org/$PACKAGE_NAME" -o registry.json)
+          if [[ "$status" == 200 ]]; then
+            latest=$(jq -er 'select(.versions | type == "object") | .["dist-tags"].latest' registry.json)
+            [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            if jq -e --arg v "$version" '.versions | has($v)' registry.json >/dev/null; then
+              echo "$PACKAGE_NAME@$version is already published. Skipping." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            # Never move the latest tag backwards on a rollback.
+            if [[ "$(printf '%s\n' "$latest" "$version" | sort -V | tail -1)" != "$version" ]]; then
+              echo "Skipping $version because npm latest is $latest"
+              exit 0
+            fi
+          elif [[ "$status" != 404 ]]; then
+            echo "::error::Registry returned HTTP $status for $PACKAGE_NAME"
+            exit 1
+          fi
+          export VERSION="$version"
+          gh run download "$BUILD_ID" --name npm-packages
+          mv "$PACKAGE_NAME.tgz" package.tgz
+          tar -xOf package.tgz package/package.json > packed.json
+          jq -se 'all(.[]; .name == env.PACKAGE_NAME and .version == env.VERSION and
+            .repository.url == ("git+https://github.com/" + env.GH_REPO + ".git")) and length == 2' manifest.json packed.json
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Publish the same archive using npm trusted publishing
+        if: steps.package.outputs.version != ''
+        env:
+          version: ${{ steps.package.outputs.version }}
+        run: |
           status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$PACKAGE_NAME/$version")
           case "$status" in
             404) npm publish ./package.tgz --access public --ignore-scripts --provenance ;;

@@ -1,5 +1,5 @@
-import { showError, showTests } from "../../packages/run-blood/src/display.js";
-import type { BloodIsland } from "../../packages/run-blood/src/index.js";
+import { progressText, showError, showTests } from "../../packages/run-blood/src/display.js";
+import type { BloodIsland, BloodPhase } from "../../packages/run-blood/src/index.js";
 
 const menu = document.querySelector<HTMLButtonElement>("aside button")!;
 menu.onclick = () => menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
@@ -33,16 +33,21 @@ for (const demo of document.querySelectorAll<HTMLElement>(".demo")) {
     }
     button.disabled = true;
     output.classList.remove("blood-error");
-    output.textContent = "Running…";
+    output.textContent = "Loading…";
+    const options = {
+      onProgress(phase: BloodPhase) {
+        output.textContent = progressText(phase, mode === "web");
+      }
+    };
     try {
       const runtime = window.RunBlood;
-      if (mode === "test") showTests(output, await runtime.test(source));
+      if (mode === "test") showTests(output, await runtime.test(source, options));
       else if (mode === "web") {
         const response = await fetch("../counter.blood");
         if (!response.ok) throw Error("Could not load counter.blood");
-        island = await runtime.mount(output, await response.text());
+        island = await runtime.mount(output, await response.text(), options);
         button.textContent = "Stop";
-      } else output.textContent = await runtime.run(source);
+      } else output.textContent = await runtime.run(source, options);
     } catch (error) { showError(output, error); }
     finally { button.disabled = false; }
   };

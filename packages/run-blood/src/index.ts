@@ -3,13 +3,20 @@ import { toolchain } from "./compiler.js";
 
 export type BloodFormatter = (source: string) => string | Promise<string>;
 
-export interface RunOptions {
+export type BloodPhase = "downloading" | "compiling" | "linking" | "running" | "testing" | "checking";
+
+export interface ExecutionOptions {
+  /** Cancel just this invocation, including its wait for the shared compiler. */
+  signal?: AbortSignal;
+  /** Called when a stage starts. Cached programs skip compiler stages. */
+  onProgress?: (phase: BloodPhase) => void;
+}
+
+export interface RunOptions extends ExecutionOptions {
   /** Display name for diagnostics. Defaults to main.blood. */
   filename?: string;
   /** Additional Blood files keyed by display name. */
   libraries?: Record<string, string>;
-  /** Cancel just this invocation, including its wait for the shared compiler. */
-  signal?: AbortSignal;
 }
 
 export interface CompileOptions extends RunOptions {
@@ -63,11 +70,11 @@ export interface BloodProject {
   /** Editable sources. Each operation snapshots the current files and entry. */
   readonly files: Map<string, string>;
   entry: string;
-  run(options?: Pick<RunOptions, "signal">): Promise<string>;
-  runJSON(options?: Pick<RunOptions, "signal">): Promise<unknown>;
-  test(options?: Pick<RunOptions, "signal">): Promise<TestReport>;
-  check(options?: Pick<RunOptions, "signal">): Promise<boolean>;
-  diagnostics(options?: Pick<RunOptions, "signal">): Promise<BloodDiagnostic[]>;
+  run(options?: ExecutionOptions): Promise<string>;
+  runJSON(options?: ExecutionOptions): Promise<unknown>;
+  test(options?: ExecutionOptions): Promise<TestReport>;
+  check(options?: ExecutionOptions): Promise<boolean>;
+  diagnostics(options?: ExecutionOptions): Promise<BloodDiagnostic[]>;
   mount(root: HTMLElement, options?: Omit<MountOptions, "filename" | "libraries">): Promise<BloodIsland>;
 }
 
@@ -79,13 +86,13 @@ export interface BloodRuntime {
   /** Return Shiki HTML. The highlighter loads on first use. */
   highlight(source: string, language?: "blood" | "html"): Promise<string>;
   /** Run a trusted, precompiled Blood WASI command with text input. */
-  runWasm(module: WebAssembly.Module | URL, options?: { stdin?: string; signal?: AbortSignal }): Promise<string>;
+  runWasm(module: WebAssembly.Module | URL, options?: ExecutionOptions & { stdin?: string }): Promise<string>;
   /** Send JSON to a WASI command on stdin and parse its JSON output. */
-  runWasmJSON(module: WebAssembly.Module | URL, input: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
+  runWasmJSON(module: WebAssembly.Module | URL, input: unknown, options?: ExecutionOptions): Promise<unknown>;
   /** Parse a program's JSON output with the browser's JSON.parse. */
   runJSON(source: string, options?: RunOptions): Promise<unknown>;
   /** Load and compile the shared Blood compiler without starting a worker. */
-  preload(options?: Pick<RunOptions, "signal">): Promise<void>;
+  preload(options?: ExecutionOptions): Promise<void>;
   /** Type-check all supplied Blood files without executing them. */
   check(source: string, options?: RunOptions): Promise<boolean>;
   /** Return compiler errors with optional source locations, without running the program. */

@@ -1,6 +1,6 @@
 {
   "name": "vite-plugin-run-blood",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Compile text/blood scripts to WebAssembly during a Vite build.",
   "type": "module",
   "license": "MIT",

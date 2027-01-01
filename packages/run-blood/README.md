@@ -45,6 +45,10 @@ Use `check` for type checking, `test` for unit tests and `mount` for a
 [Blood Web app](https://jakiestfu.github.io/run-blood/docs/#blood-web).
 Only run trusted code.
 
+Pass `{ onProgress: phase => console.log(phase) }` to `run` to follow the
+[compiler stages](https://jakiestfu.github.io/run-blood/docs/#show-progress).
+Cached programs go straight to `running`.
+
 ## Faster startup for fixed programs
 
 The core package includes [`run-blood/build`](https://jakiestfu.github.io/run-blood/docs/#build-with-node)
@@ -52,7 +56,7 @@ for Node. Save the compiled Wasm with your site so visitors can skip the
 compiler download. For Vite, install [`vite-plugin-run-blood`](https://www.npmjs.com/package/vite-plugin-run-blood)
 as a dev dependency and import it from `run-blood/vite`.
 
-For repeatable deployments, pin [the CDN loader](https://unpkg.com/run-blood@0.5.0/dist/auto.js)
+For repeatable deployments, pin [the CDN loader](https://unpkg.com/run-blood@0.6.0/dist/auto.js)
 or install an exact npm version. When self-hosting, deploy all runtime assets
 from the same build. Interfaces can change between 0.x releases.
 

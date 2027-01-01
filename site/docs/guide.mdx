@@ -57,7 +57,7 @@ Save the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples
 
 Click **+5** to change the score from 10 to 15. Blood Web handles events and updates the page.
 
-The CDN URL follows npm’s latest release. Pin [0.5.0](https://unpkg.com/run-blood@0.5.0/dist/auto.js)
+The CDN URL follows npm’s latest release. Pin [0.6.0](https://unpkg.com/run-blood@0.6.0/dist/auto.js)
 for repeatable deployments or [host the files yourself](#build-for-a-public-site).
 During 0.x the API and shared link format can change between releases.
 
@@ -443,6 +443,28 @@ const report = await test('namespace checks\ntest "answer" { assert math.double(
 console.log(value, report.passed, report.failed, report.skipped);
 // report.tests contains { name, status, detail } for each test.
 ```
+
+### Show progress
+
+Pass `onProgress` to show the current stage while the browser works.
+
+```ts
+import { run } from "run-blood";
+
+const output = document.querySelector("output")!;
+output.textContent = await run("namespace math\npub fn main() -> i64 { 42 }", {
+  onProgress(phase) { output.textContent = phase + "…"; }
+});
+```
+
+A first run can report `downloading`, `compiling`, `linking` and `running`.
+The compiler and LLVM downloads overlap. Each phase marks the start of a stage. Cached programs and precompiled Wasm report only `running`.
+Type checks and tests report `checking` and `testing`. Use the returned
+promise for the final result or error.
+
+The same phases are available on projects and Blood Web mounts. Script
+tags and `<blood-app>` emit a bubbling `blood:progress` event with the phase
+in `event.detail`. Attach the listener before the loader runs.
 
 ### Compile to WebAssembly
 

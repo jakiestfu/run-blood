@@ -1,4 +1,5 @@
-import type { BloodRuntime } from "../packages/run-blood/src/index.js";
+import { progressText } from "../packages/run-blood/src/display.js";
+import type { BloodPhase, BloodRuntime } from "../packages/run-blood/src/index.js";
 import { fetchSource } from "../packages/run-blood/src/source.js";
 
 declare const FILE_SOURCE: string;
@@ -61,7 +62,13 @@ function select(index: number) {
     controller = new AbortController();
     const { signal } = controller;
     run.disabled = true;
-    output.textContent = prebuilt.checked ? "Running…" : "Compiling…";
+    output.textContent = "Loading…";
+    const options = {
+      signal,
+      onProgress(phase: BloodPhase) {
+        if (!signal.aborted) output.textContent = progressText(phase, web);
+      }
+    };
     try {
       const runtime: BloodRuntime = await import(new URL("./index.js", document.baseURI).href);
       signal.throwIfAborted();
@@ -70,11 +77,10 @@ function select(index: number) {
       else if (name) program = await fetchSource(new URL(name, document.baseURI), name, signal);
       signal.throwIfAborted();
       if (web) {
-        output.replaceChildren();
-        await runtime.mount(output, program, { signal, filename: name });
+        await runtime.mount(output, program, { ...options, filename: name });
       } else {
-        const result = program instanceof URL ? await runtime.runWasm(program, { signal })
-          : await runtime.run(program, { signal, filename: name || "main.blood" });
+        const result = program instanceof URL ? await runtime.runWasm(program, options)
+          : await runtime.run(program, { ...options, filename: name || "main.blood" });
         if (!signal.aborted) output.textContent = result;
       }
     } catch (error) {

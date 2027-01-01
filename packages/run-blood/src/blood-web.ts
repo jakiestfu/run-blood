@@ -81,6 +81,8 @@ export async function mount(root: HTMLElement, source: string | URL, options: Mo
     ]);
     checkOpen();
     const name = options.name ?? appName(runtime) ?? (local ? "app" : source.pathname.split("/").pop()!.replace(/\.wasm$/i, ""));
+    options.onProgress?.("running");
+    checkOpen();
     view = mountIsland(root, runtime, 1, name, encodeProps(runtime, options.props));
     const onError = options.onError;
     if (onError) {

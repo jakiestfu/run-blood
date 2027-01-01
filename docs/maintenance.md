@@ -317,17 +317,12 @@ Update the guide and package READMEs before release.
    provenance and verifies npm's integrity value against the archive.
    To retry after a transient failure, rerun the publisher on the same commit.
 
-### Optional GitHub releases
+npm is the release history for both packages. Publishing requires a successful
+push build. Pull requests and manual site builds cannot publish. No GitHub
+Release or tag is needed.
 
-The optional release trigger covers the runtime only. Use the `npm-packages` artifact from the successful push build for the
-same commit. Rename `run-blood.tgz` to `run-blood-X.Y.Z.tgz` and attach it to
-the matching `vX.Y.Z` release. The [VS Code extension](../packages/vscode/)
-has its own manifest and can be packaged separately using `pnpm build:vscode`.
-
-The stable release trigger verifies the archive against npm or publishes
-it if missing. Drafts and prereleases are excluded. For a manual check,
-select **Publish to npm** in Actions, run from `main`, enter a stable
-release tag and leave **dry_run** enabled.
+The [VS Code extension](../packages/vscode/) has its own manifest. Package it
+separately with `pnpm build:vscode`.
 
 ## GitHub Pages
 
@@ -356,8 +351,8 @@ The layout, mark, ink filters and typefaces come from the pinned
 The site build copies Anomaly's MIT notice and the OpenMono and Anton
 font licenses alongside the page. Keep those files with the site.
 
-The Pages workflow builds and tests the runtime on pushes to main, archives
-the runtime and deploys only the site directory. See the
+Pull requests run the same tests and package checks with read-only permissions.
+Pushes to `main` also archive the runtime and deploy only the site directory. See the
 [workflow runs](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml).
 The README hero is a screenshot of the built page at 840 × 690 CSS
 pixels, captured at 2× after the fonts load and before pressing **Run**.

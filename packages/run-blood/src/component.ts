@@ -69,6 +69,7 @@ export function registerApp(runtime: BloodRuntime) {
         const props = attributes(this);
         const source = /\.wasm$/i.test(url.pathname) ? url : await fetchSource(url, src, signal);
         const island = await runtime.mount(this, source, {
+          onProgress: phase => emit("blood:progress", phase),
           signal, props, name: this.getAttribute("name") ?? undefined, filename: src, onError: fail
         });
         if (signal.aborted) return;

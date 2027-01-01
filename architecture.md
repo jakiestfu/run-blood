@@ -68,6 +68,12 @@ and standard library behavior. Blood Web owns the rendering protocol.
 4. [The linker](packages/run-blood/src/link.ts) runs YoWASP from `clang.gz`. It checks for matching objects from the previous build, the archive and browser storage. Clang compiles missing units. LLD links the complete ordered set. The public `compile()` API returns a copy of the Wasm bytes.
 5. The loader runs the command or mounts the island. Supplying a prebuilt module skips the compiler and linker downloads in the module loader.
 
+The browser reports each stage through `onProgress`. Script tags and
+`<blood-app>` forward the same phases as `blood:progress` events. A cold run
+starts the toolchain downloads together, compiles the source, links the
+program and runs it. A cache hit or prebuilt program reports only `running`.
+The standalone bundle already contains the compiler, so it skips `downloading`.
+
 ## Ahead-of-time compilation
 
 The [Vite plugin](packages/vite/src/index.ts) parses HTML with parse5 during

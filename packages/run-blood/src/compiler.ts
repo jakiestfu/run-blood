@@ -1,4 +1,4 @@
-import type { CompileOptions, RunOptions } from "./index.js";
+import type { CompileOptions, ExecutionOptions, RunOptions } from "./index.js";
 import { isWebApp } from "./entry.js";
 import { diagnostic, inputs, type Source } from "./input.js";
 import { lookup } from "./cache.js";
@@ -97,7 +97,7 @@ export function execute(module: WebAssembly.Module, source: string, signal?: Abo
   return worker<string>("wasi", { module, source, command: true }, signal);
 }
 
-export function toolchain(load: Asset, loadClang: Asset) {
+export function toolchain(load: Asset, loadClang: Asset, { embedded = false } = {}) {
   let compiler: Promise<WebAssembly.Module> | undefined;
   let clang: Promise<Blob> | undefined;
   // A runner owns a single pinned toolchain. Cache only successful builds, never guest state.
@@ -137,8 +137,9 @@ export function toolchain(load: Asset, loadClang: Asset) {
     return session;
   }
 
-  async function preload(signal?: AbortSignal) {
+  async function preload({ signal, onProgress }: ExecutionOptions = {}) {
     signal?.throwIfAborted();
+    if (!embedded && !compiler) onProgress?.("downloading");
     compiler ??= unpack(load).then(async blob => {
       const module = await WebAssembly.compile(await blob.arrayBuffer());
       if (!WebAssembly.Module.customSections(module, "run-blood.prepared").length) {
@@ -181,7 +182,8 @@ export function toolchain(load: Asset, loadClang: Asset) {
       if (disk?.bytes) return remember(input, disk.bytes);
       // Both tools are needed on a miss. Start Blood first and let LLVM
       // download and decompress while Blood compiles the source.
-      const loading = preload(signal);
+      if (!embedded && compiler && !clang) options.onProgress?.("downloading");
+      const loading = preload(options);
       if (!clang) {
         clang = unpack(loadClang);
         // Observe early failures even if Blood reports a diagnostic or is
@@ -190,12 +192,16 @@ export function toolchain(load: Asset, loadClang: Asset) {
       }
       const linking = clang;
       const module = await loading;
+      signal?.throwIfAborted();
+      options.onProgress?.("compiling");
       const active = begin(web);
       const lifetime = active?.lifetime.signal;
       const job = lifetime && signal ? AbortSignal.any([lifetime, signal]) : lifetime ?? signal;
       try {
         const ir = await request(module, input, files, job, active);
         const archive = await abortable(linking, job);
+        job?.throwIfAborted();
+        options.onProgress?.("linking");
         const bytes = await worker<Bytes>("linker", { archive, ir, web, toolchain: disk && TOOLCHAIN_ID }, job, active);
         expectMore();
         if (active && !active.retire && ++active.builds < 32) idle = window.setTimeout(release, 5000);
@@ -214,7 +220,9 @@ export function toolchain(load: Asset, loadClang: Asset) {
     const kind = mode === "check" && typeof source === "string" && isWebApp(source) ? "check-web" : mode;
     const { files, input } = inputs(kind, source, options);
     const value = await schedule(async () => {
-      const module = await preload(options.signal);
+      const module = await preload(options);
+      options.signal?.throwIfAborted();
+      options.onProgress?.(mode === "test" ? "testing" : "checking");
       return request(module, input, files, options.signal);
     }, options.signal);
     return { files, value };

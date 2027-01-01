@@ -37,7 +37,7 @@ The first run downloads about **44 MiB** of compiler files. The browser
 can reuse compiled programs across reloads. To skip that download for a
 fixed program, [build it ahead of time](#build-ahead-of-time).
 
-Use `@latest` to try the current release. Pin [0.5.0](https://unpkg.com/run-blood@0.5.0/dist/auto.js)
+Use `@latest` to try the current release. Pin [0.6.0](https://unpkg.com/run-blood@0.6.0/dist/auto.js)
 for a repeatable deployment. Only run code you trust.
 
 ### External files and Blood Web
@@ -78,6 +78,7 @@ console.log(result); // "42"
 ## Features
 
 - Run inline scripts and external files with shared libraries.
+- [Show progress](https://jakiestfu.github.io/run-blood/docs/#show-progress) from the first compiler download through execution.
 - Mount Blood Web apps and pass props from HTML or JavaScript.
 - Check types, run tests and get diagnostics with filenames and line numbers.
 - Reuse compiled programs across reloads and [unchanged work between edits](architecture.md#automatic-incremental-compilation).
@@ -146,7 +147,7 @@ releases and Blood Web revisions. The two projects are versioned independently.
 
 ### Browser integration
 
-- [x] Script tags, external files, shared libraries, dynamic scans and output events
+- [x] Script tags, external files, shared libraries, dynamic scans, progress and output events
 - [x] Ahead-of-time builds for commands and Blood Web with Vite or Node
 - [x] Prepared standard library and bundled common LLVM objects
 - [x] Automatic Blood Web detection and on-demand loading
@@ -216,7 +217,12 @@ Install the [VS Code extension](packages/vscode/) for inline Blood.
 For standalone files, use [Blood's own extension](https://github.com/anomalyco/blood/tree/dev/editors/textmate).
 The guide and REPL use the same upstream grammar through Shiki.
 
-[Workspace packages](packages/) · [Maintenance](docs/maintenance.md)
+## Contributing
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Workspace packages](packages/) · [Maintenance](docs/maintenance.md)
+
+GitHub Actions publishes [run-blood](https://www.npmjs.com/package/run-blood) and
+[the Vite plugin](https://www.npmjs.com/package/vite-plugin-run-blood) to npm.
 
 ## License
 

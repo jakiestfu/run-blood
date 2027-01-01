@@ -1,4 +1,9 @@
-import type { TestReport } from "./index.js";
+import type { BloodPhase, TestReport } from "./index.js";
+
+export function progressText(phase: BloodPhase, web = false) {
+  if (web && phase === "running") return "";
+  return phase === "downloading" ? "Downloading compiler…" : phase[0].toUpperCase() + phase.slice(1) + "…";
+}
 
 export function showTests(target: HTMLElement, report: TestReport) {
   const { tests, passed, failed, skipped } = report;

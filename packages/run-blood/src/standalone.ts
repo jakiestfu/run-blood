@@ -6,7 +6,7 @@ import { toolchain } from "./compiler.js";
 
 const base = (document.currentScript as HTMLScriptElement | null)?.src || document.baseURI;
 install(createRunner(
-  toolchain(() => new Response(compiler), () => new Response(clang)),
+  toolchain(() => new Response(compiler), () => new Response(clang), { embedded: true }),
   () => import(new URL("./blood-web.js", base).href),
   () => import(new URL("./highlight.js", base).href)
 ));

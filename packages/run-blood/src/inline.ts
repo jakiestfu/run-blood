@@ -1,7 +1,7 @@
 import { parseProps, registerApp } from "./component.js";
-import { showError, showTests } from "./display.js";
+import { progressText, showError, showTests } from "./display.js";
 import { isWebApp } from "./entry.js";
-import type { BloodRuntime } from "./index.js";
+import type { BloodPhase, BloodRuntime } from "./index.js";
 import { fetchSource } from "./source.js";
 
 function defaultOutput(tag: HTMLScriptElement, element: "pre" | "div" = "pre") {
@@ -50,9 +50,14 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
       const src = tag.getAttribute("src");
       const filename = src ?? `inline-${index + 1}.blood`;
       seen.set(tag, library ? { filename } : null);
-      const emit = (type: "blood:error" | "blood:mount" | "blood:result", detail: unknown) =>
+      const emit = (type: "blood:progress" | "blood:error" | "blood:mount" | "blood:result", detail: unknown) =>
         tag.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
       let target: HTMLElement | undefined;
+      let web = false;
+      function onProgress(phase: BloodPhase) {
+        if (target) target.textContent = progressText(phase, web);
+        emit("blood:progress", phase);
+      }
       try {
         if (src !== null && (!src.trim() || tag.text.trim())) throw Error("Use either src or inline Blood source.");
         const url = src ? new URL(src, document.baseURI) : null;
@@ -64,7 +69,7 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
         if (tag.hasAttribute("data-wasi")) {
           if (!compiled || mount || props || library || testing) throw Error("Expected a .wasm command for data-wasi.");
           target = outputFor(tag);
-          const result = await runtime.runWasm(url);
+          const result = await runtime.runWasm(url, { onProgress });
           target.classList.remove("blood-error");
           target.textContent = result;
           emit("blood:result", result);
@@ -80,11 +85,12 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
         }
         const source = compiled ? url : url ? await fetchSource(url, filename) : tag.text;
         if (mount || props || source instanceof URL || (!textOnly && isWebApp(source))) {
+          web = true;
           const root = selector === null ? defaultOutput(tag, "div") : document.querySelector(selector);
           if (!(root instanceof HTMLElement)) throw Error("Expected data-mount to select a Blood Web container.");
           if (selector === null) target = root;
           const island = await runtime.mount(root, source, {
-            filename, libraries, name: tag.dataset.name, props,
+            filename, libraries, onProgress, name: tag.dataset.name, props,
             onError(error) {
               showError(root, error);
               emit("blood:error", error);
@@ -101,8 +107,8 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
         target ??= defaultOutput(tag);
         target.classList.remove("blood-error");
         target.classList.toggle("blood-tests", testing);
-        target.textContent = "Running…";
-        const result = await (testing ? runtime.test : runtime.run)(source, { filename, libraries });
+        target.textContent = "Preparing…";
+        const result = await (testing ? runtime.test : runtime.run)(source, { filename, libraries, onProgress });
         if (typeof result === "string") target.textContent = result;
         else showTests(target, result);
         emit("blood:result", result);

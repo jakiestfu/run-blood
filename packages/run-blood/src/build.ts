@@ -18,7 +18,7 @@ let tools: ReturnType<typeof assets> | undefined;
 let queue = Promise.resolve();
 
 /** Compile with the same pinned compiler and linker as the browser, without running the app. */
-export function precompile(source: string, options: Omit<CompileOptions, "signal"> = {}) {
+export function precompile(source: string, options: Omit<CompileOptions, "signal" | "onProgress"> = {}) {
   const target = options.target ?? (isWebApp(source) ? "web" : "wasi");
   const { files, input } = inputs(target === "web" ? "web" : "run", source, options);
   const job = queue.then(async () => {

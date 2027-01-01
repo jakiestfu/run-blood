@@ -31,7 +31,7 @@ export function createRunner(
       return output;
     },
     async highlight(source, language) { return (await loadHighlight()).highlight(source, language); },
-    async runWasm(module, { stdin = "", signal } = {}) {
+    async runWasm(module, { stdin = "", signal, onProgress } = {}) {
       signal?.throwIfAborted();
       if (new TextEncoder().encode(stdin).length > 262144) throw Error("Input exceeds 256 KiB.");
       if (module instanceof URL) {
@@ -39,19 +39,21 @@ export function createRunner(
         if (!response.ok) throw Error(`Could not fetch ${module} (HTTP ${response.status}).`);
         module = await WebAssembly.compile(await response.arrayBuffer());
       }
+      signal?.throwIfAborted();
+      onProgress?.("running");
       return execute(module, stdin, signal);
     },
     async runWasmJSON(module, input, options) {
       options?.signal?.throwIfAborted();
       const stdin = JSON.stringify(input);
       if (stdin === undefined) throw TypeError("Expected JSON input.");
-      return JSON.parse(await runtime.runWasm(module, { stdin, signal: options?.signal }));
+      return JSON.parse(await runtime.runWasm(module, { ...options, stdin }));
     },
     async runJSON(source, options) { return JSON.parse(await runtime.run(source, options)); },
-    async preload({ signal } = {}) { await compiler.preload(signal); },
+    async preload(options) { await compiler.preload(options); },
     async run(source, options) {
       const bytes = await compiler.compile(source, { ...options, target: "wasi" });
-      return runtime.runWasm(await WebAssembly.compile(bytes), { signal: options?.signal });
+      return runtime.runWasm(await WebAssembly.compile(bytes), options);
     },
     test: async (source, options) => report((await compiler.inspect("test", source, options)).value),
     async diagnostics(source, options) {
