@@ -10,7 +10,7 @@ In VS Code, run **Extensions: Install from VSIX…** and choose the downloaded f
 Open an HTML file and check the colors inside the second script.
 
 ```html
-<script type="module" src="https://jakiestfu.github.io/run-blood/auto.js"></script>
+<script type="module" src="https://unpkg.com/run-blood@latest/dist/auto.js"></script>
 <script type="text/blood">
   namespace demo
   pub fn main() -> i64 { 42 }

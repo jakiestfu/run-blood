@@ -4,5 +4,10 @@
 [open the REPL](https://jakiestfu.github.io/run-blood/repl/).
 
 The guide lives in [site/docs/guide.mdx](../site/docs/guide.mdx). Its examples
-run in the browser with Run Blood. For build and release instructions, see
-[Maintenance](maintenance.md).
+run in the browser with Run Blood.
+
+- [Architecture and execution pipeline](../architecture.md)
+- [Why the compiler builds a live index](compiler-snapshots.md)
+- [Standard library coverage](stdlib.md)
+- [Syntax highlighting](highlighting.md)
+- [Builds, benchmarks and releases](maintenance.md)

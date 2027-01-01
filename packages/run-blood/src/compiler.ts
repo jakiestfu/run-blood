@@ -1,6 +1,8 @@
 import type { CompileOptions, RunOptions } from "./index.js";
 import { isWebApp } from "./entry.js";
+import { lookup } from "./cache.js";
 
+declare const TOOLCHAIN_ID: string;
 declare const WORKER_SOURCE: string;
 declare const LINKER_SOURCE: string;
 const scripts = { wasi: WORKER_SOURCE, linker: LINKER_SOURCE };
@@ -117,6 +119,11 @@ export function toolchain(load: Asset, loadClang: Asset) {
   let clang: Promise<Blob> | undefined;
   // A runner owns a single pinned toolchain. Cache only successful builds, never guest state.
   const cache = new Map<string, Bytes>();
+  function remember(input: string, bytes: Bytes) {
+    if (cache.size >= 16) cache.delete(cache.keys().next().value!);
+    cache.set(input, bytes);
+    return bytes.slice();
+  }
   let queue = Promise.resolve();
   let session: Session | undefined;
   let idle: number | undefined;
@@ -135,14 +142,13 @@ export function toolchain(load: Asset, loadClang: Asset) {
   // start a session on the second distinct build in a burst.
   function expectMore() { recent = performance.now(); }
 
-  function begin(module: WebAssembly.Module, web: boolean) {
+  function begin(web: boolean) {
     if (session && session.web !== web) release();
     clearTimeout(idle);
     if (session) return session;
     if (performance.now() - recent > 30000 ||
         typeof Reflect.get(WebAssembly, "Suspending") !== "function" ||
-        typeof Reflect.get(WebAssembly, "promising") !== "function" ||
-        !WebAssembly.Module.customSections(module, "run-blood.incremental").length) return;
+        typeof Reflect.get(WebAssembly, "promising") !== "function") return;
     window.addEventListener("pagehide", release);
     session = { web, workers: new Map(), lifetime: new AbortController(), builds: 0 };
     return session;
@@ -150,15 +156,17 @@ export function toolchain(load: Asset, loadClang: Asset) {
 
   async function preload(signal?: AbortSignal) {
     signal?.throwIfAborted();
-    compiler ??= unpack(load).then(async blob => WebAssembly.compile(await blob.arrayBuffer()))
-      .catch(error => { compiler = undefined; throw error; });
+    compiler ??= unpack(load).then(async blob => {
+      const module = await WebAssembly.compile(await blob.arrayBuffer());
+      if (!WebAssembly.Module.customSections(module, "run-blood.live").length) {
+        throw Error("Incompatible Blood compiler. Deploy the loader and compiler together.");
+      }
+      return module;
+    }).catch(error => { compiler = undefined; throw error; });
     return abortable(compiler, signal);
   }
 
-  async function request(module: WebAssembly.Module, mode: Mode, input: string, files: Source[], signal?: AbortSignal, active?: Session) {
-    if (mode.startsWith("check") && !WebAssembly.Module.customSections(module, "run-blood.check").length) {
-      throw Error("This compiler does not support checking. Update compiler.wasm.gz alongside the loader.");
-    }
+  async function request(module: WebAssembly.Module, input: string, files: Source[], signal?: AbortSignal, active?: Session) {
     try {
       const data = active?.builds ? { source: input } : { module, source: input, incremental: !!active };
       return await worker<string>("wasi", data, signal, active);
@@ -186,21 +194,31 @@ export function toolchain(load: Asset, loadClang: Asset) {
       signal?.throwIfAborted();
       const cached = cache.get(input);
       if (cached) return cached.slice();
-      const module = await preload(signal);
-      const active = begin(module, web);
+      const disk = await abortable(lookup(TOOLCHAIN_ID + input), signal);
+      if (disk?.bytes) return remember(input, disk.bytes);
+      // Both tools are needed on a miss. Start Blood first and let LLVM
+      // download and decompress while Blood compiles the source.
+      const loading = preload(signal);
+      if (!clang) {
+        clang = unpack(loadClang);
+        // Observe early failures even if Blood reports a diagnostic or is
+        // cancelled. Keep this build's original promise for the link step.
+        clang.catch(() => { clang = undefined; });
+      }
+      const linking = clang;
+      const module = await loading;
+      const active = begin(web);
       const lifetime = active?.lifetime.signal;
       const job = lifetime && signal ? AbortSignal.any([lifetime, signal]) : lifetime ?? signal;
       try {
-        const ir = await request(module, mode, input, files, job, active);
-        clang ??= unpack(loadClang).catch(error => { clang = undefined; throw error; });
-        const archive = await abortable(clang, job);
-        const bytes = await worker<Bytes>("linker", { archive, ir, web, incremental: !!active }, job, active);
-        if (cache.size >= 16) cache.delete(cache.keys().next().value!);
-        cache.set(input, bytes);
+        const ir = await request(module, input, files, job, active);
+        const archive = await abortable(linking, job);
+        const bytes = await worker<Bytes>("linker", { archive, ir, web, toolchain: disk && TOOLCHAIN_ID }, job, active);
         expectMore();
-        if (active && !active.retire && ++active.builds < 32) idle = window.setTimeout(release, 1500);
+        if (active && !active.retire && ++active.builds < 32) idle = window.setTimeout(release, 5000);
         else release();
-        return bytes.slice();
+        await disk?.save?.(bytes);
+        return remember(input, bytes);
       } catch (error) {
         release();
         throw error;
@@ -214,7 +232,7 @@ export function toolchain(load: Asset, loadClang: Asset) {
     const { files, input } = inputs(kind, source, options);
     const value = await schedule(async () => {
       const module = await preload(options.signal);
-      return request(module, kind, input, files, options.signal);
+      return request(module, input, files, options.signal);
     }, options.signal);
     return { files, value };
   }
@@ -223,7 +241,7 @@ export function toolchain(load: Asset, loadClang: Asset) {
 
 // Blood spans count UTF-8 bytes, while the DOM indexes UTF-16 strings.
 export function diagnostic(message: string, files: Source[]) {
-  const match = /^@(?:src\/)?(\d+)(?:\.blood)?:(\d+):(\d+) (.*)$/s.exec(message);
+  const match = /^@src\/(\d+)\.blood:(\d+):(\d+) (.*)$/s.exec(message);
   const file = match && files[Number(match[1])];
   if (!match || !file) {
     const reason = message.replace(/src\/(\d+)\.blood/g, (path, id) => files[Number(id)]?.[0] ?? path);

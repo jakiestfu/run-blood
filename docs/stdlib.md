@@ -1,4 +1,4 @@
-# Standard library coverage for Blood 0.0.29
+# Standard library coverage for Blood 0.0.30
 
 CLI-built Wasm matched 100/100 examples. Browser-built Wasm matched 100/100.
 

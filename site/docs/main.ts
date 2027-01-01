@@ -22,7 +22,7 @@ for (const demo of document.querySelectorAll<HTMLElement>(".demo")) {
   const mode = demo.dataset.mode!;
   const button = demo.querySelector("button")!;
   const output = demo.querySelector<HTMLElement>('[role="status"]')!;
-  demo.querySelector("a")!.hash = tag.src ? "example=counter" : new URLSearchParams({ source, mode }).toString();
+  demo.querySelector("a")!.hash = tag.src ? "example=counter" : new URLSearchParams({ file: "main.blood", source, mode }).toString();
   let island: BloodIsland | undefined;
   button.onclick = async () => {
     if (island) {

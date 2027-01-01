@@ -15,8 +15,9 @@ on demand to mount interactive views.
 
 - Run inline Blood, external files and shared libraries from HTML or JavaScript.
 - Mount Blood Web apps from source or precompiled Wasm.
+- Load Blood and LLVM in parallel and reuse compiled programs and unchanged LLVM objects across reloads.
 - Check source, collect diagnostics, run tests and cancel work.
-- [Compile incrementally](https://github.com/jakiestfu/run-blood/blob/main/architecture.md#automatic-incremental-compilation) across script tags, API calls and REPL edits on supported browsers. No configuration is required.
+- [Compile incrementally](https://github.com/jakiestfu/run-blood/blob/main/architecture.md#automatic-incremental-compilation) across script tags, API calls and REPL edits with a live standard-library index on browsers with JSPI.
 
 ## Install
 
@@ -37,7 +38,7 @@ Use `test` to run a suite or `mount` to attach a trusted Blood Web app
 from source or precompiled Wasm. See the [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api)
 for options, diagnostics and cancellation.
 
-Version 0.3.0 also exports `compile`, `check`, `diagnostics`, `runFile`, `preload`, `createProject`,
+The module also exports `compile`, `check`, `diagnostics`, `runFile`, `preload`, `createProject`,
 `scan`, `highlight`, `format` (caller-supplied formatter), `runJSON` and
 `runWasm`, plus `runWasmJSON` for JSON input and output with compiled commands.
 
@@ -56,8 +57,7 @@ Version 0.3.0 also exports `compile`, `check`, `diagnostics`, `runFile`, `preloa
 Use [the getting started examples](https://github.com/jakiestfu/run-blood#getting-started)
 to load an external file or mount a Blood Web app.
 [Architecture](https://github.com/jakiestfu/run-blood/blob/main/architecture.md)
-describes how Blood and LLVM compile programs locally. When upgrading from
-0.2.0, use `i64` for a displayed number. A `u8` returned from `main` is now
+describes how Blood and LLVM compile programs locally. Use `i64` for a displayed number. A `u8` returned from `main` is
 an exit status. A nonzero status rejects with `exitCode` and `output`.
 
 ## Run script tags
@@ -87,8 +87,10 @@ It handles insertion, removal and prop changes. The hosted counter exports
 
 The loader detects conventional Blood Web apps and
 compiled `.wasm` islands. Use `data-mount="#app"` to target an existing element.
-The loader exposes `window.RunBlood` and keeps `window.BloodInline` as an alias.
-The [hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start)
-tracks the repository's main branch. See [Blood Web support](https://jakiestfu.github.io/run-blood/docs/#blood-web) for trusted island requirements.
+The loader exposes `window.RunBlood`. See [Blood Web support](https://jakiestfu.github.io/run-blood/docs/#blood-web) for trusted island requirements.
+
+For repeatable deployments, pin [the CDN loader](https://unpkg.com/run-blood@0.4.0/dist/auto.js)
+or install an exact npm version. When self-hosting, deploy all runtime assets
+from the same build. Interfaces can change between 0.x releases.
 
 [MIT license](https://github.com/jakiestfu/run-blood/blob/main/LICENSE) · [Source](https://github.com/jakiestfu/run-blood/tree/main/packages/run-blood)

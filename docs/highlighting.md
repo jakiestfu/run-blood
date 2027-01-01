@@ -14,7 +14,7 @@ All dependencies are bundled at build time.
 ## How the adapter works
 
 1. [The site build](../scripts/site.ts) extracts the
-   [TextMate grammar](https://github.com/anomalyco/blood/blob/e81cbcb1b714fe58b5f7105029795fb684385674/editors/textmate/blood.tmLanguage.json)
+   [TextMate grammar](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/editors/textmate/blood.tmLanguage.json)
    from the verified Blood archive used by the compiler.
 2. [The adapter](../packages/shiki/src/index.ts) registers that grammar as
    `blood` with scope `source.blood`. It extends a copy of Shiki's HTML
@@ -40,12 +40,6 @@ Run `pnpm test` after changing the grammar, Shiki version or rendering.
 - [Browser tests](../test/browser.test.ts) compare the text of every
   rendered block with the original MDX, check highlighting in both kinds
   of examples and exercise the interactive demos.
-
-If a future HTML grammar changes how script scopes work, a fallback is
-[parse5 with source locations](https://parse5.js.org/interfaces/parse5.ParserOptions.html).
-In a separate experiment, the parser identified the exact inline source
-ranges even with a quoted `>` in another attribute. It isn't needed for
-the current build.
 
 ## Editor support
 

@@ -9,6 +9,8 @@
       "run-blood/auto": ["./packages/run-blood/src/auto.ts"]
     },
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmit": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,

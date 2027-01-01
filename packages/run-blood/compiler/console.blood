@@ -1,6 +1,0 @@
-namespace std.sys
-
-/// Keep the original script convenience method, using Blood's stdio service.
-pub fn Stdio.println(text: str) needs { std.sys.Stdio } {
-    let _ = try std.sys.Stdio.write_out("$text\n")
-}

@@ -19,17 +19,17 @@ priv fn script_import_errors(faults: Vec<blood.ingest.LocatedFault>) -> str {
 
 /// Import the pinned packages through Blood’s query API. Only our bundled std gets Std trust.
 pub fn script_workspace(
-    mut lib: blood.drive.QueryStd, first: bool, incremental: bool,
+    mut lib: Option<blood.drive.StdNames>, incremental: bool,
     std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, web: bool
 ) -> str needs { std.sys.Fs, std.sys.Process } fails {
-    NotFound, blood.Unsupported, blood.Rejected, blood.drive_core.Corrupt, ScriptError
+    NotFound, blood.Unsupported, blood.Rejected, ScriptError
 } {
     let caps = if web { 0u32 } else { blood.Cap.Stdio.bit() }
     let checking = entries.len() == 0
     let cuts = blood.store_v2.Cuts {}
     try {
         std.sys.Fs.make_dir_all("/cache")?
-        if first { blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)? }
+        if lib is .None { blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)? }
     } catch {
         _ => fail ScriptError { what: "k2 store init" }
     }
@@ -46,19 +46,27 @@ pub fn script_workspace(
     }
     names.insert(std_meta.id, "std")
     pkgs.push(std_meta)
-    if first {
-        let shipped = Set.new<str>()
+    if lib is .None {
         for (leaf, text) in std_files {
             if !leaf.starts_with("std/") { continue }
-            if incremental { let _ = shipped.insert(leaf.clone()) }
             ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: leaf.clone(), batch: "std", text: text.clone() } })
         }
-        // Let Blood reuse its own standard library projection across requests.
+        // Seed the compiler's standard library layer once per live worker.
         if incremental {
-            let cand = blood.ingest.stage_projected(blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops: move ops }, blood.ingest.CommitRule.WhenClean, 1)?
+            let std_delta = blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops: move ops }
             ops = []
-            lib.files = blood.drive.k2_std_files(mut cand, shipped)
-            if lib.files is .None { fail ScriptError { what: "could not cache standard library" } }
+            let index = blood.query.MethodIndex {}
+            let ctx = blood.drive.ImportSites {}
+            let defs: Vec<blood.drive.V2Decl> = []
+            let batch = blood.drive.import_query_batch(
+                mut owner, blood.drive.QueryStd {}, std_delta, .WhenClean, [], 1,
+                names.clone(), mut defs, mut ctx, mut index, .None
+            ) ?? fail ScriptError { what: "std import" }
+            let _ = blood.query.ingest_k2(mut owner, move batch) ?? fail ScriptError { what: "std ingest" }
+            let raw = blood.drive.std_names(mut owner, "/cache", defs, index, ctx) ?? fail ScriptError { what: "std names" }
+            let table = blood_core.unpacked_within<blood.drive.StdNames>(raw, 64 * 1024 * 1024) ?? fail ScriptError { what: "std unpack" }
+            owner.publish(mut cuts) ?? fail ScriptError { what: "std publish" }
+            lib = .Some(move table)
         }
     }
     if web {
@@ -90,7 +98,16 @@ pub fn script_workspace(
     let registry: Vec<blood.drive.V2Decl> = []
     let sites = blood.drive.ImportSites {}
     let edits = try {
-        blood.drive.import_query_edits(mut owner, lib, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
+        let index = blood.query.MethodIndex {}
+        let frozen: Option<blood.ingest.FrozenNames> = .None
+        if lib is .Some(t) {
+            index.library = t.methods.clone()
+            frozen = .Some(t.names.clone())
+        }
+        blood.drive.import_query_batch(
+            mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1,
+            names.clone(), mut registry, mut sites, mut index, move frozen
+        )?
     } catch {
         blood.drive.ImportFault.Rejected(fs) => {
             if checking { return script_import_errors(fs) }
@@ -140,6 +157,7 @@ pub fn script_workspace(
         }
     }
     let target0 = blood.query.CloseTarget { triple: if web { "wasm32-unknown-unknown" } else { "wasm32-wasip1" }, exports }
+    if lib is .Some(t) { target0.runtime = t.summary.runtime.clone() }
     let target = blood.drive.qv2_runtime(mut owner, registry, target0)
     // The checkout lives only as long as this compiler worker. No host store or subprocesses.
     let fence = blood.store_v2.Store.new(blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH).fence()

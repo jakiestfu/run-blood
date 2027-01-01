@@ -27,14 +27,18 @@ See [architecture.md](../architecture.md) for the execution pipeline and ownersh
    a sample WASI command and the official counter. Only the compiled counter example
    receives the JSON prop adapter. The upstream counter source remains unchanged.
 3. The build stores library files in custom sections of the compiler module.
-   `run-blood.std` carries the standard library and the legacy `Stdio.println`
-   convenience method. `run-blood.web` carries Web and motion. Each source package
-   stops at nested manifests and excludes tests. Preserve both sections and the
-   `run-blood.check` and `run-blood.incremental` protocol markers when repackaging the module.
+   `run-blood.std` carries unmodified Blood standard library sources and
+   `run-blood.web` carries Web and motion. Each source package stops at nested
+   manifests and excludes tests. The loader requires `run-blood.live` before
+   using the compiler. Deploy the matching loader and assets together.
 4. [linker.ts](../packages/run-blood/scripts/linker.ts) bundles the pinned YoWASP
    JavaScript launcher in a worker and packages its binary resources into
    `clang.gz`. The build generates the byte offsets used by the worker.
-   Deploy matching copies of the loader and its assets together.
+   YoWASP mounts a C/C++ sysroot even for LLVM IR. We give it an empty tar
+   because Blood supplies its own runtime and the linker uses `-nostdlib`.
+   This removes 29,634,560 bytes of upstream resources and reduces the gzip
+   download from 27,028,225 to 22,710,350 bytes. Recheck that assumption on
+   YoWASP upgrades.
 5. [build.ts](../packages/run-blood/scripts/build.ts) builds the module entries
    and the standalone script. The standalone file embeds both toolchain downloads
    and notices. No generated binaries or JavaScript belong in Git.
@@ -69,7 +73,26 @@ bytes through a temporary Blob URL. Both source and URL mounts use
   The standalone example must load from a separate origin without a Wasm
   request.
 
+## Homepage benchmarks
+
+Run `pnpm build:site` and then `pnpm benchmark` with Playwright Chromium.
+Use `pnpm benchmark --write` to refresh only the marked table in the README.
+The Pages workflow records every run in its job summary.
+
+[The benchmark](../scripts/benchmark.ts) opens three fresh browser contexts
+in one Chromium process. Playwright serves the built files locally. Each
+context starts with empty site storage. Boot runs from navigation to the
+load event. The test clicks **Run** twice and checks that each click returns
+42. Timings end when the output is in the DOM and the button is enabled.
+The reload measurement starts at the next navigation and includes the first
+automatic test click and its output. It fails if either toolchain asset is
+requested again. Internet transfer time and display paint are outside these
+measurements. A real visitor has to press **Run** to start compilation.
+
 ## Compiler budgets
+
+See the [standard-library snapshot trials](compiler-snapshots.md) for the
+tradeoff between download size and time spent preparing Blood's library.
 
 Run `pnpm build` and then `pnpm test:budgets` with Playwright Chromium
 installed. [The benchmark](../scripts/budgets.ts) runs against local assets
@@ -78,21 +101,42 @@ Exceeding a limit fails the build before the package can publish.
 
 | Measure | Local Chrome 159 | CI limit |
 | --- | ---: | ---: |
-| Loader module | 125.8 KiB | 144 KiB |
+| Loader module | 127.6 KiB | 144 KiB |
 | Blood compiler download | 10.9 MiB | 12 MiB |
-| Clang download | 25.8 MiB | 28 MiB |
-| First command | 6.58 s | 35 s |
+| Clang download | 21.7 MiB | 23 MiB |
+| First command | 6.18 s | 35 s |
 | Exact cache hit | 0.2 ms | 250 ms |
-| Median of three edits | 0.60 s | 6 s |
-| First scorekeeper build after commands | 11.48 s | 60 s |
-| First command compiler memory | 312 MiB | 384 MiB |
-| Edit session compiler memory | 438 MiB | 512 MiB |
-| Scorekeeper compiler memory | 481 MiB | 640 MiB |
+| Restored after reload | 1.2 ms | 1 s |
+| Edit after a 450 ms pause | 291 ms | 6 s |
+| Edit after a 2 s pause | 267 ms | 6 s |
+| Edit after a 4 s pause | 259 ms | 6 s |
+| First scorekeeper build after commands | 11.56 s | 60 s |
+| Edited scorekeeper after reload | 6.89 s | 35 s |
+| First command compiler memory | 318.5 MiB | 384 MiB |
+| Edit session compiler memory | 455.3 MiB | 512 MiB |
+| Scorekeeper compiler memory | 456.4 MiB | 640 MiB |
 
-Timings cover `compile()` through executable bytes. The first command includes
-loading and decompressing both assets. The edit series starts after a second
-distinct command initializes the reusable workers. The scorekeeper switches
-targets and reuses the downloaded assets. Limits allow for slower shared runners.
+| Build | Start to LLVM IR | IR to Wasm |
+| --- | ---: | ---: |
+| First command | 4.44 s | 1.74 s |
+| First scorekeeper after commands | 5.15 s | 6.41 s |
+
+Timings cover `compile()` through executable bytes. The second table splits
+that time at the Blood worker's reply. **Start to LLVM IR**
+includes the cache lookup, compiler startup and Blood compilation. **IR to Wasm**
+includes any remaining wait for LLVM, object reuse, compilation, linking and
+saving the result. Downloads overlap, so these intervals measure elapsed time
+and cannot isolate the CPU cost of each tool.
+
+The first command includes loading and decompressing both assets.
+The edit series starts after a second distinct command initializes the
+reusable workers. The scorekeeper switches
+targets and reuses the downloaded assets. The final edit changes the scorekeeper’s
+starting value from 10 to 11 after reloading the page. It includes loading both
+tools again. Limits allow for slower shared runners.
+
+The edit pauses are outside the measured calls. The reload measurement
+includes validation of the stored binary and excludes page load and execution.
 
 Memory is the Blood compiler's Wasm linear memory at each reply. It excludes
 Clang, JavaScript, guest instances and the rest of the browser. At 576 MiB
@@ -132,7 +176,7 @@ The tests run on an isolated origin with Playwright routing the requests.
   200 response, a 503 and a connection failure. The app reads an absent key,
   saves the successful body to local storage and recalls it after both errors.
 
-### Results for Blood 0.0.29 and Blood Web 6584f92c
+### Results for Blood 0.0.30 and Blood Web 8c85c3e7
 
 All five Playwright profiles passed with JSPI enabled and with it disabled.
 The runs used installed Chrome via `PLAYWRIGHT_CHANNEL=chrome` for Chromium.
@@ -142,17 +186,10 @@ The runs used installed Chrome via `PLAYWRIGHT_CHANNEL=chrome` for Chromium.
 | Chrome 159 and Firefox 162 | Source programs, hydration, network and local storage passed |
 | Playwright WebKit 27.2 | Same checks passed |
 | Pixel 7 and iPhone 15 Playwright profiles | Same checks passed using touch input on desktop engines |
-| Mobile Safari 17.2 on an iPhone 15 simulator | Full builds without JSPI returned 42 and 48. Hydration, fetch, HTTP 503 and storage recovery passed |
-| Desktop Safari 26.6.2 | Precompiled commands, hydration, fetch, HTTP 503 and storage recovery passed. The earlier loader timed out in a hidden tab. Version 0.3.0 pauses build deadlines while hidden |
 
-A separate system WebKit test held the first compiler request for 65 seconds
-in a hidden view with background scheduling enabled. The patched worker
-returned successfully after the old deadline. A browser that suspends work
-can still require the user to bring the tab forward.
-
-The Safari runs used a local HTTP server outside Playwright. The simulator
-and touch profiles do not establish physical-device performance. Retest a
-visible desktop Safari tab and physical phones before claiming that coverage.
+WebKit and touch emulation do not establish physical-device performance.
+Test foreground and hidden-tab behavior on Safari and on physical phones
+before claiming coverage for those devices.
 
 ## Upstream compatibility
 
@@ -218,16 +255,10 @@ toolchain assets. Never include both loaders on the same page.
 ### npm setup
 
 The npm package is `run-blood`. The GitHub project is `jakiestfu/run-blood`.
-Keep the original 0.1.0 GitHub archive intact for the versioned loader.
-The repository rename moved the Pages base URL to
-`https://jakiestfu.github.io/run-blood/`. Update existing embeds to use
-that base and replace the old editor path with `repl/`, keeping the URL
-query and fragment.
 
 The [Publish to npm workflow](../.github/workflows/publish.yml) uses
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
-The first publication is made by an authenticated maintainer. Check the
-trust relationship with `npm trust list run-blood`. To set it up if missing,
+Check the trust relationship with `npm trust list run-blood`. To set it up if missing,
 use the [npm CLI](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
 
 ```sh
@@ -256,24 +287,12 @@ and push to `main` to release. Update version-specific notes in the
    provenance and verifies npm's integrity value against the archive.
    To retry after a transient failure, rerun the publisher on the same commit.
 
-### GitHub releases and versioned loaders
+### Optional GitHub releases
 
-A GitHub release is optional for npm. To add a versioned Pages loader and a
-VSIX download, use the exact archive from the successful push build. Set
-`BUILD_ID` to its Actions run ID and check out the same commit. Update the
-[VS Code manifest](../packages/vscode/package.json) alongside the runtime
-if shipping both together.
-
-```sh
-version=$(node -p 'require("./packages/run-blood/package.json").version')
-mkdir -p dist
-gh run download "$BUILD_ID" --name npm-package --dir dist
-archive="dist/run-blood-$version.tgz"
-mv dist/package.tgz "$archive"
-pnpm build:vscode
-gh release create "v$version" "$archive" "dist/run-blood-html-$version.vsix" --target "$(git rev-parse HEAD)" --generate-notes
-gh workflow run pages.yml --ref main
-```
+Use the `npm-package` artifact from the successful push build for the
+same commit. Rename `package.tgz` to `run-blood-X.Y.Z.tgz` and attach it to
+the matching `vX.Y.Z` release. The [VS Code extension](../packages/vscode/)
+has its own manifest and can be packaged separately using `pnpm build:vscode`.
 
 The stable release trigger verifies the archive against npm or publishes
 it if missing. Drafts and prereleases are excluded. For a manual check,
@@ -288,9 +307,8 @@ release tag and leave **dry_run** enabled.
 time with Preact and emits static HTML. Keep each `<Demo />` directly after
 the HTML block it runs. The browser uses Run Blood to execute those examples.
 Only trusted project files should be evaluated as MDX. Copied HTML points at the
-public loader. The root assets track main. During deployment the workflow
-also unpacks stable GitHub release tarballs into versioned directories
-such as `/run-blood/v0.1.0/`. Never replace a published release asset.
+latest npm loader on UNPKG. Pages serves only the current build. Use a pinned npm
+version for stable CDN URLs.
 
 Tailwind scans only the REPL HTML and compiles the REPL
 stylesheet during `pnpm build:site`. The landing page has its own stylesheet.
@@ -301,10 +319,10 @@ Keep example IDs stable. Only built-in examples run automatically. A
 `source` fragment takes priority over `github` and `example`, even in an iframe.
 Each file is a repeated `file` and `source` pair with the entry first.
 The `tab` parameter is the zero-based index of the active editor. Test
-old links without a filename and links containing Unicode or HTML delimiters.
+links containing Unicode or HTML delimiters and reject mismatched file counts.
 
 The layout, mark, ink filters and typefaces come from the pinned
-[Blood website source](https://github.com/anomalyco/blood/tree/v0.0.29/site).
+[Blood website source](https://github.com/anomalyco/blood/tree/v0.0.30/site).
 The site build copies Anomaly's MIT notice and the OpenMono and Anton
 font licenses alongside the page. Keep those files with the site.
 
@@ -312,4 +330,7 @@ The Pages workflow builds and tests the runtime on pushes to main, archives
 the runtime and deploys only the site directory. See the
 [workflow runs](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml).
 The README hero is a screenshot of the built page at 840 × 690 CSS
-pixels, captured at 2× after the fonts and live example have loaded.
+pixels, captured at 2× after the fonts load and before pressing **Run**.
+The homepage loads the runtime only after a visitor presses **Run**. Its
+examples use the local build when run and the npm CDN when copied. Keep
+`main.blood` and `score.blood` at the site root for the external examples.

@@ -1,4 +1,5 @@
 import { buildLinker } from "./linker.ts";
+import { createHash } from "node:crypto";
 import { buildWeb } from "./web.ts";
 import { copyFile, readFile } from "node:fs/promises";
 import { build, type BuildOptions } from "esbuild";
@@ -17,9 +18,16 @@ const worker = await build({
   write: false
 });
 
+const wasi = worker.outputFiles[0].text;
+const linker = await buildLinker();
+const toolchain = createHash("sha256").update(wasi).update(linker)
+  .update(await readFile("dist/compiler.wasm.gz")).update(await readFile("dist/clang.gz")).digest("hex");
 const options: BuildOptions = {
   minify: true,
-  define: { WORKER_SOURCE: JSON.stringify(worker.outputFiles[0].text), LINKER_SOURCE: JSON.stringify(await buildLinker()) },
+  define: {
+    WORKER_SOURCE: JSON.stringify(wasi), LINKER_SOURCE: JSON.stringify(linker),
+    TOOLCHAIN_ID: JSON.stringify(toolchain)
+  },
   bundle: true,
   banner: { js: "/*!\n" + license + "*/" },
   target: "es2022",

@@ -27,14 +27,11 @@ export function checkFiles(files: FileSource[], drafts = false) {
   if (total > 262144) throw Error("Combined Blood input exceeds 256 KiB.");
 }
 
-// Keep the single-file URL format. Additional files use matching repeated fields.
 export function sharedFiles(params: URLSearchParams): FileSource[] {
   const names = params.getAll("file");
   const sources = params.getAll("source");
-  if (sources.length > 1 && sources.length !== names.length) throw Error("Incomplete project link.");
-  const files: FileSource[] = sources.map((text, i) => [
-    sources.length === 1 && !validName(names[i] ?? "") ? "main.blood" : names[i], text
-  ]);
+  if (sources.length !== names.length) throw Error("Incomplete project link.");
+  const files: FileSource[] = sources.map((text, i) => [names[i], text]);
   checkFiles(files, true);
   return files;
 }

@@ -1,4 +1,4 @@
-import type { BloodDiagnostic, BloodProject, BloodRuntime, MountOptions, RunOptions, TestReport } from "./index.js";
+import type { BloodDiagnostic, BloodProject, BloodRuntime, MountOptions, TestReport } from "./index.js";
 import { abortable, diagnostic, execute, toolchain } from "./compiler.js";
 import { createScanner } from "./inline.js";
 import { fetchSource } from "./source.js";

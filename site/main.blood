@@ -1,0 +1,2 @@
+namespace demo
+pub fn main() -> str { "Hello from main.blood" }

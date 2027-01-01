@@ -56,10 +56,8 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
       try {
         if (src !== null && (!src.trim() || tag.text.trim())) throw Error("Use either src or inline Blood source.");
         const url = src ? new URL(src, document.baseURI) : null;
-        const pkg = tag.getAttribute("data-package");
-        if (pkg !== null && pkg !== "blood-web") throw Error(`Unknown Blood package: ${pkg}`);
         const selector = tag.getAttribute("data-mount");
-        const mount = pkg || selector !== null;
+        const mount = selector !== null;
         const compiled = url && /\.wasm$/i.test(url.pathname);
         const textOnly = library || testing || tag.hasAttribute("data-output");
         const props = parseProps(tag.getAttribute("data-props"));
@@ -116,7 +114,7 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
 
 export function install(runtime: BloodRuntime) {
   const start = () => void runtime.scan();
-  window.RunBlood = window.BloodInline = Object.freeze(runtime);
+  window.RunBlood = Object.freeze(runtime);
   registerApp(runtime);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();

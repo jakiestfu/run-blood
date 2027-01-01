@@ -428,7 +428,7 @@ document.querySelector("#copy")!.addEventListener("click", () => {
   const html = `<!doctype html>
 <meta charset="utf-8">
 <title>Run Blood</title>
-<script type="module" src="https://jakiestfu.github.io/run-blood/auto.js"></script>
+<script type="module" src="https://unpkg.com/run-blood@latest/dist/auto.js"></script>
 <body>
 ${web ? '<div id="app"></div>\n' : ""}${libraries}<script type="text/blood"${attributes}>
 ${files[0][1]}

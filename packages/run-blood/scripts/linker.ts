@@ -11,7 +11,9 @@ export async function buildLinker() {
   let offset = 0;
   for (const file of (await readdir(root)).sort()) {
     if (!/\.(wasm|tar)$/.test(file)) continue;
-    const blob = await readFile(join(root, file));
+    // YoWASP mounts /usr even for LLVM IR. Blood supplies its runtime and
+    // links with -nostdlib, so an empty tar replaces the unused C/C++ sysroot.
+    const blob = file === "llvm-resources.tar" ? Buffer.alloc(1024) : await readFile(join(root, file));
     chunks.push(blob);
     offsets["/" + file] = [offset, offset + blob.length];
     offset += blob.length;

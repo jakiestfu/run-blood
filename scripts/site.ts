@@ -1,5 +1,5 @@
 import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { build } from "esbuild";
+import { build, type BuildOptions } from "esbuild";
 import { extractSource, webRoot } from "../packages/run-blood/scripts/engine.ts";
 import { pinned } from "../packages/run-blood/scripts/upstream.ts";
 import { guide } from "./docs.ts";
@@ -24,6 +24,8 @@ for (const file of ["auto.js", "index.js", "compiler.wasm.gz", "clang.gz", "bloo
 }
 await cp("dist/notices", output + "/notices", { recursive: true });
 await copyFile(webRoot + "/examples/counter/counter.blood", output + "/counter.blood");
+await copyFile("site/main.blood", output + "/main.blood");
+await copyFile("examples/web/score.blood", output + "/score.blood");
 await copyFile("dist/notices/BLOOD-WEB-LICENSE.txt", output + "/BLOOD-WEB-LICENSE.txt");
 await copyFile("site/style.css", output + "/style.css");
 const builder = await readFile(assets + "/site/builder/main.blood", "utf8");
@@ -46,12 +48,14 @@ for (const [path, script] of [["", "site"], ["repl/", "repl"], ["docs/", "docs"]
     await copyFile("site/docs/style.css", output + "/docs/style.css");
   }
   await writeFile(output + "/" + path + "index.html", html.replace("<!-- INK_FILTERS -->", JSON.parse(filters[1])));
-  const webExample = script === "repl" ? {
+  const webExample: BuildOptions = script === "repl" ? {
     banner: { js: "/*!\n" + await readFile(output + "/BLOOD-WEB-LICENSE.txt", "utf8") + "\n*/" },
     define: {
       COUNTER_SOURCE: JSON.stringify(await readFile(output + "/counter.blood", "utf8")),
       SCORE_SOURCE: JSON.stringify(await readFile("examples/web/score.blood", "utf8"))
     }
+  } : script === "site" ? {
+    define: { FILE_SOURCE: JSON.stringify(await readFile("site/main.blood", "utf8")) }
   } : {};
   await build({ ...webExample, entryPoints: ["site/" + path + "main.ts"], bundle: true, outfile: output + "/" + path + script + ".js" });
 }

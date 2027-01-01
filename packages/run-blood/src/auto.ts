@@ -12,8 +12,6 @@ declare global {
 
   interface Window {
     RunBlood: Readonly<BloodRuntime>;
-    /** @deprecated Use RunBlood. */
-    BloodInline: Readonly<BloodRuntime>;
   }
 }
 

@@ -33,6 +33,37 @@ async function outputs(page: Page, count: number) {
   return page.locator(".blood-output").allTextContents();
 }
 
+test("homepage examples load on demand and link to the matching REPL source", async t => {
+  const page = await openPage(t, "dist/site/index.html");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  for (const [name, result, source] of [
+    ["Inline", "42", "6 * 7"],
+    ["External file", "Hello from main.blood", "Hello from main.blood"],
+    ["Blood Web", "Score: 10", "example=score"]
+  ]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    assert.equal(await page.textContent("#output"), "");
+    const hash = new URL(await page.locator("#edit").evaluate((a: HTMLAnchorElement) => a.href)).hash;
+    assert.ok((new URLSearchParams(hash.slice(1)).get("source") ?? hash).includes(source));
+    await page.click("#copy");
+    await page.waitForSelector("#copy:text('Copied')");
+    const html = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(html.includes("https://unpkg.com/run-blood@latest/dist/auto.js"));
+    assert.equal(html.match(/text\/blood/g)?.length, 1);
+    if (name === "Inline") {
+      assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+        .some(r => /\/(index\.js|.*\.gz)$/.test(r.name))), false);
+    }
+    await page.click("#run");
+    await page.waitForSelector("#run:enabled");
+    assert.ok((await page.textContent("#output"))!.includes(result));
+  }
+  await page.getByRole("button", { name: "+5" }).click();
+  assert.equal(await page.textContent(".points"), "Score: 15");
+  await page.getByRole("button", { name: "Inline" }).click();
+  assert.equal(await page.locator(".points").count(), 0);
+});
+
 test("highlighted guide code preserves every MDX example for copying and execution", async t => {
   const page = await openPage(t, "dist/site/docs/index.html");
   const guide = await readFile("site/docs/guide.mdx", "utf8");
@@ -82,7 +113,7 @@ test("the Vite example resolves the separate compiler in a production build", as
   assert.deepEqual(await outputs(page, 1), ["Hello from Blood!"]);
 });
 
-test("standalone works without a compiler request and keeps the original API", async t => {
+test("standalone embeds the compiler and exposes RunBlood", async t => {
   const page = await openPage(t, "examples/standalone/index.html");
   assert.deepEqual(await outputs(page, 1), ["Hello from Blood!"]);
   assert.equal(await page.evaluate(() => window.RunBlood.run(
@@ -145,7 +176,7 @@ test("the compiled-in Blood library formats values and isolates captured output"
     const print = (n: number) => run(`namespace demo
       pub fn main() needs { std.sys.Stdio } {
         let value: i64 = ${n}
-        std.sys.Stdio.println("value $value")
+        let _ = try std.sys.Stdio.write_out("value $value\\n")
       }`);
     return [await print(-42), await print(17)];
   });
@@ -509,7 +540,7 @@ test("Web repl runs edited Blood, supports stop and exports a working HTML mount
 });
 
 async function serveLoader(page: Page) {
-  await page.route("https://jakiestfu.github.io/run-blood/**", route => {
+  await page.route("https://unpkg.com/run-blood@latest/dist/**", route => {
     const file = new URL(route.request().url()).pathname.split("/").pop();
     return route.fulfill({ path: "dist/site/" + file, headers: { "Access-Control-Allow-Origin": "*" } });
   });
@@ -520,7 +551,7 @@ test("cross-origin module loader skips the compiler for Wasm and shares it for s
   await serveLoader(page);
   const files: string[] = [];
   page.on("request", req => files.push(new URL(req.url()).pathname.split("/").pop()!));
-  const base = "https://jakiestfu.github.io/run-blood/";
+  const base = "https://unpkg.com/run-blood@latest/dist/";
   await page.route("https://example.test/native", route => route.fulfill({
     contentType: "text/html", body: `<!doctype html>
       <script type="module" src="${base}auto.js"></script>
@@ -610,7 +641,7 @@ test("plain tags auto-mount Web apps while strings, comments and main skip the r
     </script>` }));
   await page.goto("https://example.test/plain");
   assert.deepEqual(await outputs(page, 1), ["fn app() -> web.App<"]);
-  assert.equal(await page.evaluate(() => window.RunBlood === window.BloodInline), true);
+  assert.equal(await page.evaluate(() => "BloodInline" in window), false);
   const webLoads = () => page.evaluate(() => performance.getEntriesByType("resource")
     .filter(r => r.name.endsWith("/blood-web.js")).length);
   assert.equal(await webLoads(), 0);
@@ -621,8 +652,8 @@ test("plain tags auto-mount Web apps while strings, comments and main skip the r
     <script type="text/blood">${score}</script>
     <script type="text/blood" src="/dist/site/counter.blood"></script>
     <script type="text/blood" src="/dist/site/counter.wasm"></script>
-    <div id="legacy"></div>
-    <script type="text/blood" data-package="blood-web" data-mount="#legacy">${score}</script>` }));
+    <div id="score"></div>
+    <script type="text/blood" data-mount="#score">${score}</script>` }));
   await page.goto("https://example.test/auto");
   await page.waitForFunction(() => document.querySelectorAll("[data-bw-hydrated]").length === 4);
   await page.locator(".blood-output").first().getByText("+5").click();
@@ -635,6 +666,8 @@ test("the MDX guide uses Run Blood on demand for examples, tests and the officia
   const calls = () => page.evaluate(() => performance.getEntriesByType("resource")
     .filter(r => /compiler\.wasm\.gz|blood-web\.js/.test(r.name)).length);
   assert.equal(await calls(), 0);
+  assert.equal(await page.locator('[data-mode="run"] a').first().evaluate((a: HTMLAnchorElement) =>
+    new URLSearchParams(a.hash.slice(1)).get("file")), "main.blood");
   assert.equal(await page.locator("aside nav a").count(), await page.locator("article :is(h2,h3)").count());
   const demo = (mode: string) => page.locator(`[data-mode="${mode}"]`);
   await demo("run").getByText("Run", {exact:true}).click();
@@ -720,7 +753,7 @@ test("REPL imports public GitHub sources and Gists paused, rejects other hosts a
 
 test("check refuses unmarked compilers before sending any source to a worker", async t => {
   const page = await openPage(t, "empty.html");
-  // Valid empty Wasm module, with no check-protocol section.
+  // A valid but unrelated module must never receive user source.
   await page.route("**/compiler.wasm.gz", route =>
     route.fulfill({ body: Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]) }));
   let workers = 0;
@@ -728,7 +761,7 @@ test("check refuses unmarked compilers before sending any source to a worker", a
   await assert.rejects(page.evaluate(async () => {
     const { check } = await import("/dist/index.js");
     return check("namespace app\npub fn main() -> i64 { 42 }");
-  }), /does not support checking/);
+  }), /Incompatible Blood compiler/);
   assert.equal(workers, 0);
 });
 
@@ -1090,9 +1123,11 @@ test("embed options configure sizing, layout, interaction and safe custom links"
   await page.goto("https://example.test/dist/site/repl/index.html?embed&layout=output#example=counter");
   await page.waitForSelector(".counter");
   assert.equal(await page.locator("#source").isVisible(), false);
-  await page.evaluate(() => { location.hash = "source=namespace+demo"; });
+  await page.evaluate(() => { location.hash = "file=main.blood&source=namespace+demo"; });
   await page.waitForSelector("#source");
   assert.equal(await page.locator("#status").innerText(), "paused");
+  await page.evaluate(() => { location.hash = "source=namespace+demo"; });
+  await page.waitForSelector("#notice:text('Incomplete project link')");
 });
 
 test("script entry generation preserves user functions across files", async t => {
@@ -1104,6 +1139,86 @@ test("script entry generation preserves user functions across files", async t =>
     });
   });
   assert.equal(answer, "42");
+});
+
+test("a cache miss starts both downloads and retries an early LLVM failure", async t => {
+  const page = await openPage(t, "empty.html");
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  let requests = 0;
+  await page.route("**/clang.gz", route => ++requests === 1 ? route.fulfill({ status: 503 }) : route.fallback());
+  const results = await page.evaluate(async () => {
+    const { run } = await import("/dist/index.js");
+    const fetch = window.fetch.bind(window);
+    const calls: string[] = [];
+    window.fetch = async (url, options) => {
+      const name = String(url).split("/").pop()!;
+      calls.push(name);
+      const response = await fetch(url, options);
+      calls.push(name + " response");
+      return response;
+    };
+    const source = "namespace demo\npub fn main() -> i64 { 42 }";
+    const error = await run(source).catch(e => e.message);
+    return { calls, error, result: await run(source) };
+  });
+  assert.deepEqual(results.calls.slice(0, 2).sort(), ["clang.gz", "compiler.wasm.gz"]);
+  assert.match(results.error, /HTTP 503/);
+  assert.equal(results.result, "42");
+  assert.equal(requests, 2);
+  assert.deepEqual(errors, []);
+});
+
+test("reloads reuse only intact matching binaries and tolerate blocked storage", async t => {
+  const page = await openPage(t, "empty.html");
+  const run = (value = 42) => page.evaluate(async n => {
+    const { run } = await import("/dist/index.js");
+    return run("namespace demo\npub fn main() -> i64 { lib.value() }", {
+      libraries: { "lib.blood": "namespace lib\npub fn value() -> i64 { " + n + " }" }
+    });
+  }, value);
+  assert.equal(await run(), "42");
+  // Tag the saved objects to distinguish reuse from writing identical bytes.
+  // Damage one entry to exercise recovery without dropping the others.
+  const slots = await page.evaluate(async () => {
+    const cache = await caches.open("run-blood-objects-v1");
+    const keys = await cache.keys();
+    await Promise.all(keys.map(async (key, i) => {
+      const response = (await cache.match(key))!;
+      const headers = new Headers(response.headers);
+      headers.set("X-Test", "original");
+      await cache.put(key, new Response(i ? response.body : "broken", { headers }));
+    }));
+    return keys.length;
+  });
+  assert.ok(slots > 2);
+  await page.reload();
+  const downloads: string[] = [];
+  page.on("request", req => { if (req.url().endsWith(".gz")) downloads.push(req.url()); });
+  assert.equal(await run(), "42");
+  assert.equal(downloads.length, 0);
+  assert.equal(await run(43), "43");
+  assert.equal(downloads.length, 2);
+  const hits = await page.evaluate(async () => {
+    const cache = await caches.open("run-blood-objects-v1");
+    return (await cache.matchAll()).filter(response => response.headers.has("X-Test")).length;
+  });
+  assert.ok(hits > 0 && hits < slots);
+  await page.evaluate(async () => {
+    const cache = await caches.open("run-blood-wasm-v1");
+    const [first, second] = await cache.keys();
+    const headers = (await cache.match(first))!.headers;
+    await cache.put(first, new Response((await cache.match(second))!.body, { headers }));
+  });
+  await page.reload();
+  assert.equal(await run(), "42");
+  assert.equal(downloads.length, 4);
+  await page.reload();
+  await page.evaluate(() => {
+    Object.defineProperty(window, "caches", { get() { throw Error("Storage disabled"); } });
+  });
+  assert.equal(await run(), "42");
+  assert.equal(downloads.length, 6);
 });
 
 test("browser compilation caches executable bytes and invalidates edited dependencies", async t => {
@@ -1137,6 +1252,17 @@ test("browser compilation caches executable bytes and invalidates edited depende
     return run("namespace demo\npub fn main() -> i64 { lib.value() }").catch(error => error.message);
   });
   assert.match(removed, /unbound_name/);
+  const recovered = await page.evaluate(async () => {
+    const { run } = await import("/dist/index.js");
+    const source = "namespace demo\npub fn main() -> i64 { lib.value() }";
+    const values = [];
+    for (const n of [44, 45]) {
+      const library = `namespace lib\npub fn value() -> i64 { ${n} }`;
+      values.push(await run(source, { libraries: { "lib.blood": library } }));
+    }
+    return values;
+  });
+  assert.deepEqual(recovered, ["44", "45"]);
 });
 
 test("browser-built islands accept JSON through their own rb_props export", async t => {
@@ -1192,7 +1318,7 @@ test("inline tags, external files and API edits share a build session and releas
   // Four fresh commands, plus one compiler/linker pair on JSPI browsers.
   assert.equal(workers, result.jspi ? 6 : 12);
   // Wait for both idle workers to stop without depending on a precise timer tick.
-  for (let i = 0; i < 50 && page.workers().length; i++) await page.waitForTimeout(100);
+  for (let i = 0; i < 80 && page.workers().length; i++) await page.waitForTimeout(100);
   assert.equal(page.workers().length, 0);
 });
 
@@ -1216,16 +1342,18 @@ test("hidden time pauses compiler deadlines without extending command deadlines"
   const page = await openPage(t, "empty.html");
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   await page.clock.pauseAt(new Date("2026-01-01T00:00:01Z"));
-  await page.route("**/compiler.wasm.gz", route => route.fulfill({ path: "dist/sample.wasm" }));
   const results = await page.evaluateHandle(async () => {
     const { compile, runWasm, preload } = await import("/dist/index.js");
     await preload();
     const module = await WebAssembly.compileStreaming(fetch("/dist/sample.wasm"));
     // Keep both jobs pending so the clock alone determines when they expire.
-    window.Worker = class extends Worker { postMessage() {} };
+    let started!: () => void;
+    const pending = new Promise<void>(resolve => { started = resolve; });
+    window.Worker = class extends Worker { postMessage(data: { command?: boolean }) { if (!data.command) started(); } };
     const errors: string[] = [];
     void compile("namespace demo\npub fn main() -> i64 { 42 }").catch(e => errors.push("build " + e.message));
     void runWasm(module).catch(e => errors.push("command " + e.message));
+    await pending;
     return errors;
   });
   const hide = (hidden: boolean) => page.evaluate(value => {

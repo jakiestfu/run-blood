@@ -122,9 +122,8 @@ async function buildEngine(directory: string) {
     console.log("Building the Blood browser compiler…");
     compile(work, blood, tools);
     const std = await sources(join(work, "std"), "std");
-    std.push("std/run_blood.blood", await readFile("compiler/console.blood", "utf8"));
     const wasm = Buffer.concat([await readFile(join(work, "compiler.wasm")),
-      section("run-blood.check"), section("run-blood.incremental"), section("run-blood.std", std),
+      section("run-blood.live"), section("run-blood.std", std),
       section("run-blood.web", [...await sources(join(work, "pkg/motion"), "motion"),
         ...await sources(join(work, "web"), "web")])]);
     if (!WebAssembly.validate(wasm)) throw Error("Invalid Blood compiler");
@@ -147,7 +146,7 @@ export async function ensureEngine() {
   execFileSync("tar", ["-xzf", web, "-C", webRoot, "--strip-components=1"]);
   const directory = join(cache, await digest("upstream.json", "scripts/upstream.ts", "scripts/engine.ts", "scripts/compiler.ts",
     "../../examples/wasm/main.blood", "../../examples/wasm/package.blood",
-    "compiler/props.blood", "compiler/main.blood", "compiler/diagnostics.blood", "compiler/console.blood",
+    "compiler/props.blood", "compiler/main.blood", "compiler/diagnostics.blood",
     "compiler/workspace.blood"));
   const asset = join(directory, "compiler.wasm.gz");
   const stamp = join(directory, "sha256");
