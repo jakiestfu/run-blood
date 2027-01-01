@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#151416">
-  <title>Playground — Blood Script</title>
+  <title>REPL — Run Blood</title>
   <meta name="description" content="Write, run and share Blood programs, unit tests and Blood Web previews in your browser.">
   <link rel="icon" href="../favicon.svg">
   <link rel="stylesheet" href="./style.css">
-  <script defer src="./playground.js"></script>
+  <script defer src="./repl.js"></script>
   <script type="module" src="../auto.js"></script>
 </head>
 <body class="bg-canvas font-sans text-sm text-stone-100 antialiased">
   <main class="flex h-dvh flex-col">
     <header class="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-3 sm:px-5 lg:gap-5">
-      <h1 class="full-only sm:mr-1"><a href="../"><img src="../blood-script.svg" alt="Blood Script" class="w-32 sm:w-40"></a></h1>
+      <h1 class="full-only sm:mr-1"><a href="../"><img src="../run-blood.svg" alt="Run Blood" class="w-28 sm:w-34"></a></h1>
       <div class="controls flex items-center gap-2 max-md:order-last max-md:w-full md:border-l md:border-line md:pl-5">
         <select id="example" class="full-only min-w-0 max-md:flex-1" aria-label="Example"></select>
         <select id="mode" aria-label="Mode">
@@ -63,9 +63,9 @@
       <button id="download" class="full-only sm:ml-auto" type="button">Download</button>
       <button id="copy" class="full-only" type="button">Copy HTML</button>
       <button id="embed" class="full-only" type="button">Embed</button>
-      <a class="full-only ml-auto sm:ml-0 sm:border-l sm:border-line sm:pl-6" href="https://github.com/jakiestfu/blood-script/tree/main/docs" target="_blank" rel="noopener">Docs</a>
-      <a class="full-only hidden sm:block" href="https://github.com/jakiestfu/blood-script" target="_blank" rel="noopener">GitHub</a>
-      <a id="expand" class="ml-auto hidden" target="_blank" rel="noopener">Open playground</a>
+      <a class="full-only ml-auto sm:ml-0 sm:border-l sm:border-line sm:pl-6" href="../docs/">Docs</a>
+      <a class="full-only hidden sm:block" href="https://github.com/jakiestfu/run-blood" target="_blank" rel="noopener">GitHub</a>
+      <a id="expand" class="ml-auto hidden" target="_blank" rel="noopener">Open REPL</a>
     </footer>
     <div role="status" id="notice" class="fixed bottom-14 left-1/2 w-max max-w-[95vw] -translate-x-1/2 rounded-md border border-line bg-panel px-4 py-2 text-center text-sm shadow-xl empty:hidden"></div>
   </main>

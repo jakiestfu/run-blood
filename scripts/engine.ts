@@ -82,7 +82,7 @@ async function buildEngine(directory: string) {
   const { native, wasi } = await toolchain();
   // Blood requires its build cache outside the checkout. Use an isolated
   // workspace so the adapter never modifies the upstream archives.
-  const temp = await mkdtemp(join(tmpdir(), "blood-script-"));
+  const temp = await mkdtemp(join(tmpdir(), "run-blood-"));
   try {
     const work = join(temp, "workspace");
     const tools = join(temp, "sdk");

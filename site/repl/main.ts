@@ -1,3 +1,4 @@
+import { isWebApp } from "../../src/entry.js";
 import type { BloodError } from "../../src/index.js";
 import { showError, showTests } from "../../src/display.js";
 import { examples } from "./examples.ts";
@@ -111,7 +112,7 @@ async function run() {
   const start = performance.now();
   try {
     if (mode.value === "web") {
-      await window.BloodInline.mount(output, source.value, {
+      await window.RunBlood.mount(output, source.value, {
         ...options,
         onError(error) {
           if (active !== controller) return;
@@ -126,7 +127,7 @@ async function run() {
       }
       return;
     }
-    const execute = mode.value === "test" ? window.BloodInline.test : window.BloodInline.run;
+    const execute = mode.value === "test" ? window.RunBlood.test : window.RunBlood.run;
     const result = await execute(source.value, options);
     if (active !== controller) return;
     if (typeof result === "string") output.textContent = result;
@@ -192,7 +193,7 @@ async function openFile(file: File) {
       return;
     }
     const selected = /(?:^|[._-])tests?\.blood$/i.test(file.name) ? "test"
-      : /\bweb\.App\b/.test(text) ? "web" : "run";
+      : isWebApp(text) ? "web" : "run";
     review(text, file.name, "Local file", selected);
   } catch {
     notice.textContent = "Could not read this file.";
@@ -216,7 +217,11 @@ source.addEventListener("drop", event => {
 });
 
 source.addEventListener("scroll", syncScroll);
-source.addEventListener("input", () => { highlight(); changed(); });
+source.addEventListener("input", () => {
+  if (mode.value === "run" && isWebApp(source.value)) mode.value = "web";
+  highlight();
+  changed();
+});
 live.addEventListener("change", changed);
 mode.addEventListener("change", changed);
 example.addEventListener("change", loadExample);
@@ -261,7 +266,7 @@ document.querySelector("#share")!.addEventListener("click", () => {
 });
 document.querySelector("#embed")!.addEventListener("click", () => {
   const frame = document.createElement("iframe");
-  frame.title = "Blood Script playground";
+  frame.title = "Run Blood REPL";
   frame.loading = "lazy";
   frame.style.cssText = "width:100%;height:480px;border:0";
   frame.src = shareURL(true).href;
@@ -274,11 +279,11 @@ document.querySelector("#copy")!.addEventListener("click", () => {
     return;
   }
   const web = mode.value === "web";
-  const attributes = web ? ' data-package="blood-web" data-mount="#app"' : mode.value === "test" ? " data-test" : "";
+  const attributes = web ? ' data-mount="#app"' : mode.value === "test" ? " data-test" : "";
   const html = `<!doctype html>
 <meta charset="utf-8">
-<title>Blood Script</title>
-<script type="module" src="https://jakiestfu.github.io/blood-script/auto.js"></script>
+<title>Run Blood</title>
+<script type="module" src="https://jakiestfu.github.io/run-blood/auto.js"></script>
 <body>
 ${web ? '<div id="app"></div>\n' : ""}<script type="text/blood"${attributes}>
 ${source.value}

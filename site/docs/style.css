@@ -1,0 +1,69 @@
+@font-face { font-family: OpenMono; src: url("../openmono-kinky-400.woff2") format("woff2"); font-display: swap; }
+:root {
+  color-scheme: dark;
+  --line: #343035;
+  --accent: #ff586d;
+  --width: min(1100px, 92vw);
+  --mono: OpenMono, monospace;
+  scroll-padding-top: 92px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #131214; color: #d4d1d7; font: 16px/1.7 system-ui, sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover, button:hover { color: white; }
+button { background: none; border: 0; color: inherit; font: inherit; padding: 0; cursor: pointer; }
+header { background: #181719; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+header nav, main { width: var(--width); margin: auto; }
+header nav { display: flex; align-items: center; height: 66px; gap: 28px; font-size: 14px; }
+header img { display: block; width: clamp(102px, 18vw, 148px); }
+header a:first-child { margin-right: auto; }
+header a:not([aria-current]), aside a { color: #b8b4bf; }
+header a:hover, aside a:hover { color: white; }
+main { display: grid; grid-template-columns: 235px minmax(0, 1fr); gap: 6%; align-items: start; }
+aside { position: sticky; top: 67px; padding: 48px 0; max-height: calc(100dvh - 67px); overflow: auto; }
+aside button { display: none; }
+aside nav::before { content: "Documentation"; display: block; color: white; font-weight: 600; margin-bottom: 14px; }
+aside a { display: block; border-left: 1px solid var(--line); padding: 5px 14px; font-size: 14px; }
+aside .level-3 { padding-left: 30px; }
+aside .active { color: var(--accent); border-color: var(--accent); }
+article { min-width: 0; max-width: 760px; padding: 44px 0 28vh; overflow-wrap: anywhere; }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -.035em; color: white; margin: 0; }
+h1 { font-size: clamp(36px, 4vw, 52px); }
+h1 + p { font-size: 18px; max-width: 60ch; }
+h2 { font-size: 28px; border-top: 1px solid var(--line); margin-top: 46px; padding-top: 34px; }
+h3 { margin-top: 32px; font-size: 22px; }
+p { margin: 16px 0; }
+li { margin-bottom: 10px; }
+ul { padding-left: 22px; }
+li::marker { color: var(--accent); }
+code, pre, .demo [role=status] { font-family: var(--mono); font-size: 14px; }
+:not(pre) > code { color: #f7c4cb; background: #2c2227; padding: .1em .32em; border-radius: 4px; }
+.code-bar, .demo { display: flex; align-items: center; padding: 9px 17px; font-size: 13px; border: 1px solid var(--line); }
+.code-bar { margin-top: 20px; color: #a7a4ab; background: #1c1b1e; border-radius: 8px 8px 0 0; font-family: var(--mono); }
+.code-bar button { margin-left: auto; color: #e4dfe7; font: 13px system-ui; }
+pre { margin: 0; padding: 16px; background: #0e0d0f; color: #ecd9ba; overflow-x: auto; border: 1px solid var(--line); border-top: none; border-radius: 0 0 8px 8px; }
+pre:has(+ .demo) { border-radius: 0; }
+.demo { flex-wrap: wrap; padding-block: 12px; gap: 16px; border-top: none; border-radius: 0 0 8px 8px; background: #19181a; }
+.demo button { padding: 5px 20px; background: #d51e39; color: white; border-radius: 5px; font-weight: 600; }
+.demo button:hover { background: #ee2a46; }
+.demo button:disabled { opacity: .65; }
+.demo a { color: white; }
+.demo [role=status]:not(:empty) { width: 100%; white-space: pre-wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.counter__val { margin: 0 15px; }
+.blood-error { color: var(--accent); }
+table { border-collapse: collapse; text-align: left; }
+td, th { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+@media (max-width: 800px) {
+  :root { scroll-padding-top: 108px; }
+  body { font-size: 15px; }
+  main { display: block; }
+  header nav { height: 56px; gap: 14px; font-size: 13px; }
+  aside { top: 57px; max-height: calc(100dvh - 57px); padding: 9px 0; background: #131214; border-bottom: 1px solid var(--line); }
+  aside button { display: flex; width: 100%; justify-content: space-between; }
+  aside button::after { content: "+"; color: var(--accent); }
+  aside button[aria-expanded=true]::after { content: "−"; }
+  aside button[aria-expanded=false] + nav, aside nav::before { display: none; }
+  aside nav { padding-block: 10px; }
+  article { padding-top: 26px; }
+  pre code { font-size: 12px; }
+}

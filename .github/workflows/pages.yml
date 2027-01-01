@@ -1,4 +1,4 @@
-name: Build and deploy Blood Script
+name: Build and deploy Run Blood
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
       - run: pnpm test
       - uses: actions/upload-artifact@v7
         with:
-          name: blood-script
+          name: run-blood
           path: |
             dist/blood.js
             dist/auto.js

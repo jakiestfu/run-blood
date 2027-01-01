@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0a0a">
-  <title>Blood Script — the easiest way to run Blood in the browser</title>
+  <title>Run Blood — the easiest way to run Blood in the browser</title>
   <meta name="description" content="The easiest way to run Blood in the browser. One script tag lets you write Blood directly in HTML. No installation or build step required.">
   <link rel="icon" href="./favicon.svg">
   <link rel="stylesheet" href="./style.css">
@@ -14,22 +14,14 @@
 <body>
   <!-- INK_FILTERS -->
   <main>
-    <h1 aria-label="Blood Script">
-      <svg class="drop" viewBox="354 297.48 316 450.54" aria-hidden="true">
-        <path d="M494.75 307.36A20 20 0 0 1 529.25 307.36L648.24 510A158 158 0 1 1 375.76 510Z"/>
-      </svg>
-      <svg class="word" viewBox="16.267 0 969.97 347.19" aria-hidden="true">
-        <text y="347.19" textLength="1000" lengthAdjust="spacingAndGlyphs" font-size="404">BLOOD</text>
-      </svg>
-      <svg class="word" viewBox="10 0 1040 347.19" aria-hidden="true">
-        <text y="347.19" textLength="1054" lengthAdjust="spacingAndGlyphs" font-size="404">SCRIPT</text>
-      </svg>
+    <h1 aria-label="Run Blood">
+      <img src="./run-blood.svg" alt="Run Blood">
     </h1>
 
     <p class="lead">
       the <em class="stamp">easiest way</em> to run <a class="stamp" href="https://blood-lang.org/">Blood</a> in the browser.<br>
-      <em class="stamp">one script tag</em> lets you write Blood directly in HTML.<br>
-      no install. no build step. your code runs <em class="stamp">locally</em>.
+      an unofficial <em class="stamp">runtime and loader</em> for Blood and <a class="stamp" href="https://github.com/anomalyco/blood-web">Blood Web</a>.<br>
+      one script tag. no build step. your code runs locally.
     </p>
 
     <section aria-label="Live example">
@@ -38,7 +30,7 @@
         <button type="button" aria-label="Copy HTML example">copy</button>
       </div>
       <pre><code><span class="tag">&lt;script</span> type=<span class="string">"module"</span>
-  src=<span class="string">"https://jakiestfu.github.io/blood-script/auto.js"</span><span class="tag">&gt;&lt;/script&gt;</span>
+  src=<span class="string">"https://jakiestfu.github.io/run-blood/auto.js"</span><span class="tag">&gt;&lt;/script&gt;</span>
 
 <span class="tag">&lt;body&gt;</span>
 <span class="tag">&lt;script</span> type=<span class="string">"text/blood"</span><span class="tag">&gt;</span>
@@ -54,10 +46,12 @@
     </section>
 
     <footer>
-      <a class="play" href="./playground/">playground →</a>
-      <a href="https://github.com/jakiestfu/blood-script">github ↗</a>
-      <a href="./blood.js" download>download blood.js ↓</a>
-      <span>unofficial · <a href="https://github.com/jakiestfu/blood-script/blob/main/LICENSE">MIT</a></span>
+      <a class="play" href="./repl/">REPL</a>
+      <a href="./docs/">Docs</a>
+      <a href="https://github.com/jakiestfu/run-blood">GitHub</a>
+      <a href="https://www.npmjs.com/package/run-blood">npm</a>
+      <a href="./blood.js" download>Download</a>
+      <span>unofficial · <a href="https://github.com/jakiestfu/run-blood/blob/main/LICENSE">MIT</a></span>
     </footer>
   </main>
 </body>

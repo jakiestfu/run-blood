@@ -39,8 +39,7 @@ main {
 }
 h1, p, pre { margin: 0; }
 h1 { display: flex; height: var(--bs-cap); gap: calc(var(--bs-cap) * .20); }
-h1 svg { height: 100%; width: auto; overflow: visible; fill: var(--bs-red); filter: url(#bs-ink); }
-.word { font-family: Anton, Impact, sans-serif; font-weight: 400; }
+h1 img { height: 100%; width: auto; }
 a, button { color: inherit; text-decoration: none; }
 a:hover, button:hover { color: #fff; }
 .stamp {
@@ -69,8 +68,7 @@ a.stamp:hover::before { background: #f23652; }
 .bar, footer { display: flex; gap: 2.5ch; color: #a09a9b; }
 .bar { margin-bottom: .65em; }
 button { background: none; font: inherit; border: 0; padding: 0; cursor: pointer; }
-button::before { content: "[ "; }
-button::after { content: " ]"; }
+button { color: #f4697e; }
 section, pre { min-width: 0; }
 pre, code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre:has(code) { font-size: .9em; }

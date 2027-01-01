@@ -1,6 +1,7 @@
 import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { extractSource, webRoot } from "./engine.ts";
+import { guide } from "./docs.ts";
 
 const output = "dist/site";
 const assets = ".cache/site";
@@ -26,12 +27,17 @@ await copyFile("site/style.css", output + "/style.css");
 const builder = await readFile(assets + "/site/builder/main.blood", "utf8");
 const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
 if (!filters) throw Error("Upstream ink filters missing");
-await mkdir(output + "/playground", { recursive: true });
-await copyFile("docs/assets/blood-script.svg", output + "/blood-script.svg");
-for (const [path, script] of [["", "site"], ["playground/", "playground"]]) {
-  const html = await readFile("site/" + path + "index.html", "utf8");
+await copyFile("docs/assets/run-blood.svg", output + "/run-blood.svg");
+for (const [path, script] of [["", "site"], ["repl/", "repl"], ["docs/", "docs"]]) {
+  await mkdir(output + "/" + path, { recursive: true });
+  let html = await readFile("site/" + path + "index.html", "utf8");
+  if (script === "docs") {
+    const { article, links } = await guide();
+    html = html.replace("<!-- LINKS -->", () => links).replace("<!-- GUIDE -->", () => article);
+    await copyFile("site/docs/style.css", output + "/docs/style.css");
+  }
   await writeFile(output + "/" + path + "index.html", html.replace("<!-- INK_FILTERS -->", JSON.parse(filters[1])));
-  const webExample = path ? {
+  const webExample = script === "repl" ? {
     banner: { js: "/*!\n" + await readFile(output + "/BLOOD-WEB-LICENSE.txt", "utf8") + "\n*/" },
     define: {
       COUNTER_SOURCE: JSON.stringify(await readFile(output + "/counter.blood", "utf8")),

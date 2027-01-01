@@ -1,4 +1,5 @@
 import { showError, showTests } from "./display.js";
+import { isWebApp } from "./entry.js";
 import type { BloodRuntime } from "./index.js";
 
 async function fetchSource(url: URL, filename: string) {
@@ -9,8 +10,8 @@ async function fetchSource(url: URL, filename: string) {
   return response.text();
 }
 
-function defaultOutput(tag: HTMLScriptElement) {
-  const target = document.createElement("pre");
+function defaultOutput(tag: HTMLScriptElement, element: "pre" | "div" = "pre") {
+  const target = document.createElement(element);
   target.className = "blood-output";
   target.setAttribute("aria-live", "polite");
   if (document.head.contains(tag)) document.body.append(target);
@@ -46,21 +47,25 @@ export function install(runtime: BloodRuntime) {
       try {
         if (src !== null && (!src.trim() || tag.text.trim())) throw Error("Use either src or inline Blood source.");
         const url = src ? new URL(src, document.baseURI) : null;
-        const load = () => url ? fetchSource(url, filename) : tag.text;
         const pkg = tag.getAttribute("data-package");
         if (pkg !== null && pkg !== "blood-web") throw Error(`Unknown Blood package: ${pkg}`);
+        const selector = tag.getAttribute("data-mount");
+        const mount = pkg || selector !== null;
+        const compiled = url && /\.wasm$/i.test(url.pathname);
+        const textOnly = library || testing || tag.hasAttribute("data-output");
+        if ((mount || compiled) && textOnly) {
+          throw Error("A Blood Web app cannot be a library, test or text output.");
+        }
+        if (library && testing) throw Error("Choose either data-library or data-test.");
+        if (!library && tag.hasAttribute("data-output")) target = outputFor(tag);
         if (missing !== undefined && !library) {
-          if (!pkg) target = outputFor(tag);
           throw Error(`Missing Blood library: ${missing}`);
         }
-        if (pkg === "blood-web") {
-          if (library || testing || tag.hasAttribute("data-output")) {
-            throw Error("Use data-mount alone with the Blood Web package.");
-          }
-          const selector = tag.getAttribute("data-mount");
-          const root = selector && document.querySelector(selector);
+        const source = compiled ? url : url ? await fetchSource(url, filename) : tag.text;
+        if (mount || source instanceof URL || (!textOnly && isWebApp(source))) {
+          const root = selector === null ? defaultOutput(tag, "div") : document.querySelector(selector);
           if (!(root instanceof HTMLElement)) throw Error("Expected data-mount to select a Blood Web container.");
-          const source = url && /\.wasm$/i.test(url.pathname) ? url : await load();
+          if (selector === null) target = root;
           const island = await runtime.mount(root, source, {
             filename, libraries, name: tag.dataset.name,
             onError(error) {
@@ -71,17 +76,15 @@ export function install(runtime: BloodRuntime) {
           emit("blood:mount", island);
           continue;
         }
-        if (tag.hasAttribute("data-mount")) throw Error('Use data-package="blood-web" with data-mount.');
-        if (library && testing) throw Error("Choose either data-library or data-test.");
         if (library) {
-          libraries[filename] = await load();
+          libraries[filename] = source;
           continue;
         }
-        target = outputFor(tag);
+        target ??= defaultOutput(tag);
         target.classList.remove("blood-error");
         target.classList.toggle("blood-tests", testing);
         target.textContent = "Running…";
-        const result = await (testing ? runtime.test : runtime.run)(await load(), { filename, libraries });
+        const result = await (testing ? runtime.test : runtime.run)(source, { filename, libraries });
         if (typeof result === "string") target.textContent = result;
         else showTests(target, result);
         emit("blood:result", result);
@@ -93,7 +96,7 @@ export function install(runtime: BloodRuntime) {
       }
     }
   }
-  window.BloodInline = Object.freeze(runtime);
+  window.RunBlood = window.BloodInline = Object.freeze(runtime);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
 }

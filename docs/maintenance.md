@@ -1,6 +1,6 @@
-# Maintaining Blood Script
+# Maintaining Run Blood
 
-[User guide](README.md) · [Feature checklist](../README.md#feature-matrix)
+[User guide](https://jakiestfu.github.io/run-blood/docs/) · [Feature checklist](../README.md#feature-matrix)
 
 ## Building the evaluator
 
@@ -67,7 +67,7 @@ our preview adapter in the optional `blood-web.js` module.
 When updating Blood Web, verify the workspace toolchain, archive checksum,
 View and ButtonOptions signatures, OpBuffer calls and event envelope. Test
 both islands in [the example](../examples/web/) and change the increment
-in the playground to check that edits execute locally.
+in the REPL to check that edits execute locally.
 
 ## Updating Blood
 
@@ -92,9 +92,12 @@ compiler. Never include both loaders on the same page.
 
 ### npm setup
 
-The npm package is `run-blood`. The GitHub project and Pages path remain
-`jakiestfu/blood-script`. Keep the original 0.1.0 GitHub archive intact
-so older versioned script URLs continue working.
+The npm package is `run-blood`. The GitHub project is `jakiestfu/run-blood`.
+Keep the original 0.1.0 GitHub archive intact for the versioned loader.
+The repository rename moved the Pages base URL to
+`https://jakiestfu.github.io/run-blood/`. Update existing embeds to use
+that base and replace the old editor path with `repl/`, keeping the URL
+query and fragment.
 
 The [Publish to npm workflow](../.github/workflows/publish.yml) uses
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
@@ -103,7 +106,7 @@ trust relationship with `npm trust list run-blood`. To set it up if missing,
 use the [npm CLI](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
 
 ```sh
-npm trust github run-blood --repo jakiestfu/blood-script --file publish.yml --allow-publish
+npm trust github run-blood --repo jakiestfu/run-blood --file publish.yml --allow-publish
 ```
 
 Never put an npm token in Git. The workflow requests a short-lived identity
@@ -112,7 +115,7 @@ the trusted publisher on npm.
 
 ### Stable releases
 
-Update the package version and pinned URLs in the [guide](README.md).
+Update the package version and check the release notes in the [MDX guide](../site/docs/guide.mdx).
 Run the build and tests above on the release commit. Upload exactly one
 package archive with each stable release.
 
@@ -135,17 +138,21 @@ Check the GitHub release download and versioned loader in a clean browser.
 
 ## GitHub Pages
 
-`pnpm build:site` assembles the landing page and [playground](../site/playground/)
-in `dist/site/`. Both use the lightweight loader. Copied HTML points at the
+`pnpm build:site` assembles the homepage, [REPL](../site/repl/) and
+[MDX guide](../site/docs/guide.mdx) in `dist/site/`. All three use the lightweight loader.
+[scripts/docs.ts](../scripts/docs.ts) evaluates the repository's trusted MDX at build
+time with Preact and emits static HTML. Keep each `<Demo />` directly after
+the HTML block it runs. The browser uses Run Blood to execute those examples.
+Only trusted project files should be evaluated as MDX. Copied HTML points at the
 public loader. The root assets track main. During deployment the workflow
 also unpacks stable GitHub release tarballs into versioned directories
-such as `/blood-script/v0.1.1/`. Never replace a published release asset.
+such as `/run-blood/v0.1.0/`. Never replace a published release asset.
 
-Tailwind scans only the playground HTML and compiles the playground
+Tailwind scans only the REPL HTML and compiles the REPL
 stylesheet during `pnpm build:site`. The landing page has its own stylesheet.
 Neither Tailwind nor the site's CSS ships in the runtime package.
 
-The playground handles `?embed` and the full editor in the same entry point.
+The REPL handles `?embed` and the full editor in the same entry point.
 Keep example IDs stable. Only built-in examples run automatically. A
 `source` fragment takes priority over `example`, even in an iframe. Test
 old links without a filename and links containing Unicode or HTML delimiters.
@@ -157,6 +164,6 @@ font licenses alongside the page. Keep those files with the site.
 
 The Pages workflow builds and tests the runtime on pushes to main, archives
 the runtime and deploys only the site directory. See the
-[workflow runs](https://github.com/jakiestfu/blood-script/actions/workflows/pages.yml).
+[workflow runs](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml).
 The README hero is a screenshot of the built page at 840 × 690 CSS
 pixels, captured at 2× after the fonts and live example have loaded.

@@ -40,7 +40,7 @@ test("ESM is inert, validates before loading, retries a failed fetch and shares 
   });
   const errors = await page.evaluate(async () => {
     const { run } = await import("/dist/index.js");
-    if (window.BloodInline) throw Error("Unexpected auto-install");
+    if (window.RunBlood) throw Error("Unexpected auto-install");
     return Promise.all([null, "  ", "a\0b", "é".repeat(32769)].map(source =>
       run(source as string).catch((error: Error) => error.message)
     ));
@@ -57,7 +57,7 @@ test("ESM is inert, validates before loading, retries a failed fetch and shares 
     const { run } = await import("/dist/index.js");
     const values = await Promise.all([run(source), run(source.replace("6 * 7", "3"))]);
     await import("/dist/auto.js");
-    return [window.BloodInline.run === run, ...values];
+    return [window.RunBlood.run === run, ...values];
   }, source);
   assert.deepEqual(results, [true, "42", "3"]);
   assert.equal(requests, 2);
@@ -72,7 +72,7 @@ test("the Vite example resolves the separate compiler in a production build", as
 test("standalone works without a compiler request and keeps the original API", async t => {
   const page = await openPage(t, "examples/standalone/index.html");
   assert.deepEqual(await outputs(page, 1), ["Hello from Blood!"]);
-  assert.equal(await page.evaluate(() => window.BloodInline.run(
+  assert.equal(await page.evaluate(() => window.RunBlood.run(
     'namespace unicode\npub fn main() -> str { "café" }'
   )), "café");
   const files = await page.evaluate(() =>
@@ -163,7 +163,7 @@ pub fn add(a: i64, b: i64) -> i64 {
   assert.equal(await page.locator("mark").first().textContent(), '"é<em>"');
   assert.equal(await page.locator("em").count(), 0);
   const parse = await page.evaluate(() =>
-    window.BloodInline.run("namespace app\npub fn main() -> i64 { 1", { filename: "app.blood" })
+    window.RunBlood.run("namespace app\npub fn main() -> i64 { 1", { filename: "app.blood" })
       .catch((error: Error) => error.message));
   assert.match(parse, /^app\.blood:2:22\n.*unclosed_delimiter/);
 });
@@ -218,8 +218,8 @@ test("ESM supports shared namespaces, independent native verdicts and library he
   assert.deepEqual(JSON.parse(strings), ["café", 'a"b', "one\ntwo", "hihi"]);
 });
 
-test("playground examples, editing, tests, sharing, HTML export and download", async t => {
-  const page = await openPage(t, "dist/site/playground/index.html");
+test("repl examples, editing, tests, sharing, HTML export and download", async t => {
+  const page = await openPage(t, "dist/site/repl/index.html");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const waitFor = async (part: string) => {
     await page.waitForFunction(part => document.querySelector("#output")!.textContent.includes(part), part);
@@ -355,8 +355,8 @@ test("aborting an active worker terminates it and a subsequent run succeeds", as
   assert.deepEqual(results, ["AbortError", 1, "42"]);
 });
 
-test("playground opens local files paused, selects diagnostic ranges, stops and reruns", async t => {
-  const page = await openPage(t, "dist/site/playground/index.html");
+test("repl opens local files paused, selects diagnostic ranges, stops and reruns", async t => {
+  const page = await openPage(t, "dist/site/repl/index.html");
   await page.waitForFunction(() => document.querySelector("#output")!.textContent.includes("Hello from Blood!"));
   const source = 'namespace demo\n' + '// café 💧\n'.repeat(32) + 'pub fn main() -> i64 { "érr" }';
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.click("#open")]);
@@ -459,8 +459,8 @@ test("ESM mount skips the evaluator for Wasm and cleans up compiled and source i
   assert.deepEqual(result.slice(2), [0, false]);
 });
 
-test("Web playground runs edited Blood, supports stop and exports a working HTML mount", async t => {
-  const page = await openPage(t, "dist/site/playground/index.html#example=counter");
+test("Web repl runs edited Blood, supports stop and exports a working HTML mount", async t => {
+  const page = await openPage(t, "dist/site/repl/index.html#example=counter");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.waitForSelector("#output .counter");
   const updated = (await page.inputValue("#source")).replace("+= 1i64", "+= 9i64");
@@ -472,7 +472,7 @@ test("Web playground runs edited Blood, supports stop and exports a working HTML
   await page.click("#copy");
   await page.waitForSelector("#notice:text('HTML copied')");
   const html = await page.evaluate(() => navigator.clipboard.readText());
-  assert.ok(html.includes('data-package="blood-web" data-mount="#app"'));
+  assert.ok(html.includes('data-mount="#app"'));
   await page.click("#share");
   await page.waitForSelector("#notice:text('Link copied')");
   assert.equal(page.url(), await page.evaluate(() => navigator.clipboard.readText()));
@@ -489,7 +489,7 @@ test("Web playground runs edited Blood, supports stop and exports a working HTML
 });
 
 async function serveLoader(page: Page) {
-  await page.route("https://jakiestfu.github.io/blood-script/**", route => {
+  await page.route("https://jakiestfu.github.io/run-blood/**", route => {
     const file = new URL(route.request().url()).pathname.split("/").pop();
     return route.fulfill({ path: "dist/site/" + file, headers: { "Access-Control-Allow-Origin": "*" } });
   });
@@ -500,25 +500,25 @@ test("cross-origin module loader skips the compiler for Wasm and shares it for s
   await serveLoader(page);
   const files: string[] = [];
   page.on("request", req => files.push(new URL(req.url()).pathname.split("/").pop()!));
-  const base = "https://jakiestfu.github.io/blood-script/v0.1.0/";
+  const base = "https://jakiestfu.github.io/run-blood/";
   await page.route("https://example.test/native", route => route.fulfill({
     contentType: "text/html", body: `<!doctype html>
       <script type="module" src="${base}auto.js"></script>
       <div id="app"></div>
-      <script type="text/blood" data-package="blood-web" data-mount="#app" src="/dist/site/counter.wasm"></script>`
+      <script type="text/blood" data-mount="#app" src="/dist/site/counter.wasm"></script>`
   }));
   await page.goto("https://example.test/native");
   await page.getByRole("button", { name: "Increment" }).click();
   await page.waitForSelector(".counter__val:text('1')");
   assert.deepEqual(files, ["native", "auto.js", "index.js", "blood-web.js", "counter.wasm"]);
   const values = await page.evaluate(() => Promise.all([1, 2].map(i =>
-    window.BloodInline.run(`namespace demo\npub fn main() -> i64 { ${i} }`))));
+    window.RunBlood.run(`namespace demo\npub fn main() -> i64 { ${i} }`))));
   assert.deepEqual(values, ["1", "2"]);
   assert.equal(files.filter(file => file === "compiler.wasm.gz").length, 1);
 });
 
 test("embeds run built-in examples and keep shared edits paused until Run", async t => {
-  const page = await openPage(t, "dist/site/playground/index.html#example=counter");
+  const page = await openPage(t, "dist/site/repl/index.html#example=counter");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.waitForSelector("#output .counter");
   const embed = async () => {
@@ -556,8 +556,8 @@ test("embeds run built-in examples and keep shared edits paused until Run", asyn
   assert.equal(await page.inputValue("#source"), edited + "!");
 });
 
-test("playground fills the viewport and resizes both pane layouts", async t => {
-  const page = await openPage(t, "dist/site/playground/index.html");
+test("repl fills the viewport and resizes both pane layouts", async t => {
+  const page = await openPage(t, "dist/site/repl/index.html");
   await page.waitForSelector("#output:text('Hello from Blood!')");
   const divider = page.getByRole("separator");
   for (const [width, height] of [[1120, 720], [320, 650]]) {
@@ -576,4 +576,56 @@ test("playground fills the viewport and resizes both pane layouts", async t => {
     await divider.dblclick();
     assert.equal(await divider.getAttribute("aria-valuenow"), "55");
   }
+});
+
+test("plain tags auto-mount Web apps while strings, comments and main skip the renderer", async t => {
+  const page = await openPage(t, "empty.html");
+  await page.route("https://example.test/plain", r => r.fulfill({ contentType: "text/html", body: `<!doctype html>
+    <script type="module" src="/dist/auto.js"></script><body>
+    <script type="text/blood">namespace example
+      // pub fn app() -> web.App<State, Msg, Props>
+      pub fn main() -> str { "fn app() -> web.App<" }
+    </script>` }));
+  await page.goto("https://example.test/plain");
+  assert.deepEqual(await outputs(page, 1), ["fn app() -> web.App<"]);
+  assert.equal(await page.evaluate(() => window.RunBlood === window.BloodInline), true);
+  const webLoads = () => page.evaluate(() => performance.getEntriesByType("resource")
+    .filter(r => r.name.endsWith("/blood-web.js")).length);
+  assert.equal(await webLoads(), 0);
+  const { readFile } = await import("node:fs/promises");
+  const score = await readFile("examples/web/score.blood", "utf8");
+  await page.route("https://example.test/auto", r => r.fulfill({ contentType: "text/html", body: `<!doctype html>
+    <script type="module" src="/dist/auto.js"></script><body>
+    <script type="text/blood">${score}</script>
+    <script type="text/blood" src="/dist/site/counter.blood"></script>
+    <script type="text/blood" src="/dist/site/counter.wasm"></script>
+    <div id="legacy"></div>
+    <script type="text/blood" data-package="blood-web" data-mount="#legacy">${score}</script>` }));
+  await page.goto("https://example.test/auto");
+  await page.waitForFunction(() => document.querySelectorAll("[data-bw-hydrated]").length === 4);
+  await page.locator(".blood-output").first().getByText("+5").click();
+  await page.waitForSelector(".points:text('Score: 15')");
+  assert.equal(await webLoads(), 1);
+});
+
+test("the MDX guide uses Run Blood on demand for examples, tests and the official counter", async t => {
+  const page = await openPage(t, "dist/site/docs/index.html");
+  const calls = () => page.evaluate(() => performance.getEntriesByType("resource")
+    .filter(r => /compiler\.wasm\.gz|blood-web\.js/.test(r.name)).length);
+  assert.equal(await calls(), 0);
+  assert.equal(await page.locator("aside nav a").count(), await page.locator("article :is(h2,h3)").count());
+  const demo = (mode: string) => page.locator(`[data-mode="${mode}"]`);
+  await demo("run").getByText("Run", {exact:true}).click();
+  await demo("run").getByText("Hello from Blood!", {exact:true}).waitFor();
+  await demo("test").getByText("Run tests").click();
+  await demo("test").getByText(/2 passed/).waitFor();
+  assert.equal(await calls(), 1);
+  await demo("web").getByText("Run", {exact:true}).click();
+  await demo("web").getByRole("button", { name: "Increment" }).click();
+  await demo("web").locator(".counter__val:text('1')").waitFor();
+  assert.equal(await calls(), 2);
+  await demo("web").getByText("Stop", {exact:true}).click();
+  assert.equal(await demo("web").locator(".counter").count(), 0);
+  const link = await demo("run").getByRole("link").getAttribute("href");
+  assert.ok(link?.includes("repl/") && decodeURIComponent(link).includes("namespace"));
 });
