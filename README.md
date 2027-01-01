@@ -2,7 +2,7 @@
 
 <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/run-blood.svg" alt="Run Blood" width="360"></a>
 
-**Compile and run Blood in your browser.**
+**The easiest way to run Blood in the browser.**
 
 [![npm version](https://img.shields.io/npm/v/run-blood?style=flat-square&color=dc1f3a)](https://www.npmjs.com/package/run-blood)
 [![Blood 0.0.30](https://img.shields.io/badge/Blood-v0.0.30-dc1f3a?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.30)
