@@ -14,20 +14,28 @@ const output = document.querySelector<HTMLElement>("#output")!;
 const status = document.querySelector("#status")!;
 const notice = document.querySelector("#notice")!;
 const expand = document.querySelector<HTMLAnchorElement>("#expand")!;
-const embedded = new URLSearchParams(location.search).has("embed");
+const query = new URLSearchParams(location.search);
+const embedded = query.has("embed");
+const layout = embedded ? query.get("layout") : null;
+source.readOnly = embedded && query.has("readonly");
+document.body.classList.toggle("readonly", source.readOnly);
 document.body.classList.toggle("embedded", embedded);
 
 const workspace = document.querySelector<HTMLElement>(".workspace")!;
 const divider = document.querySelector<HTMLElement>('[role="separator"]')!;
-const stacked = matchMedia("(width < 48rem)");
+const stacked = matchMedia(layout === "stacked" ? "all" : layout === "columns" ? "not all" : "(width < 48rem)");
+function resetSplit() {
+  workspace.classList.toggle("stacked", stacked.matches);
+  resize(55);
+}
 function resize(percent: number) {
   const split = Math.max(20, Math.min(80, Math.round(percent)));
   workspace.style.setProperty("--split", split + "%");
   divider.setAttribute("aria-valuenow", String(split));
   divider.setAttribute("aria-orientation", stacked.matches ? "horizontal" : "vertical");
 }
-resize(55);
-stacked.addEventListener("change", () => resize(55));
+resetSplit();
+stacked.addEventListener("change", resetSplit);
 divider.addEventListener("pointerdown", event => {
   event.preventDefault();
   divider.setPointerCapture(event.pointerId);
@@ -180,7 +188,10 @@ function selectFile(index: number) {
     if (i === selected) tab.id = "filename";
     if (!i && files.length > 1) tab.dataset.entry = "";
     tab.title = (i ? "Library" : "Entry point") + " · " + (i === selected ? "File settings" : "Switch file");
-    tab.onclick = () => i === selected ? fileDialog("edit") : selectFile(i);
+    tab.onclick = () => {
+      if (i !== selected) selectFile(i);
+      else if (!source.readOnly) fileDialog("edit");
+    };
     return tab;
   }));
   tabs.children[index].scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -302,7 +313,7 @@ source.addEventListener("dragover", event => {
   if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
 });
 source.addEventListener("drop", event => {
-  if (!event.dataTransfer?.files.length) return;
+  if (source.readOnly || !event.dataTransfer?.files.length) return;
   event.preventDefault();
   localFiles(event.dataTransfer.files);
 });
@@ -367,16 +378,44 @@ document.querySelector("#share")!.addEventListener("click", () => {
   history.replaceState(null, "", url);
   void copy(url.href, "Link copied. Anyone with the link can read your code.");
 });
+const embedDialog = document.querySelector<HTMLDialogElement>("#embed-options")!;
+const embedForm = embedDialog.querySelector("form")!;
+const embedLayout = embedForm.querySelector("select")!;
+const paused = embedForm.querySelector<HTMLInputElement>("[name=paused]")!;
+const readOnly = embedForm.querySelector<HTMLInputElement>("[name=readonly]")!;
+function updateEmbedOptions() {
+  readOnly.disabled = embedLayout.value === "output";
+}
+embedLayout.onchange = updateEmbedOptions;
+embedForm.querySelector("button")!.onclick = () => embedDialog.close();
 document.querySelector("#embed")!.addEventListener("click", () => {
   try { checkFiles(files, true); }
   catch (error) { notice.textContent = (error as Error).message; return; }
+  const custom = !shareURL().hash.startsWith("#example=");
+  embedForm.reset();
+  paused.checked = paused.disabled = custom;
+  embedLayout.querySelector<HTMLOptionElement>("[value=output]")!.disabled = custom;
+  embedForm.querySelector("p")!.textContent = custom
+    ? "Readers see your source and press Run to start. Anyone with the iframe can read the code."
+    : "This example runs in the reader’s browser. Responsive layout stacks the panes on small screens.";
+  updateEmbedOptions();
+  embedDialog.showModal();
+});
+embedForm.onsubmit = event => {
+  event.preventDefault();
+  const url = shareURL(true);
+  if (embedLayout.value !== "auto") url.searchParams.set("layout", embedLayout.value);
+  if (readOnly.checked && !readOnly.disabled) url.searchParams.set("readonly", "1");
+  if (paused.checked && !paused.disabled) url.searchParams.set("paused", "1");
+  const height = embedForm.querySelector<HTMLInputElement>("[name=height]")!.valueAsNumber;
   const frame = document.createElement("iframe");
   frame.title = "Run Blood REPL";
   frame.loading = "lazy";
-  frame.style.cssText = "width:100%;height:480px;border:0";
-  frame.src = shareURL(true).href;
+  frame.style.cssText = `width:100%;height:${height}px;border:0`;
+  frame.src = url.href;
+  embedDialog.close();
   void copy(frame.outerHTML, "Embed copied. Paste the iframe into your page.");
-});
+};
 document.querySelector("#copy")!.addEventListener("click", () => {
   // Don't allow source to break out of the HTML raw-text element.
   if (files.some(([, text]) => /<\/?script\b|<!--/i.test(text))) {
@@ -407,13 +446,16 @@ document.querySelector("#download")!.addEventListener("click", () => {
 
 function openLink() {
   const params = new URLSearchParams(location.hash.slice(1));
+  const custom = params.has("source") || params.has("github");
+  // Shared programs must remain visible for review before execution.
+  document.body.classList.toggle("output-only", layout === "output" && !custom);
   if (!params.has("source") && params.has("github")) {
     void openProject(() => githubFiles(params.get("github")!), "GitHub");
     return;
   }
   if (!params.has("source")) {
     example.selectedIndex = Math.max(0, examples.findIndex(item => item.id === params.get("example")));
-    live.checked = true;
+    live.checked = !(embedded && query.has("paused"));
     return loadExample();
   }
   const selected = params.get("mode");

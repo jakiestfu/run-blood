@@ -34,19 +34,26 @@ Paste this into an HTML page to display **42**.
 </script>
 ```
 
+To put a compiled Blood Web component on a page, use the [versioned loader](https://jakiestfu.github.io/run-blood/docs/#blood-app).
+
+```html
+<script type="module" src="https://jakiestfu.github.io/run-blood/v0.2.0/auto.js"></script>
+<blood-app src="https://jakiestfu.github.io/run-blood/counter.wasm" start="10"></blood-app>
+```
+
 | Entry point | What you get |
 | --- | --- |
 | [Hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start) | Follows `main`. Includes the [new APIs](https://jakiestfu.github.io/run-blood/docs/#check-source-without-running-it) for checking, diagnostics, file loading, preloading and projects. |
-| [npm](https://www.npmjs.com/package/run-blood) | `npm install run-blood` for bundlers. Version 0.1.2 adds automatic Blood Web detection and the `RunBlood` global. |
+| [npm](https://www.npmjs.com/package/run-blood) | `npm install run-blood` for bundlers. Version 0.2.0 includes the project, compiler, highlighting and JSON APIs. |
 | [Self-hosted build](https://jakiestfu.github.io/run-blood/docs/#build-for-a-public-site) | Serve the module loader and its assets, or use the standalone script with the compiler included. |
 
 ## Packages
 
 | Workspace package | Purpose |
 | --- | --- |
-| [`run-blood`](packages/run-blood/) | Browser runtime and TypeScript API. npm 0.1.2 exports `run`, `test` and `mount`. The new APIs are available on `main` and the hosted site. |
+| [`run-blood`](packages/run-blood/) | Browser runtime and TypeScript API. Use named imports or `run-blood/auto` for script tags and `<blood-app>`. |
 | [`@run-blood/shiki`](packages/shiki/) | Private build tool for highlighting Blood files and `text/blood` blocks inside HTML in the [MDX guide](site/docs/guide.mdx) and the optional browser highlighter. |
-| [Run Blood for HTML](packages/vscode/) | [Download the VSIX](https://github.com/jakiestfu/run-blood/releases/download/v0.1.2/run-blood-html-0.1.2.vsix) for syntax highlighting in VS Code. |
+| [Run Blood for HTML](packages/vscode/) | [Download the VSIX](https://github.com/jakiestfu/run-blood/releases/download/v0.2.0/run-blood-html-0.2.0.vsix) for syntax highlighting in VS Code. |
 
 ## Feature matrix
 
@@ -60,6 +67,7 @@ This tracks the hosted build. Unchecked items are gaps in browser support.
 - [x] Check source without running it and collect diagnostics across files
 - [x] Preload the compiler, run a URL and manage editable projects from JavaScript
 - [x] Scan dynamically inserted scripts and read JSON results in JavaScript
+- [x] Configure playground layout, editor access, height and startup behavior
 - [x] Highlight Blood and HTML on demand with Shiki
 - [x] Connect an external formatter
 - [ ] Built-in formatting from Blood
@@ -86,12 +94,15 @@ This tracks the hosted build. Unchecked items are gaps in browser support.
 ### Precompiled Blood
 
 - [x] Run a trusted [WASI command](https://jakiestfu.github.io/run-blood/docs/#run-a-precompiled-command) with text input and output
+- [x] Exchange JSON with compiled commands using `runWasmJSON`
 - [x] Use Blood's JSON decoder, maps and sets in [compiled code](examples/wasm/)
 - [ ] General-purpose WASI environment
 
 ### Running Blood Web
 
 - [x] Mount and unmount trusted, precompiled v4 Wasm islands
+- [x] Mount `<blood-app>` on insertion, remount on prop changes and clean up on removal
+- [x] Pass HTML attributes or JSON to compiled islands that export `rb_props`
 - [x] Pass encoded props and preload Blood Web's network, host and motion features
 - [x] Preview editable `web.App.from` components with default props
 - [x] Render text, containers and buttons with stateful click handlers

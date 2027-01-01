@@ -83,6 +83,29 @@
         </div>
       </form>
     </dialog>
+    <dialog id="embed-options" aria-labelledby="embed-title" class="m-auto w-96 max-w-[92vw] rounded-xl border border-line bg-panel p-5 shadow-xl backdrop:bg-black/60">
+      <form class="flex flex-col gap-4 text-stone-100">
+        <h2 id="embed-title" class="text-lg font-semibold">Embed playground</h2>
+        <label class="grid gap-2">Layout
+          <select name="layout">
+            <option value="auto">Responsive</option>
+            <option value="stacked">Editor above output</option>
+            <option value="columns">Side by side</option>
+            <option value="output">Output only</option>
+          </select>
+        </label>
+        <label class="flex items-center justify-between">Height in pixels
+          <input name="height" type="number" min="240" max="2000" value="480" required class="w-24 rounded border border-line bg-canvas px-3 py-2">
+        </label>
+        <label class="flex items-center gap-2"><input type="checkbox" name="readonly">Read-only editor</label>
+        <label class="flex items-center gap-2"><input type="checkbox" name="paused">Start paused</label>
+        <p class="text-xs leading-5 text-muted"></p>
+        <div class="mt-1 flex items-center justify-end gap-5">
+          <button type="button" class="text-muted">Cancel</button>
+          <button type="submit" class="rounded-md bg-crimson px-4 py-2 font-semibold">Copy iframe</button>
+        </div>
+      </form>
+    </dialog>
   </main>
 </body>
 </html>

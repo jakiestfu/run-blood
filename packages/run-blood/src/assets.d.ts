@@ -5,6 +5,12 @@ declare module "*.wasm.gz" {
 
 declare module "blood-web/core" {
   interface Runtime {
+    ex?: {
+      memory: WebAssembly.Memory;
+      blood_alloc(size: number, align: number): number;
+      blood_free(ptr: number, size: number): void;
+      rb_props?(input: number, size: number, out: number, capacity: number): bigint;
+    };
     call(op: number, id: number, input: Uint8Array): Uint8Array;
   }
   export function hexToBytes(hex: string): Uint8Array;

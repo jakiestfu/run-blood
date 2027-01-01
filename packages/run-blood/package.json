@@ -1,6 +1,6 @@
 {
   "name": "run-blood",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "The easiest way to run Blood in the browser.",
   "homepage": "https://jakiestfu.github.io/run-blood/",
   "bugs": "https://github.com/jakiestfu/run-blood/issues",
@@ -31,6 +31,7 @@
     "./dist/auto.js"
   ],
   "files": [
+    "compiler/props.blood",
     "dist/index.js",
     "dist/blood-web.js",
     "dist/highlight.js",

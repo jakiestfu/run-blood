@@ -29,12 +29,14 @@ The first script loads Run Blood. The second contains your program.
 
 <Demo />
 
-The module loader (`auto.js` and `index.js`, about 13 KiB combined) loads
+The module loader (`auto.js` and `index.js`, about 16 KiB combined) loads
 the compressed evaluator on the first source run, check, test, Web preview
 or explicit `preload()`.
 A page with only compiled islands skips the evaluator entirely. The
 [unversioned loader](https://jakiestfu.github.io/run-blood/auto.js)
-tracks the latest Pages deployment. For a single script with the compiler
+tracks the latest Pages deployment. Pin `https://jakiestfu.github.io/run-blood/v0.2.0/auto.js`
+for a stable release, or use `v0.2.0/index.js` for named imports.
+For a single script with the compiler
 built in, use [the standalone bundle](#build-for-a-public-site).
 
 ## REPL and embeds
@@ -82,7 +84,9 @@ can read it, including the filename. Keep secrets out of shared links and
 embeds. Some chat apps truncate long links. Use **Download .blood** for
 larger examples.
 
-**Embed** copies an editable iframe for a blog post or documentation page.
+**Embed** opens an iframe builder for a blog post or documentation page.
+Choose a layout, set the height in pixels, optionally lock the editor or
+pause execution, then click **Copy iframe**.
 The iframe loads the same REPL in a compact layout. **Open REPL**
 carries the current edits into a full tab. **Copy HTML** instead generates
 a page that runs the program without an editor.
@@ -93,7 +97,14 @@ a page that runs the program without an editor.
   src="https://jakiestfu.github.io/run-blood/repl/?embed#example=counter"></iframe>
 ```
 
-Built-in examples run on load. Custom links and embeds start paused so the
+For hand-written iframes, use `?embed` with optional query parameters
+before the fragment. The layout defaults to responsive. Use
+`layout=columns`, `layout=stacked` or `layout=output` to override it.
+`readonly` locks the editor and `paused` waits for **Run**. For example,
+[embed a read-only counter](https://jakiestfu.github.io/run-blood/repl/?embed&layout=stacked&readonly#example=counter).
+Output-only mode is restricted to built-in examples.
+
+Built-in examples run on load by default. Custom links and embeds start paused so the
 reader can review the code before pressing **Run**. Enable **Live** to rerun
 on edits. You can also generate a link directly from a code block.
 
@@ -157,9 +168,9 @@ Add a test tag inline or use
 Blood's test runner executes tests in the entry file.
 The report lists each verdict and totals for passed, failed and skipped
 tests. A failed assertion lets the remaining tests run. Compiler errors
-stop that suite. npm 0.1.2 runs parameterless tests.
+stop that suite.
 
-On the hosted site and `main`, Blood's VM runner also supplies inputs to
+In 0.2.0, Blood's VM runner also supplies inputs to
 parameterized tests. Start with a `u64` seed. Blood accepts additional
 integer and boolean arguments. The report counts each test once across
 its cases. Property tests (`prop`) and `std.Tape` require the full Blood
@@ -224,7 +235,7 @@ Paste this into an HTML page to load the official example from source.
 
 <Demo mode="web" />
 
-The hosted loader and npm 0.1.2 recognize `fn app() -> web.App<…>` in inline and external
+The automatic loader recognizes `fn app() -> web.App<…>` in inline and external
 source and compiled islands by their `.wasm` URL. They load Blood Web
 on demand and create a container beside the tag. A `main` function takes
 priority for plain source. Tests and libraries skip automatic app detection.
@@ -267,7 +278,7 @@ Pass a `URL` object as the second argument for compiled Wasm. For source,
 pass text and optionally `libraries`. Both modes accept an `AbortSignal`
 as `signal` to unmount, and `onError` handles subsequent preview errors.
 
-On the hosted build and `main`, compiled islands can also take `props`
+Compiled islands can also take `props`
 as a `Uint8Array` already encoded with Blood Web's wire format. Use
 `features: ["net", "host", "motion"]` to preload any of Blood Web's
 optional modules. Blood Web handles networking, timers, storage and
@@ -280,6 +291,47 @@ or `App.listen`. The full dispatcher requires a `web.Wire` state. The
 counter already derives it. Preloading JavaScript features alone cannot
 enable those operations in a bare island.
 
+### blood-app
+
+Load `auto.js` or import `run-blood/auto` once. The browser then upgrades
+existing `<blood-app>` elements and mounts new ones as they enter the DOM.
+The following example runs the compiled counter without loading the evaluator.
+
+```html
+<script type="module" src="https://jakiestfu.github.io/run-blood/v0.2.0/auto.js"></script>
+<blood-app src="https://jakiestfu.github.io/run-blood/counter.wasm"
+  start="10" label="Score"></blood-app>
+```
+
+Use a `.wasm` URL for a trusted compiled island or a `.blood` URL for
+a source preview with default props. The element owns its children.
+Changing `src`, `name` or a prop starts a fresh instance. Removal stops
+the preview and releases the island. Listen on the element for
+`blood:mount`, `blood:error` and `blood:unmount`. Use `scan()` separately
+for dynamically added `text/blood` script tags.
+
+Compiled islands that export `rb_props` accept JSON as well as attributes.
+Use `props='{"start":10,"label":"Score"}'` on the element, `data-props`
+on a compiled script tag, or `{ props: { start: 10, label: "Score" } }`
+as the third argument to `mount`. JSON fields take precedence over
+attributes. Individual attributes use JSON literals when valid and strings
+otherwise. Use `prop-title` for a prop that overlaps a browser attribute,
+or a JSON object to preserve mixed-case names and numeric-looking strings.
+
+```js
+const app = document.querySelector("blood-app");
+app.addEventListener("blood:mount", () => console.log("Counter ready"));
+app.setAttribute("props", JSON.stringify({ start: 25, label: "Points" }));
+```
+
+For your own island, derive `std.Json` and `web.Wire` on `Props`. Append
+[the prop adapter](https://github.com/jakiestfu/run-blood/blob/v0.2.0/packages/run-blood/compiler/props.blood)
+from `run-blood/compiler/props.blood` in the same namespace as `Props`.
+Include `"rb_props"` alongside `"bw_call"` in `ffi.symbols` in `package.blood`
+and rebuild. Blood decodes the JSON and Blood Web writes its wire schema.
+The JSON input and encoded output each have a 64 KiB limit. Existing
+islands can still receive pre-encoded `Uint8Array` props through `mount`.
+
 ## Use with a bundler
 
 Install [run-blood](https://www.npmjs.com/package/run-blood) in your web project.
@@ -291,7 +343,7 @@ npm install run-blood
 The npm package and the hosted loader have separate release schedules.
 Since npm 0.1.2, the automatic loader exposes `window.RunBlood` and
 keeps the previous `window.BloodInline` name as an alias.
-Named module imports work in both versions.
+Named imports leave the page untouched until you call them.
 
 Run `pnpm dev` to try the [Vite example](https://github.com/jakiestfu/run-blood/tree/main/examples/vite) in this repository.
 For the same inline tag behavior as the standalone script, add this import
@@ -344,10 +396,9 @@ the compiler when distributing it separately.
 
 ### Check source without running it
 
-The following additions are available on the hosted site and in a build
-from `main`. The published npm 0.1.2 package still exposes `run`, `test`
-and `mount`. Import the hosted module in a browser module script or call
-the same methods on `window.RunBlood` after loading the hosted `auto.js`.
+Use the named exports from `run-blood` 0.2.0, import the hosted module
+in a browser module script or call the same methods on `window.RunBlood`
+after loading `auto.js`.
 
 ```js
 import { check, diagnostics } from "https://jakiestfu.github.io/run-blood/index.js";
@@ -483,13 +534,21 @@ Blood workspace containing the sample package and serve the file as
 `application/wasm`.
 
 ```js
-import { runWasm } from "https://jakiestfu.github.io/run-blood/index.js";
+import { runWasmJSON } from "https://jakiestfu.github.io/run-blood/v0.2.0/index.js";
 
-const module = await WebAssembly.compileStreaming(fetch("./sample.wasm"));
-const stdin = JSON.stringify(["Ada", "Lin", "Ada"]);
-const output = await runWasm(module, { stdin });
-console.log(JSON.parse(output)); // [2, 2]
+const module = await WebAssembly.compileStreaming(
+  fetch("https://jakiestfu.github.io/run-blood/sample.wasm")
+);
+const result = await runWasmJSON(module, ["Ada", "Lin", "Ada"]);
+console.log(result); // [2, 2]
 ```
+
+`runWasmJSON(module, input, { signal })` serializes the input to stdin
+with `JSON.stringify` and parses the command's response with `JSON.parse`.
+The sample returns the number of unique names and the number of times
+Ada appears. Reuse the compiled module for more calls. The command must
+emit one JSON value without extra logging. Check the result's shape before
+using it. Use `runJSON` for interpreted programs that only return JSON.
 
 `runWasm(module, { stdin, signal })` starts a fresh worker without loading
 the evaluator. It accepts a `WebAssembly.Module` with a WASI Preview 1

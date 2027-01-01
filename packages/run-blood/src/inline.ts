@@ -1,3 +1,4 @@
+import { parseProps, registerApp } from "./component.js";
 import { showError, showTests } from "./display.js";
 import { isWebApp } from "./entry.js";
 import type { BloodRuntime } from "./index.js";
@@ -59,6 +60,8 @@ export function createScanner(runtime: BloodRuntime) {
         const mount = pkg || selector !== null;
         const compiled = url && /\.wasm$/i.test(url.pathname);
         const textOnly = library || testing || tag.hasAttribute("data-output");
+        const props = parseProps(tag.getAttribute("data-props"));
+        if (props && !compiled) throw Error("data-props requires a compiled Blood Web island.");
         if ((mount || compiled) && textOnly) {
           throw Error("A Blood Web app cannot be a library, test or text output.");
         }
@@ -73,7 +76,7 @@ export function createScanner(runtime: BloodRuntime) {
           if (!(root instanceof HTMLElement)) throw Error("Expected data-mount to select a Blood Web container.");
           if (selector === null) target = root;
           const island = await runtime.mount(root, source, {
-            filename, libraries, name: tag.dataset.name,
+            filename, libraries, name: tag.dataset.name, props,
             onError(error) {
               showError(root, error);
               emit("blood:error", error);
@@ -113,6 +116,7 @@ export function createScanner(runtime: BloodRuntime) {
 export function install(runtime: BloodRuntime) {
   const start = () => void runtime.scan();
   window.RunBlood = window.BloodInline = Object.freeze(runtime);
+  registerApp(runtime);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
 }

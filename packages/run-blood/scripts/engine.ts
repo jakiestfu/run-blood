@@ -88,6 +88,7 @@ async function buildEngine(directory: string) {
     const tools = join(temp, "sdk");
     await extractSource(work, ["compiler", "std", "pkg", ...bloodNotices]);
     await cp(join(webRoot, "pkg/web"), join(work, "web"), { recursive: true });
+    await cp("../../examples/wasm", join(work, "sample"), { recursive: true });
     await cp(join(webRoot, "examples/counter"), join(work, "counter"), { recursive: true });
     await copyFile(join(webRoot, "LICENSE"), join(work, "BLOOD-WEB-LICENSE.txt"));
     await mkdir(tools);
@@ -107,7 +108,9 @@ async function buildEngine(directory: string) {
     await writeFile(asset, gzipSync(wasm, { level: 9 }));
     const counter = join(directory, "counter.wasm");
     await copyFile(join(work, "counter.wasm"), counter);
-    await writeFile(join(directory, "sha256"), await digest(asset, counter));
+    const sample = join(directory, "sample.wasm");
+    await copyFile(join(work, "sample.wasm"), sample);
+    await writeFile(join(directory, "sha256"), await digest(asset, counter, sample));
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -120,17 +123,20 @@ export async function ensureEngine() {
   await mkdir(webRoot, { recursive: true });
   execFileSync("tar", ["-xzf", web, "-C", webRoot, "--strip-components=1"]);
   const directory = join(cache, await digest("scripts/engine.ts", "scripts/compiler.ts",
-    "compiler/main.blood", "compiler/evaluate.blood", "compiler/console.blood",
+    "../../examples/wasm/main.blood", "../../examples/wasm/package.blood",
+    "compiler/props.blood", "compiler/main.blood", "compiler/evaluate.blood", "compiler/console.blood",
     "compiler/decimal.blood", "compiler/library.blood", "compiler/workspace.blood"));
   const asset = join(directory, "compiler.wasm.gz");
   const stamp = join(directory, "sha256");
   const counter = join(directory, "counter.wasm");
-  if (!existsSync(stamp) || !existsSync(asset) || !existsSync(counter) ||
-      await digest(asset, counter) !== await readFile(stamp, "utf8")) {
+  const sample = join(directory, "sample.wasm");
+  if (!existsSync(sample) || !existsSync(stamp) || !existsSync(asset) || !existsSync(counter) ||
+      await digest(asset, counter, sample) !== await readFile(stamp, "utf8")) {
     await buildEngine(directory);
   }
   await mkdir("dist/notices", { recursive: true });
   for (const file of notices) await copyFile(join(directory, file), "dist/notices/" + file);
   await copyFile(asset, "dist/compiler.wasm.gz");
   await copyFile(counter, "dist/counter.wasm");
+  await copyFile(sample, "dist/sample.wasm");
 }

@@ -1,0 +1,8 @@
+@export("rb_props")
+pub fn rb_props(input: [u8], mut out: [u8]) -> u64 {
+    let props = std.json.decode_bytes<Props>(input) ?? return 0u64
+    let bytes = web.encode(props)
+    if bytes.len() > out.len() { return 0u64 }
+    let _ = std.slice.copy_bytes(mut out[0u64..bytes.len()], bytes.view_of())
+    return bytes.len()
+}

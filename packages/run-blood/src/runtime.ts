@@ -179,6 +179,12 @@ export function createRunner(
       try { return await session.send(); }
       finally { session.close(); }
     },
+    async runWasmJSON(module, input, options) {
+      options?.signal?.throwIfAborted();
+      const stdin = JSON.stringify(input);
+      if (stdin === undefined) throw TypeError("Expected JSON input.");
+      return JSON.parse(await runtime.runWasm(module, { stdin, signal: options?.signal }));
+    },
     async runJSON(source, options) { return JSON.parse(await runtime.run(source, options)); },
     async preload({ signal } = {}) { await compiler(signal); },
     run: async (source, options) => (await execute("run", source, options)).value,

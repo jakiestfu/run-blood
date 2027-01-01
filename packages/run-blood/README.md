@@ -27,10 +27,9 @@ Use `test` to run a suite or `mount` to attach a Blood Web preview or a
 trusted, precompiled Wasm island. See the [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api)
 for options, diagnostics and cancellation.
 
-The [hosted build and workspace](https://jakiestfu.github.io/run-blood/docs/#check-source-without-running-it)
-also expose `check`, `diagnostics`, `runFile`, `preload`, `createProject`,
+Version 0.2.0 also exports `check`, `diagnostics`, `runFile`, `preload`, `createProject`,
 `scan`, `highlight`, `format` (caller-supplied formatter), `runJSON` and
-`runWasm`. These additions are unavailable in npm 0.1.2.
+`runWasm`, plus `runWasmJSON` for JSON input and output with compiled commands.
 
 ## Run script tags
 
@@ -49,7 +48,15 @@ Put a program in the HTML or use `src="main.blood"` to load a file.
 </script>
 ```
 
-Since 0.1.2, the automatic loader detects conventional Blood Web apps and
+The automatic loader also registers [`<blood-app>`](https://jakiestfu.github.io/run-blood/docs/#blood-app).
+It handles insertion, removal and prop changes. The hosted counter exports
+`rb_props` to accept JSON and individual attributes.
+
+```html
+<blood-app src="https://jakiestfu.github.io/run-blood/counter.wasm" start="10"></blood-app>
+```
+
+The loader detects conventional Blood Web apps and
 compiled `.wasm` islands. Use `data-mount="#app"` to target an existing element.
 The loader exposes `window.RunBlood` and keeps `window.BloodInline` as an alias.
 The [hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start)

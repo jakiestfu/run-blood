@@ -4,6 +4,7 @@ import { install } from "./inline.js";
 
 declare global {
   interface GlobalEventHandlersEventMap {
+    "blood:unmount": CustomEvent<void>;
     "blood:mount": CustomEvent<BloodIsland>;
     "blood:result": CustomEvent<string | TestReport>;
     "blood:error": CustomEvent<BloodError>;

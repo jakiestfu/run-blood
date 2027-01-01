@@ -21,6 +21,28 @@ function previewSource(source: string) {
     + "\n" + WEB_STEP;
 }
 
+// The island knows its own Props schema. Let Blood decode the JSON and
+// Blood Web encode the versioned wire bytes inside the same Wasm instance.
+function encodeProps(runtime: Awaited<ReturnType<typeof loadWasmInstance>>, props: MountOptions["props"]) {
+  if (props === undefined || props instanceof Uint8Array) return props;
+  const ex = runtime.ex;
+  if (!ex?.rb_props) throw Error("JSON props require a compiled island exporting rb_props.");
+  const input = new TextEncoder().encode(JSON.stringify(props));
+  const capacity = 65536;
+  if (input.length > capacity) throw Error("JSON props exceed 64 KiB.");
+  const size = input.length + capacity;
+  const ptr = ex.blood_alloc(size, 16) >>> 0;
+  try {
+    new Uint8Array(ex.memory.buffer, ptr, input.length).set(input);
+    const out = ptr + input.length;
+    const count = Number(ex.rb_props(ptr, input.length, out, capacity));
+    if (!count || count > capacity) throw Error("Island rejected props. Check field types and the 64 KiB wire limit.");
+    return new Uint8Array(ex.memory.buffer, out, count).slice();
+  } finally {
+    ex.blood_free(ptr, size);
+  }
+}
+
 const mounted = new WeakMap<HTMLElement, BloodIsland>();
 
 export async function mount(root: HTMLElement, source: string | URL, options: MountOptions, prepare: Prepare) {
@@ -88,7 +110,7 @@ export async function mount(root: HTMLElement, source: string | URL, options: Mo
       ]);
       checkOpen();
       const name = options.name ?? source.pathname.split("/").pop()!.replace(/\.wasm$/i, "");
-      view = mountIsland(root, runtime, 1, name, options.props);
+      view = mountIsland(root, runtime, 1, name, encodeProps(runtime, options.props));
     } else {
       if (options.props || options.features) throw Error("Blood Web props and features require a compiled island URL.");
       const vm = await prepare(previewSource(source), { ...options.libraries, "blood-web.blood": WEB_LIBRARY });

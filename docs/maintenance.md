@@ -64,8 +64,11 @@ the engine. Moving the cache aside forces a fresh download and rebuild.
 [Blood Web revision](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e)
 into the ignored cache. A single offline workspace builds the evaluator
 and the upstream counter against the same Blood standard library, motion
-package and Web sources. Both Wasm files are cached together. Only the
-site includes the counter and its original source. [scripts/web.ts](../packages/run-blood/scripts/web.ts)
+package and Web sources. The build also compiles the
+[JSON command](../examples/wasm/) for WASI. The three Wasm files are
+cached together. Only the site includes the two sample binaries.
+The compiler adds `std.Json` and the [prop adapter](../packages/run-blood/compiler/props.blood)
+to a temporary copy of the counter. The editable source stays upstream. [scripts/web.ts](../packages/run-blood/scripts/web.ts)
 bundles the upstream browser core, its license, selected View methods and
 our preview adapter in the optional `blood-web.js` module.
 
@@ -110,6 +113,27 @@ in the REPL to check that edits execute locally.
   Playwright and verify the storage value and delayed reset. The bundled
   counter uses `dispatch_bare` and only exercises the simpler DOM path.
 
+## Next steps for upstream compatibility and library coverage
+
+1. **Detect releases.** Add a daily, manually runnable workflow that checks
+   both upstream repositories for stable tags. Track the default branch
+   separately where tags are unavailable. Record exact revisions and
+   archive digests. Skip unchanged combinations.
+2. **Compare builds.** Run the pinned pair, each candidate against its
+   pinned counterpart, and both candidates together. Use isolated,
+   read-only jobs without publishing credentials. Run the browser suite
+   and a packed Vite app. Report the first failing step and version pair.
+   Keep pin changes in reviewed pull requests.
+3. **Measure standard library support.** Collect small upstream examples
+   by symbol and compare results from the matching CLI, browser evaluator
+   and compiled WASI command. Start with text, vectors, JSON, maps and
+   sets. Track wrong results separately from missing symbols, unsupported
+   VM operations and host requirements.
+4. **Close gaps.** Import compatible upstream declarations with a passing
+   parity test. Keep native-only cases on the compiled path. Generate the
+   coverage table from the results and fail CI on regressions in supported
+   cases.
+
 ## Distribution
 
 The hosted loader reuses the npm entry points. `auto.js` imports `index.js`
@@ -143,7 +167,7 @@ the trusted publisher on npm.
 
 ### Stable releases
 
-Update the version in [the package manifest](../packages/run-blood/package.json) and check the release notes in the [MDX guide](../site/docs/guide.mdx).
+Update the versions in [the package manifest](../packages/run-blood/package.json) and [VS Code manifest](../packages/vscode/package.json) and check the release notes in the [MDX guide](../site/docs/guide.mdx).
 Check the [GitHub README](../README.md) and [npm README](../packages/run-blood/README.md)
 for version-specific instructions. GitHub shows the root file from main.
 npm receives the package README only when a new version ships.
@@ -156,7 +180,7 @@ archive="$PWD/dist/run-blood-$version.tgz"
 pnpm --filter run-blood pack --out "$archive"
 npm publish "$archive" --dry-run --access public
 pnpm build:vscode
-gh release create "v$version" "$archive" dist/run-blood-html-*.vsix --target "$(git rev-parse HEAD)" --generate-notes
+gh release create "v$version" "$archive" "dist/run-blood-html-$version.vsix" --target "$(git rev-parse HEAD)" --generate-notes
 gh workflow run pages.yml --ref main
 ```
 

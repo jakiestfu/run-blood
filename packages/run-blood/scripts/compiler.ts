@@ -17,7 +17,7 @@ export function compile(work: string, blood: string, sdk: string) {
     return source.slice(start, end);
   }
 
-  write("workspace.blood", 'Workspace { members: ["std", "compiler", "pkg/**", "web", "counter"] }\n');
+  write("workspace.blood", 'Workspace { members: ["std", "compiler", "pkg/**", "web", "counter", "sample"] }\n');
   write("web/package.blood", 'Package { name: "web", src: ".", caps: [], deps: [Dep { name: "motion" }] }\n');
   write("compiler/package.blood", read("compiler/package.blood")
     .replace('deps: [Dep { name: "verify" }', 'deps: [Dep { name: "web" }, Dep { name: "verify" }'));
@@ -98,6 +98,13 @@ export function compile(work: string, blood: string, sdk: string) {
     "--target", "wasm32-wasip1", "-o", "compiler.wasm"], {
     cwd: work, stdio: "inherit", env: { ...env, BLOOD_WASM_LD: linker, WASM_LD: env.BLOOD_WASM_LD }
   });
+  execFileSync(blood, ["build", "sample.main", "--offline", "--dev", "--opt", "z",
+    "--target", "wasm32-wasip1", "-o", "sample.wasm"], { cwd: work, stdio: "inherit", env });
+  // Only the compiled example opts into JSON props. Its original bw_call
+  // stays unchanged and Blood Web still owns the wire schema and encoding.
+  write("counter/package.blood", read("counter/package.blood").replace('["bw_call"]', '["bw_call", "rb_props"]'));
+  write("counter/counter.blood", read("counter/counter.blood")
+    .replace("Default, web.Wire)", "Default, std.Json, web.Wire)") + "\n" + adapter("props.blood"));
   execFileSync(blood, ["build", "counter.bw_call", "--offline", "--emit", "cdylib", "--opt", "z",
     "--lto", "full", "--target", "wasm32-unknown-unknown", "-o", "counter.wasm"],
     { cwd: work, stdio: "inherit", env });

@@ -44,8 +44,8 @@ export interface MountOptions extends RunOptions {
   name?: string;
   /** Preload optional Blood Web features before mounting a compiled island. */
   features?: readonly ("net" | "host" | "motion")[];
-  /** Already encoded Blood Web wire props for a compiled island. */
-  props?: Uint8Array;
+  /** Blood Web wire bytes, or a JSON object for islands exporting rb_props. */
+  props?: Uint8Array | Record<string, unknown>;
   /** Errors in a later UI event, after mount() has resolved. */
   onError?: (error: Error) => void;
 }
@@ -71,6 +71,8 @@ export interface BloodRuntime {
   highlight(source: string, language?: "blood" | "html"): Promise<string>;
   /** Run a trusted, precompiled Blood WASI command with text input. */
   runWasm(module: WebAssembly.Module, options?: { stdin?: string; signal?: AbortSignal }): Promise<string>;
+  /** Send JSON to a WASI command on stdin and parse its JSON output. */
+  runWasmJSON(module: WebAssembly.Module, input: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
   /** Parse a program's JSON output with the browser's JSON.parse. */
   runJSON(source: string, options?: RunOptions): Promise<unknown>;
   /** Load and compile the shared evaluator without starting a worker. */
@@ -91,7 +93,7 @@ export interface BloodRuntime {
   test(source: string, options?: RunOptions): Promise<TestReport>;
 }
 
-export const { run, test, mount, check, diagnostics, runFile, preload, createProject, scan, format, highlight, runJSON, runWasm }: BloodRuntime = createRunner(
+export const { run, test, mount, check, diagnostics, runFile, preload, createProject, scan, format, highlight, runJSON, runWasm, runWasmJSON }: BloodRuntime = createRunner(
   () => fetch(new URL("./compiler.wasm.gz", import.meta.url)),
   () => import("./blood-web.js"),
   () => import("./highlight.js")

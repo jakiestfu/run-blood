@@ -2,7 +2,7 @@
   "name": "run-blood-html",
   "displayName": "Run Blood for HTML",
   "description": "Highlight Blood inside text/blood script tags in HTML.",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "publisher": "jakiestfu",
   "private": true,
   "license": "MIT",

@@ -50,8 +50,9 @@ dialog [hidden] { display: none; }
 [role="separator"]::before { content: ""; @apply absolute inset-y-0 -inset-x-1 z-10; }
 [role="separator"]::after { content: ""; @apply h-8 w-0.5 rounded-full bg-stone-500; }
 [role="separator"]:is(:hover, :active, :focus-visible) { @apply border-crimson bg-crimson; }
-@media (width < 48rem) {
-  .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(0, var(--split, 55%)) 7px minmax(0, 1fr); }
+.workspace.stacked {
+  grid-template-columns: 1fr;
+  grid-template-rows: minmax(0, var(--split, 55%)) 7px minmax(0, 1fr);
   [role="separator"] { @apply cursor-row-resize border-x-0 border-y; }
   [role="separator"]::before { @apply inset-x-0 -inset-y-1; }
   [role="separator"]::after { @apply h-0.5 w-8; }
@@ -78,6 +79,10 @@ mark { @apply bg-rose-400 text-black; }
 #output :is(.counter, .score) { @apply text-center; }
 #output :is(.counter__val, .points) { @apply px-3 align-middle text-2xl; }
 
+.output-only .workspace { display: flex; }
+.output-only .workspace > :last-child { flex: 1; }
+.output-only .workspace > :not(:last-child),
+.output-only .controls, .readonly .controls { display: none; }
 .embedded .full-only { display: none; }
 .embedded .controls { @apply order-first w-auto border-0 pl-0; }
 .embedded #expand { display: block; }

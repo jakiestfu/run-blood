@@ -542,6 +542,7 @@ test("embeds run built-in examples and keep shared edits paused until Run", asyn
   await page.waitForSelector("#output .counter");
   const embed = async () => {
     await page.click("#embed");
+    await page.getByRole("button", { name: "Copy iframe" }).click();
     await page.waitForSelector("#notice:text('Embed copied')");
     return page.evaluate(() => navigator.clipboard.readText());
   };
@@ -946,4 +947,150 @@ test("runWasm sends raw standard input and returns the command output verbatim",
     ];
   });
   assert.deepEqual(result, ["+42", "AbortError", "Input exceeds 256 KiB."]);
+});
+
+test("blood-app upgrades, applies typed props and cleans up across edits and reconnections", async t => {
+  const page = await openPage(t, "empty.html");
+  const result = await page.evaluate(async () => {
+    const app = document.createElement("blood-app");
+    app.setAttribute("src", "/dist/site/counter.wasm");
+    app.setAttribute("start", "10");
+    app.setAttribute("prop-label", "Score");
+    const events: string[] = [];
+    for (const key of ["mount", "unmount", "error"]) app.addEventListener("blood:" + key, () => events.push(key));
+    const next = () => new Promise<string>(resolve => {
+      app.addEventListener("blood:mount", () => resolve(app.textContent!), { once: true });
+    });
+    const initial = next();
+    document.body.append(app);
+    await import("/dist/auto.js");
+    const before = await initial;
+    app.querySelector<HTMLButtonElement>("[aria-label=Increment]")!.click();
+    const clicked = app.textContent;
+    app.classList.add("example");
+    await new Promise(r => setTimeout(r, 20));
+    const updated = next();
+    app.setAttribute("props", JSON.stringify({ label: "<em>💧</em>", start: -4 }));
+    const after = await updated;
+    if (app.querySelector("em")) throw Error("Props rendered as HTML");
+    app.remove();
+    const removed = !app.childNodes.length && !app.hasAttribute("data-bw-hydrated");
+    app.removeAttribute("props");
+    const again = next();
+    document.body.append(app);
+    const restored = await again;
+    app.remove();
+    return { before, clicked, after, removed, restored, events, compiled: performance.getEntriesByType("resource")
+      .some(r => r.name.endsWith("compiler.wasm.gz")) };
+  });
+  assert.deepEqual(result, {
+    before: "Score-10+", clicked: "Score-11+", after: "<em>💧</em>--4+", removed: true, restored: "Score-10+",
+    events: ["mount", "unmount", "mount", "unmount", "mount", "unmount"], compiled: false
+  });
+});
+
+test("JSON props use the island's own encoder across script tags, modules and custom elements", async t => {
+  const page = await openPage(t, "empty.html");
+  await page.evaluate(async () => {
+    document.body.innerHTML = `<script type="text/blood" src="/dist/site/counter.wasm" data-props='{"start":9}'></script>`;
+    await import("/dist/auto.js");
+    await window.RunBlood.scan();
+    const app = document.createElement("blood-app");
+    app.setAttribute("src", "/dist/site/counter.wasm");
+    app.setAttribute("props", '{"start":"wrong type"}');
+    document.body.append(app);
+  });
+  assert.equal(await page.locator(".blood-output .counter__val").innerText(), "9");
+  await page.waitForSelector("blood-app.blood-error");
+  assert.match(await page.locator("blood-app").innerText(), /rejected props/);
+  await page.locator("blood-app").evaluate(app => app.setAttribute("props", '["bad"]'));
+  await page.waitForSelector("blood-app:text('Expected a JSON object')");
+  await page.locator("blood-app").evaluate(app => app.setAttribute("props", '{"start":5}'));
+  await page.waitForSelector("blood-app .counter__val:text('5')");
+  const label = await page.evaluate(async () => {
+    const { mount } = await import("/dist/index.js");
+    const root = document.body.appendChild(document.createElement("div"));
+    await mount(root, new URL("/dist/site/counter.wasm", location.href), { props: { label: "hi" } });
+    return root.textContent;
+  });
+  assert.equal(label, "hi-0+");
+});
+
+test("a disconnected blood-app cancels a pending source load and mounts again on insertion", async t => {
+  const page = await openPage(t, "empty.html");
+  let finish!: () => void;
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  await page.route("**/slow.blood", async route => {
+    await held;
+    await route.fulfill({ body: "bad source" }).catch(() => {});
+  });
+  const pending = page.waitForRequest("**/slow.blood");
+  await page.evaluate(async () => {
+    await import("/dist/auto.js");
+    const app = document.createElement("blood-app");
+    app.setAttribute("src", "/slow.blood");
+    app.addEventListener("blood:error", () => document.body.dataset.failed = "1");
+    document.body.append(app);
+  });
+  await pending;
+  await page.evaluate(() => {
+    const app = document.querySelector("blood-app")!;
+    app.remove();
+    app.setAttribute("src", "/dist/site/counter.blood");
+    document.body.append(app);
+  });
+  finish();
+  await page.waitForSelector("blood-app .counter");
+  await page.getByRole("button", { name: "Increment" }).click();
+  await page.waitForSelector(".counter__val:text('1')");
+  assert.equal(await page.locator("body").getAttribute("data-failed"), null);
+});
+
+test("runWasmJSON uses native Blood JSON, maps and sets in a reusable compiled command", async t => {
+  const page = await openPage(t, "empty.html");
+  const result = await page.evaluate(async () => {
+    const { runWasmJSON } = await import("/dist/index.js");
+    const module = await WebAssembly.compileStreaming(fetch("/dist/site/sample.wasm"));
+    return [
+      await runWasmJSON(module, ["Ada", "Lin", "Ada"]),
+      await runWasmJSON(module, ["💧"]),
+      await runWasmJSON(module, 3).catch(e => e.message),
+      await runWasmJSON(module, undefined).catch(e => e.message),
+      await runWasmJSON(module, [], { signal: AbortSignal.abort() }).catch(e => e.name),
+      performance.getEntriesByType("resource").some(r => r.name.includes("compiler.wasm"))
+    ];
+  });
+  assert.deepEqual(result, [[2, 2], [1, 0], "Program exit code 1", "Expected JSON input.", "AbortError", false]);
+});
+
+test("embed options configure sizing, layout, interaction and safe custom links", async t => {
+  const page = await openPage(t, "dist/site/repl/index.html#example=counter");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.click("#embed");
+  await page.selectOption("#embed-options select", "stacked");
+  await page.getByLabel("Height in pixels").fill("360");
+  await page.getByLabel("Read-only editor").check();
+  await page.getByLabel("Start paused").check();
+  await page.getByRole("button", { name: "Copy iframe" }).click();
+  await page.waitForSelector("#notice:text('Embed copied')");
+  const url = await page.evaluate(async () => {
+    const template = document.createElement("template");
+    template.innerHTML = await navigator.clipboard.readText();
+    const frame = template.content.querySelector("iframe")!;
+    return [frame.src, frame.style.height];
+  });
+  assert.equal(url[1], "360px");
+  await page.goto(url[0]);
+  assert.equal(await page.locator("#source").isEditable(), false);
+  assert.equal(await page.getByRole("separator").getAttribute("aria-orientation"), "horizontal");
+  assert.equal(await page.locator("#status").innerText(), "paused");
+  await page.click("#run");
+  await page.getByRole("button", { name: "Increment" }).click();
+  await page.waitForSelector(".counter__val:text('1')");
+  await page.goto("https://example.test/dist/site/repl/index.html?embed&layout=output#example=counter");
+  await page.waitForSelector(".counter");
+  assert.equal(await page.locator("#source").isVisible(), false);
+  await page.evaluate(() => { location.hash = "source=namespace+demo"; });
+  await page.waitForSelector("#source");
+  assert.equal(await page.locator("#status").innerText(), "paused");
 });
