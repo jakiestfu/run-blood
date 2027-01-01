@@ -113,23 +113,43 @@ in the REPL to check that edits execute locally.
   Playwright and verify the storage value and delayed reset. The bundled
   counter uses `dispatch_bare` and only exercises the simpler DOM path.
 
-## Next steps for upstream compatibility and library coverage
+## Upstream compatibility
 
-1. **Detect releases.** Add a daily, manually runnable workflow that checks
-   both upstream repositories for stable tags. Track the default branch
-   separately where tags are unavailable. Record exact revisions and
-   archive digests. Skip unchanged combinations.
-2. **Compare builds.** Run the pinned pair, each candidate against its
-   pinned counterpart, and both candidates together. Use isolated,
-   read-only jobs without publishing credentials. Run the browser suite
-   and a packed Vite app. Report the first failing step and version pair.
-   Keep pin changes in reviewed pull requests.
-3. **Measure standard library support.** Collect small upstream examples
+The [compatibility workflow](../.github/workflows/compat.yml) runs daily at
+07:17 UTC. Select **Run workflow** in [GitHub Actions](https://github.com/jakiestfu/run-blood/actions/workflows/compat.yml)
+to force a check. Scheduled runs skip a successful comparison while the
+checkout, upstream revisions and checksums stay unchanged.
+
+[The resolver](../scripts/compat.ts) reads Blood's latest stable GitHub
+release and its platform archive digests. Blood Web has an independent
+history. We follow its default branch until stable `vX.Y.Z` tags exist,
+then use the first stable tag returned by GitHub. The `toolchain` entry
+in its `workspace.blood` identifies the intended Blood compiler. Run
+`node scripts/compat.ts` locally with an authenticated GitHub CLI to see
+the exact matrix and SHA-256 checksums without changing any files.
+
+Each distinct pair gets a clean runner. The baseline uses
+[the production pins](../packages/run-blood/upstream.json). When both
+versions change, two diagnostic jobs try one change at a time. Their
+failures help identify coupling and do not block a passing combined update.
+Each job builds the site, runs the browser suite and installs a packed
+tarball in an isolated Vite example. Check the run summary for exact
+revisions, the declared compiler, digests and failed steps.
+
+A passing baseline and candidate with a matching toolchain produce the
+`tested-upstream-update` artifact. Review `upstream.patch`, apply it with
+`git apply upstream.patch` on the tested commit and update the REPL version
+and documentation links before merging. The workflow leaves production
+pins, Pages and npm untouched.
+
+## Next steps for standard library coverage
+
+1. **Measure standard library support.** Collect small upstream examples
    by symbol and compare results from the matching CLI, browser evaluator
    and compiled WASI command. Start with text, vectors, JSON, maps and
    sets. Track wrong results separately from missing symbols, unsupported
    VM operations and host requirements.
-4. **Close gaps.** Import compatible upstream declarations with a passing
+2. **Close gaps.** Import compatible upstream declarations with a passing
    parity test. Keep native-only cases on the compiled path. Generate the
    coverage table from the results and fail CI on regressions in supported
    cases.

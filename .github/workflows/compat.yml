@@ -1,0 +1,120 @@
+name: Upstream compatibility
+
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: upstream-compatibility
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      candidate: ${{ steps.plan.outputs.candidate }}
+      update: ${{ steps.plan.outputs.update }}
+      key: ${{ steps.plan.outputs.key }}
+      skip: ${{ steps.previous.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/compat.ts
+      - uses: actions/cache/restore@v6
+        id: previous
+        if: github.event_name == 'schedule'
+        with:
+          path: compat-tested
+          key: compat-${{ github.sha }}-${{ steps.plan.outputs.key }}
+          lookup-only: true
+      - if: steps.previous.outputs.cache-hit == 'true'
+        run: echo 'Unchanged upstream revisions and checkout. Use Run workflow to retest.' >> "$GITHUB_STEP_SUMMARY"
+
+  compare:
+    needs: discover
+    if: needs.discover.outputs.skip != 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    name: ${{ matrix.label }}
+    # Mixed pairs diagnose which update caused a break. Only the baseline
+    # and combined candidate gate the proposed update.
+    continue-on-error: ${{ matrix.name != 'baseline' && matrix.name != 'candidate' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+      - name: Select exact upstream revisions
+        env:
+          PINS: ${{ toJSON(matrix.pins) }}
+        run: printf '%s\n' "$PINS" > packages/run-blood/upstream.json
+      - id: install
+        run: pnpm install --frozen-lockfile
+      - id: build
+        run: pnpm build:site
+      - id: browser
+        run: pnpm exec playwright install chromium --only-shell
+      - id: suite
+        run: pnpm test
+      - id: package
+        run: node scripts/packed.ts
+      - name: Report compatibility
+        if: always()
+        env:
+          LABEL: ${{ matrix.label }}
+          STEPS: ${{ toJSON(steps) }}
+          RESULT: ${{ job.status }}
+          PINS: ${{ toJSON(matrix.pins) }}
+        run: |
+          {
+            echo "### $LABEL — $RESULT"
+            echo "$STEPS" | jq -r 'to_entries[] | select(.value.outcome == "failure") | "Failed step: " + .key'
+            echo '```json'
+            echo "$PINS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    needs: [discover, compare]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare tested pin changes
+        if: needs.discover.outputs.update == 'true'
+        env:
+          CANDIDATE: ${{ needs.discover.outputs.candidate }}
+        run: |
+          echo "$CANDIDATE" | jq . > packages/run-blood/upstream.json
+          git diff -- packages/run-blood/upstream.json > upstream.patch
+          echo 'The matching compiler and Web candidate passed. Review upstream.patch before changing production pins.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: needs.discover.outputs.update == 'true'
+        with:
+          name: tested-upstream-update
+          path: upstream.patch
+          if-no-files-found: error
+      - run: echo "$GITHUB_RUN_ID" > compat-tested
+      - uses: actions/cache/save@v6
+        with:
+          path: compat-tested
+          key: compat-${{ github.sha }}-${{ needs.discover.outputs.key }}

@@ -59,6 +59,11 @@ To put a compiled Blood Web component on a page, use the [versioned loader](http
 
 This tracks the hosted build. Unchecked items are gaps in browser support.
 
+[Upstream compatibility runs](https://github.com/jakiestfu/run-blood/actions/workflows/compat.yml)
+test the [pinned versions](packages/run-blood/upstream.json) against new
+Blood releases and Blood Web revisions. Blood Web declares the compiler
+it needs in `workspace.blood`. The two projects are versioned independently.
+
 ### What Run Blood adds
 
 - [x] Inline programs, external files and shared libraries

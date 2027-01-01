@@ -1,0 +1,17 @@
+{
+  "blood": {
+    "version": "0.0.28",
+    "revision": "c3b7430d145ebedb7248e0b92a86780d14c8c211",
+    "sha256": "b5b87eea7f4be87bf54194b66977b2acbd07c45679f7fc3d77572fec9adc9804",
+    "binaries": {
+      "macos-arm64": "67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1",
+      "linux-x86_64": "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b",
+      "linux-arm64": "657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce"
+    }
+  },
+  "web": {
+    "revision": "e0bcb2ca9cf91076653179434d17bd2b7ecc718e",
+    "toolchain": "0.0.28",
+    "sha256": "69f16f9bf0b55a53cc3504d4e40dea4adf1e39131df12e59c755a8a6ab58f0c1"
+  }
+}
