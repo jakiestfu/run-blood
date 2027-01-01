@@ -150,7 +150,7 @@ export async function ensureEngine() {
   const directory = join(cache, await digest("upstream.json", "scripts/upstream.ts", "scripts/engine.ts", "scripts/compiler.ts",
     "../../examples/wasm/main.blood", "../../examples/wasm/package.blood",
     "compiler/props.blood", "compiler/main.blood", "compiler/diagnostics.blood",
-    "compiler/stdlib.blood", "compiler/workspace.blood", "src/wasi.ts"));
+    "compiler/stdlib.blood", "compiler/script.blood", "src/wasi.ts"));
   const asset = join(directory, "compiler.wasm.gz");
   const stamp = join(directory, "sha256");
   const counter = join(directory, "counter.wasm");

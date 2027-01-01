@@ -9,7 +9,7 @@ export function compile(work: string, blood: string, sdk: string) {
 
   write("workspace.blood", 'Workspace { members: ["std", "compiler", "pkg/**", "web", "counter", "sample"] }\n');
   write("web/package.blood", 'Package { name: "web", src: ".", caps: [], deps: [Dep { name: "motion" }] }\n');
-  copyFileSync("compiler/workspace.blood", resolve(work, "compiler/check/script.blood"));
+  copyFileSync("compiler/script.blood", resolve(work, "compiler/check/script.blood"));
   copyFileSync("compiler/diagnostics.blood", resolve(work, "compiler/diag/script.blood"));
   copyFileSync("compiler/stdlib.blood", resolve(work, "compiler/drive/script_std.blood"));
   copyFileSync("compiler/main.blood", resolve(work, "compiler/drive/script.blood"));
