@@ -29,11 +29,17 @@ const builder = await readFile(assets + "/site/builder/main.blood", "utf8");
 const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
 if (!filters) throw Error("Upstream ink filters missing");
 await copyFile("docs/assets/run-blood.svg", output + "/run-blood.svg");
+const grammar = assets + "/editors/textmate/blood.tmLanguage.json";
+await build({
+  entryPoints: ["site/repl/highlight.ts"], outfile: output + "/repl/highlight.js",
+  bundle: true, minify: true, target: "es2022",
+  define: { BLOOD_GRAMMAR: await readFile(grammar, "utf8") }
+});
 for (const [path, script] of [["", "site"], ["repl/", "repl"], ["docs/", "docs"]]) {
   await mkdir(output + "/" + path, { recursive: true });
   let html = await readFile("site/" + path + "index.html", "utf8");
   if (script === "docs") {
-    const { article, links } = await guide(assets + "/editors/textmate/blood.tmLanguage.json");
+    const { article, links } = await guide(grammar);
     html = html.replace("<!-- LINKS -->", () => links).replace("<!-- GUIDE -->", () => article);
     await copyFile("site/docs/style.css", output + "/docs/style.css");
   }

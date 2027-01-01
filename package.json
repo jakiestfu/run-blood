@@ -5,6 +5,7 @@
   "packageManager": "pnpm@12.9.1",
   "scripts": {
     "build": "pnpm --filter run-blood build && node scripts/stage.ts",
+    "build:vscode": "node scripts/vscode.ts && cd dist/vscode && npm exec --yes --package=@vscode/vsce@4.1.1 -- vsce package --no-dependencies --out ..",
     "build:site": "pnpm build && node scripts/site.ts && tailwindcss -i site/repl/style.css -o dist/site/repl/style.css --minify",
     "dev": "pnpm build && pnpm --filter run-blood-example dev",
     "typecheck": "tsc --noEmit",

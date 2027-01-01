@@ -37,11 +37,13 @@
       </div>
     </header>
     <div class="workspace grid min-h-0 flex-1">
-      <section class="flex min-h-0 min-w-0 flex-col" aria-labelledby="filename">
-        <div class="pane-bar">
-          <h2 id="filename" class="truncate border-b-2 border-crimson px-1 font-mono leading-10">main.blood</h2>
-          <button id="open" class="full-only ml-auto shrink-0" type="button">Open file</button>
-          <input type="file" id="file" accept=".blood" hidden>
+      <section class="flex min-h-0 min-w-0 flex-col" aria-label="Editor">
+        <div class="pane-bar file-bar">
+          <div id="tabs" class="flex min-w-0 gap-3 overflow-x-auto font-mono" aria-label="Project files"></div>
+          <button id="add" type="button" class="full-only" aria-label="Add file" title="Add a library file">+</button>
+          <button id="open" class="full-only ml-auto" type="button" title="Open a local file or project">Open file</button>
+          <button id="github" class="full-only" type="button" title="Import from GitHub or Gist">Import</button>
+          <input type="file" id="file" accept=".blood" multiple hidden>
         </div>
         <div class="editor relative flex-1 font-mono">
           <pre id="lines" aria-hidden="true"></pre>
@@ -68,6 +70,19 @@
       <a id="expand" class="ml-auto hidden" target="_blank" rel="noopener">Open REPL</a>
     </footer>
     <div role="status" id="notice" class="fixed bottom-14 left-1/2 w-max max-w-[95vw] -translate-x-1/2 rounded-md border border-line bg-panel px-4 py-2 text-center text-sm shadow-xl empty:hidden"></div>
+    <dialog class="m-auto w-96 max-w-[92vw] rounded-xl border border-line bg-panel p-5 text-stone-100 shadow-xl backdrop:bg-black/60">
+      <form class="flex flex-col gap-4">
+        <label for="value" class="font-semibold"></label>
+        <input id="value" required autocomplete="off" class="rounded border border-line bg-canvas p-2 font-mono">
+        <label id="entry-label" class="flex items-center gap-2"><input id="entry" type="checkbox">Run this file as the entry point</label>
+        <p id="form-error" role="alert" class="text-rose-300 empty:hidden"></p>
+        <div class="flex items-center gap-4">
+          <button id="remove" type="button" class="text-rose-300">Delete file</button>
+          <button id="cancel" type="button" class="ml-auto text-muted">Cancel</button>
+          <button type="submit" class="rounded-md bg-crimson px-4 py-2 font-semibold"></button>
+        </div>
+      </form>
+    </dialog>
   </main>
 </body>
 </html>

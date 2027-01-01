@@ -641,3 +641,69 @@ test("the MDX guide uses Run Blood on demand for examples, tests and the officia
   const link = await demo("run").getByRole("link").getAttribute("href");
   assert.ok(link?.includes("repl/") && decodeURIComponent(link).includes("namespace"));
 });
+
+test("REPL highlights and shares a project while keeping the entry point separate from the open tab", async t => {
+  const page = await openPage(t, "dist/site/repl/index.html");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.waitForSelector("#syntax span:text('fn')");
+  await page.uncheck("#live");
+  const main = "namespace app\npub fn main() -> i64 { math.add(20, 22) }";
+  const math = "namespace math\npub fn add(a: i64, b: i64) -> i64 { a + b }";
+  await page.fill("#source", main);
+  await page.click("#add");
+  await page.fill("#value", "math");
+  await page.click("dialog [type=submit]");
+  await page.fill("#source", math);
+  await page.waitForFunction(() => document.querySelector("#syntax")!.textContent ===
+    document.querySelector<HTMLTextAreaElement>("#source")!.value + "\n");
+  await page.click("#run");
+  await page.waitForSelector("#output:text('42')");
+  await page.click("#copy");
+  await page.waitForSelector("#notice:text('HTML copied')");
+  const html = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(html.includes("data-library") && html.indexOf(math) < html.indexOf(main));
+  await page.click("#share");
+  await page.waitForSelector("#notice:text('Link copied')");
+  assert.deepEqual(new URLSearchParams(new URL(page.url()).hash.slice(1)).getAll("source"), [main, math]);
+  await page.reload();
+  await page.waitForSelector("#output:text('Review this shared source')");
+  assert.equal(await page.inputValue("#source"), math);
+  assert.equal(await page.isChecked("#live"), false);
+  await page.fill("#source", math.replace("a + b", '"wrong"'));
+  await page.click("#tabs [data-entry]");
+  await page.click("#run");
+  await page.click("#output button");
+  assert.equal(await page.textContent("#filename"), "math.blood");
+  assert.equal(await page.evaluate(() => window.getSelection()?.toString()), '"wrong"');
+  await page.fill("#source", math);
+  await page.click("#run");
+  await page.waitForSelector("#output:text('42')");
+});
+
+test("REPL imports public GitHub sources and Gists paused, rejects other hosts and snapshots files", async t => {
+  const page = await openPage(t, "dist/site/repl/index.html");
+  const main = "namespace app\npub fn main() -> i64 { math.add(20, 22) }";
+  const math = "namespace math\npub fn add(a: i64, b: i64) -> i64 { a + b }";
+  await page.route("https://raw.githubusercontent.com/demo/app/main/main.blood", route =>
+    route.fulfill({ body: main, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await page.route("https://api.github.com/gists/abcdef1234", route =>
+    route.fulfill({ json: { files: {
+      lib: { filename: "math.blood", content: math }, entry: { filename: "main.blood", content: main },
+      other: { filename: "README.md", content: "Ignored" }
+    } }, headers: { "Access-Control-Allow-Origin": "*" } }));
+  await page.click("#github");
+  await page.fill("#value", "https://github.com/demo/app/blob/main/main.blood");
+  await page.click("dialog [type=submit]");
+  await page.waitForSelector("#output:text('Review this GitHub import')");
+  assert.equal(await page.inputValue("#source"), main);
+  assert.equal(await page.isChecked("#live"), false);
+  await page.evaluate(() => { location.hash = "github=https://gist.github.com/demo/abcdef1234"; });
+  await page.waitForSelector("#tabs button:text('math.blood')");
+  assert.equal(await page.textContent("#filename"), "main.blood");
+  assert.equal(await page.isChecked("#live"), false);
+  await page.click("#run");
+  await page.waitForSelector("#output:text('42')");
+  await page.evaluate(() => { location.hash = "github=https://github.com.invalid/demo/app/blob/main/main.blood"; });
+  await page.waitForSelector("#notice:text('GitHub')");
+  assert.equal(await page.inputValue("#source"), main);
+});

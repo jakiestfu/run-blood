@@ -40,8 +40,8 @@ built in, use [the standalone bundle](#build-for-a-public-site).
 
 Try the [REPL](https://jakiestfu.github.io/run-blood/repl/)
 to edit a program, run tests, download a `.blood` file or copy a complete
-HTML page. Use **Open file** or drop a `.blood` file onto the editor.
-Local files open paused and stay in your browser. Files named like
+HTML page. Use **Open file** or drop one or more `.blood` files onto the editor.
+Local projects open paused and stay in your browser. Entry files named like
 `math_tests.blood` open in test mode. Press **Ctrl/⌘ + Enter** to run,
 then **Stop** or **Esc** to cancel. Click a diagnostic marked **jump to
 source** to select the offending code.
@@ -50,11 +50,30 @@ The editor and output fill the screen. Drag the divider or focus it and use
 the arrow keys to resize the panes. Double-click the divider to reset it.
 On narrow screens the output moves below the editor.
 
-**Share link** copies a URL and updates the address bar. Unchanged
+### Projects and imports
+
+**Open file** replaces the project. Select several files together to load
+them as a project. The first tab runs as the entry point, marked with a dot
+when there are multiple files. The editor prefers `main.blood` when present.
+Use **+** to add a library. Click the selected tab to rename or delete it,
+or make it the entry point. Switching tabs only changes which file you edit.
+**Download** saves that file. **Copy HTML** includes every library before
+the entry script.
+
+Use **Import** to paste a public GitHub file URL, a raw GitHub URL or
+a Gist URL. You can also [open the scorekeeper from GitHub](https://jakiestfu.github.io/run-blood/repl/#github=https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood).
+To link another file, append `#github=` and its URL to the REPL address.
+Gists load all their `.blood` files. A repository file link loads one file.
+The browser contacts GitHub directly without credentials. Imports open
+paused. Review the code before running it.
+
+### Sharing and embedding
+
+**Share** copies a URL and updates the address bar. Unchanged
 examples have short links such as [the counter](https://jakiestfu.github.io/run-blood/repl/#example=counter)
 and [unit tests](https://jakiestfu.github.io/run-blood/repl/#example=tests).
-Edits are snapshots. The URL fragment contains the mode (`run`, `test` or
-`web`), filename and source. It omits output and running state. Click
+Edits and imports are snapshots. The URL fragment contains the mode (`run`, `test` or
+`web`), every filename and source, and the active tab. It omits output and running state. Click
 Share again after editing to get a fresh snapshot.
 
 The browser keeps the fragment out of the HTTP request. Anyone with the URL
@@ -193,9 +212,9 @@ Paste this into an HTML page to load the official example from source.
 
 <Demo mode="web" />
 
-The hosted loader recognizes `fn app() -> web.App<…>` in inline and external
-source and recognizes compiled islands by their `.wasm` URL. It loads Blood Web
-on demand and creates a container beside the tag. A `main` function takes
+The hosted loader and npm 0.1.2 recognize `fn app() -> web.App<…>` in inline and external
+source and compiled islands by their `.wasm` URL. They load Blood Web
+on demand and create a container beside the tag. A `main` function takes
 priority for plain source. Tests and libraries skip automatic app detection.
 
 Use `data-mount="#app"` to choose an existing container or to signal an
@@ -245,8 +264,8 @@ npm install run-blood
 ```
 
 The npm package and the hosted loader have separate release schedules.
-In npm 0.1.1, the automatic loader exposes `window.BloodInline`. The
-hosted version adds `window.RunBlood` and keeps the older name as an alias.
+Since npm 0.1.2, the automatic loader exposes `window.RunBlood` and
+keeps the previous `window.BloodInline` name as an alias.
 Named module imports work in both versions.
 
 Run `pnpm dev` to try the [Vite example](https://github.com/jakiestfu/run-blood/tree/main/examples/vite) in this repository.
@@ -399,7 +418,8 @@ The pnpm workspace is private. The publishable runtime and its compiler
 adapters live in [packages/run-blood](https://github.com/jakiestfu/run-blood/tree/main/packages/run-blood).
 The guide uses [@run-blood/shiki](https://github.com/jakiestfu/run-blood/tree/main/packages/shiki)
 to highlight Blood and `text/blood` examples at build time. The runtime
-doesn't load Shiki or change syntax highlighting in your editor.
+doesn't load Shiki. The REPL runs its own highlighter in a worker. For HTML
+files in VS Code, [install the VSIX](https://github.com/jakiestfu/run-blood/tree/main/packages/vscode).
 
 Run these commands from the repository root.
 

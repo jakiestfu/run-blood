@@ -4,7 +4,8 @@ The [MDX guide](https://jakiestfu.github.io/run-blood/docs/) highlights
 `blood` code fences and Blood inside HTML examples with
 [`@run-blood/shiki`](../packages/shiki/). This private workspace package
 uses [Shiki's custom language support](https://shiki.style/guide/load-lang).
-The browser receives static HTML. The runtime and REPL have no Shiki dependency.
+The guide serves static HTML. The REPL loads Shiki in a separate worker.
+The public runtime has no Shiki dependency.
 
 ## How the adapter works
 
@@ -44,14 +45,18 @@ the current build.
 
 ## Editor support
 
-The REPL has its own small tokenizer. It receives plain Blood, so it
-doesn't need the HTML injection. Measure download size, typing latency
-and scroll alignment before changing it.
+The [REPL worker](../site/repl/highlight.ts) uses Shiki's JavaScript regex
+engine and the pinned grammar to color plain Blood without loading another
+Wasm module. The textarea stays editable while highlighting is in flight.
+The editor ignores stale results and renders tokens as text.
 
-The same injection worked in a separate test with `vscode-textmate` 9.4.1
-and [VS Code's HTML grammar](https://github.com/microsoft/vscode/blob/main/extensions/html/syntaxes/html.tmLanguage.json).
-For an editor extension, contribute a [grammar injection](https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide#injection-grammars)
-to `text.html.basic`, use `source.blood` from
-[Blood's extension](https://github.com/anomalyco/blood/tree/dev/editors/textmate)
-and map `meta.embedded.block.blood` to the `blood` language ID using
-`embeddedLanguages`. There is no packaged editor extension in this repository.
+[Run Blood for HTML](../packages/vscode/) uses the same
+[grammar injection](https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide#injection-grammars)
+as the guide. The [packager](../scripts/vscode.ts) assigns Blood a private
+scope so the extension can coexist with Blood's standalone file support.
+It includes the upstream license and needs no activation code.
+
+Run `pnpm build:vscode` to produce a VSIX. Test it with a multiline script
+tag followed by ordinary HTML and JavaScript. In VS Code's **Developer:
+Inspect Editor Tokens and Scopes** command, check for `storage.type.blood`
+on `fn` and normal HTML scopes after the closing tag.

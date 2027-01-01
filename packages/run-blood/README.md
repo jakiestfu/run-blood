@@ -44,10 +44,11 @@ Put a program in the HTML or use `src="main.blood"` to load a file.
 </script>
 ```
 
+Since 0.1.2, the automatic loader detects conventional Blood Web apps and
+compiled `.wasm` islands. Use `data-mount="#app"` to target an existing element.
+The loader exposes `window.RunBlood` and keeps `window.BloodInline` as an alias.
 The [hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start)
-tracks the repository's main branch. It detects conventional Blood Web apps.
-With npm 0.1.1, specify `data-package="blood-web" data-mount="#app"` and
-provide a matching element. [Blood Web support](https://jakiestfu.github.io/run-blood/docs/#blood-web)
+tracks the repository's main branch. [Blood Web support](https://jakiestfu.github.io/run-blood/docs/#blood-web)
 covers a subset of the framework for source previews.
 
 [MIT license](https://github.com/jakiestfu/run-blood/blob/main/LICENSE) · [Source](https://github.com/jakiestfu/run-blood/tree/main/packages/run-blood)

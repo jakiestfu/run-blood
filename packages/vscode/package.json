@@ -1,0 +1,24 @@
+{
+  "name": "run-blood-html",
+  "displayName": "Run Blood for HTML",
+  "description": "Highlight Blood inside text/blood script tags in HTML.",
+  "version": "0.1.2",
+  "publisher": "jakiestfu",
+  "private": true,
+  "license": "MIT",
+  "repository": "https://github.com/jakiestfu/run-blood",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{ "id": "blood" }],
+    "grammars": [
+      { "scopeName": "source.blood.run-blood", "path": "./blood.tmLanguage.json" },
+      {
+        "scopeName": "blood.injection",
+        "path": "./injection.tmLanguage.json",
+        "injectTo": ["text.html.basic"],
+        "embeddedLanguages": { "meta.embedded.block.blood": "blood" }
+      }
+    ]
+  }
+}

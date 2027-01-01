@@ -8,7 +8,8 @@ The root is private. [packages/run-blood](../packages/run-blood/) owns the
 npm manifest, TypeScript runtime, Blood adapters and build scripts. The
 [Vite example](../examples/vite/) consumes it through pnpm's workspace link.
 [packages/shiki](../packages/shiki/) is a private adapter used by the MDX
-build. It loads the TextMate grammar from the same pinned Blood archive.
+build. It shares the HTML injection with [packages/vscode](../packages/vscode/).
+The REPL worker, guide and VSIX use the same pinned Blood grammar.
 The [site](../site/), browser tests and deployment tooling stay at the root.
 
 Run commands from the workspace root. `pnpm --filter run-blood build` writes
@@ -140,7 +141,8 @@ version=$(node -p 'require("./packages/run-blood/package.json").version')
 archive="$PWD/dist/run-blood-$version.tgz"
 pnpm --filter run-blood pack --out "$archive"
 npm publish "$archive" --dry-run --access public
-gh release create "v$version" "$archive" --target "$(git rev-parse HEAD)" --generate-notes
+pnpm build:vscode
+gh release create "v$version" "$archive" dist/run-blood-html-*.vsix --target "$(git rev-parse HEAD)" --generate-notes
 gh workflow run pages.yml --ref main
 ```
 
@@ -170,7 +172,9 @@ Neither Tailwind nor the site's CSS ships in the runtime package.
 
 The REPL handles `?embed` and the full editor in the same entry point.
 Keep example IDs stable. Only built-in examples run automatically. A
-`source` fragment takes priority over `example`, even in an iframe. Test
+`source` fragment takes priority over `github` and `example`, even in an iframe.
+Each file is a repeated `file` and `source` pair with the entry first.
+The `tab` parameter is the zero-based index of the active editor. Test
 old links without a filename and links containing Unicode or HTML delimiters.
 
 The layout, mark, ink filters and typefaces come from the pinned

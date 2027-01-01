@@ -37,7 +37,7 @@ Paste this into an HTML page to display **42**.
 | Entry point | What you get |
 | --- | --- |
 | [Hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start) | Follows `main`. Detects conventional Blood Web apps and loads the renderer on demand. |
-| [npm](https://www.npmjs.com/package/run-blood) | `npm install run-blood` for bundlers. Version 0.1.1 requires [explicit Blood Web attributes](https://jakiestfu.github.io/run-blood/docs/#blood-web). |
+| [npm](https://www.npmjs.com/package/run-blood) | `npm install run-blood` for bundlers. Version 0.1.2 adds automatic Blood Web detection and the `RunBlood` global. |
 | [Self-hosted build](https://jakiestfu.github.io/run-blood/docs/#build-for-a-public-site) | Serve the module loader and its assets, or use the standalone script with the compiler included. |
 
 ## Packages
@@ -46,6 +46,7 @@ Paste this into an HTML page to display **42**.
 | --- | --- |
 | [`run-blood`](packages/run-blood/) | The public browser package. Import `run-blood/auto` to scan a page, or call `run`, `test` and `mount` yourself. |
 | [`@run-blood/shiki`](packages/shiki/) | Private build tool for highlighting Blood files and `text/blood` blocks inside HTML in the [MDX guide](site/docs/guide.mdx). |
+| [Run Blood for HTML](packages/vscode/) | [Download the VSIX](https://github.com/jakiestfu/run-blood/releases/download/v0.1.2/run-blood-html-0.1.2.vsix) for syntax highlighting in VS Code. |
 
 ## Feature matrix
 
@@ -59,8 +60,9 @@ This tracks the hosted build. Unchecked items are gaps in browser support.
 - [x] [Full-screen REPL, editable embeds and shareable URLs](https://jakiestfu.github.io/run-blood/docs/#repl-and-embeds)
 - [x] Local files, diagnostic jumps, HTML export and source downloads
 - [x] [Syntax highlighting](docs/highlighting.md) for standalone Blood and inline HTML examples in the guide
-- [ ] Multi-file editing and sharing in the REPL
-- [ ] Editor extension for `text/blood` inside HTML
+- [x] Multi-file editing, project links and diagnostic jumps across files
+- [x] [Import a public GitHub file](https://jakiestfu.github.io/run-blood/repl/#github=https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood) or a Gist for review
+- [x] Blood's TextMate grammar in the REPL and a VS Code extension for `text/blood`
 
 ### Running Blood source
 
@@ -114,7 +116,8 @@ it. Custom snippets open paused for review.
 
 **Will my editor highlight Blood in HTML?**
 
-The guide uses Shiki at build time. Your editor needs its own support for
-embedded languages. See the [highlighting notes](docs/highlighting.md).
+Install [Run Blood for HTML](packages/vscode/) for inline Blood in VS Code.
+For standalone files, use [Blood's own extension](https://github.com/anomalyco/blood/tree/dev/editors/textmate).
+The guide and REPL use the same upstream grammar through Shiki.
 
 [Documentation](https://jakiestfu.github.io/run-blood/docs/) · [Maintenance](docs/maintenance.md) · [MIT license](LICENSE) · [Upstream notices](https://github.com/anomalyco/blood/blob/v0.0.28/THIRD-PARTY-NOTICES.md)
