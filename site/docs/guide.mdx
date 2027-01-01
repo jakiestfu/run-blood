@@ -1,17 +1,13 @@
 # Run Blood
 
-Run Blood is an unofficial browser runtime and loader. [Blood](https://github.com/anomalyco/blood)
-checks and runs your code. [Blood Web](https://github.com/anomalyco/blood-web)
-renders interactive views. Run Blood loads both from HTML or JavaScript, with
-no local toolchain required.
-
-Run editable code from source. For a fixed program or app, [compile ahead of time](#ahead-of-time-builds)
-so visitors only need the loader, the app’s Wasm and any UI renderer.
-For full application builds and native verification, use the upstream tools.
+run-blood reads `text/blood` scripts and compiles them to WebAssembly (Wasm)
+in your browser. It uses the official [Blood compiler](https://github.com/anomalyco/blood)
+and LLVM. [Blood Web](https://github.com/anomalyco/blood-web) renders interactive apps.
 
 ## Getting started
 
-Add the module loader once. This example uses [UNPKG](https://unpkg.com/) to load the latest npm release and displays **42**.
+Save this as `index.html` and open it in a browser. The page displays **42**.
+Change `6 * 7` and reload to run your edit.
 
 ```html
 <script type="module" src="https://unpkg.com/run-blood@latest/dist/auto.js"></script>
@@ -24,6 +20,16 @@ Add the module loader once. This example uses [UNPKG](https://unpkg.com/) to loa
 ```
 
 <Demo />
+
+The loader scans the page when the DOM is ready. On the first run it
+downloads about **44 MiB** of compiler files and builds the program in
+workers. The source stays in your browser. On HTTPS or localhost, run-blood
+can reuse the compiled Wasm across reloads.
+
+For an npm project, [import the loader](#use-with-a-bundler) or
+[call the JavaScript API](#javascript-api). If the code is fixed at
+deployment, you can [compile ahead of time](#ahead-of-time-builds)
+so visitors skip the compiler download. Only run code you trust.
 
 ### Load a Blood file
 
@@ -51,15 +57,9 @@ Save the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples
 
 Click **+5** to change the score from 10 to 15. Blood Web handles events and updates the page.
 
-**Which build am I using?** `@latest` follows npm. Pin [0.5.0](https://unpkg.com/run-blood@0.5.0/dist/auto.js)
-for repeatable deployments. During 0.x the public API, shared link format
-and compiler protocol may change between releases.
-
-The [architecture guide](https://github.com/jakiestfu/run-blood/blob/main/architecture.md)
-explains where Blood, LLVM and Blood Web run. The
-[unversioned loader](https://jakiestfu.github.io/run-blood/auto.js) tracks the latest
-Pages deployment. Choose [the standalone bundle](#build-for-a-public-site)
-to include the compiler and linker in a single file.
+The CDN URL follows npm’s latest release. Pin [0.5.0](https://unpkg.com/run-blood@0.5.0/dist/auto.js)
+for repeatable deployments or [host the files yourself](#build-for-a-public-site).
+During 0.x the API and shared link format can change between releases.
 
 ## REPL and embeds
 
@@ -191,8 +191,7 @@ return type or `()` also leaves output to the program. A nonzero exit
 rejects `run` or `runWasm` with `error.exitCode` and `error.output` (combined
 stdout and stderr).
 
-The shorter `main() -> i64` and `main() -> str` examples use a Run Blood
-convenience that displays the result. Use a string to display a byte value.
+For `main() -> i64` and `main() -> str`, run-blood displays the return value. Use a string to display a byte value.
 
 ## Run tests
 
@@ -279,13 +278,13 @@ Paste this into an HTML page to load the official example from source.
 
 <Demo mode="web" />
 
-The automatic loader recognizes `fn app() -> web.App<…>` in inline and external
-source and compiled islands by their `.wasm` URL. The `data-wasi` attribute marks a compiled command instead. They load Blood Web
-on demand and create a container beside the tag. A `main` function takes
-priority for plain source. Tests and libraries skip automatic app detection.
+For source files, the loader looks for `fn app() -> web.App<…>`.
+A `main` function takes priority. Use `data-mount="#app"` to choose a
+container or explicitly request a Blood Web app. Otherwise run-blood
+creates a container next to the script. Tests and libraries skip detection.
 
-Use `data-mount="#app"` to choose an existing container or to signal an
-unusual app signature.
+A `.wasm` URL selects Blood Web unless the script has `data-wasi`, which
+marks a compiled command.
 
 - **Source** accepts inline Blood or a `.blood` URL. Start with the
   [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood).
@@ -294,12 +293,12 @@ unusual app signature.
   calls `web.host.dispatch_prod`. A custom `bw_call` stays intact.
 - **Prebuilt island** accepts a `.wasm` URL. Replace `counter.blood` with
   `counter.wasm` above to skip both compiler and linker downloads.
-  Run Blood reads the app name from `rb_name` when available and otherwise
+  run-blood reads the app name from `rb_name` when available and otherwise
   uses the Wasm filename without its extension. Override it with `data-name`.
 
 For an example with input and a timer, see the
 [greeting form](https://github.com/jakiestfu/run-blood/blob/main/examples/web/field.blood).
-Run Blood reads the name from `app()`, so the file and app can have different names.
+run-blood reads the name from `app()`, so the file and app can have different names.
 
 Both routes use Blood Web's renderer. Only mount trusted apps. They run
 on the main thread and can interact with your page.
@@ -404,94 +403,12 @@ Install [run-blood](https://www.npmjs.com/package/run-blood) in your web project
 npm install run-blood
 ```
 
-The automatic loader exposes `window.RunBlood`.
-Named imports leave the page untouched until you call them.
-
-Run `pnpm dev` to try the [Vite example](https://github.com/jakiestfu/run-blood/tree/main/examples/vite) in this repository.
-For the same inline tag behavior as the standalone script, add this import
-to your browser entry point.
+To run `text/blood` tags and expose `window.RunBlood`, add this import to
+your browser entry point. For manual control, use [named imports](#javascript-api).
 
 ```ts
 import "run-blood/auto";
 ```
-
-## Ahead-of-time builds
-
-Use a build for source you control. The result is ordinary Wasm, with the
-same command output, events and Blood Web renderer as a browser build.
-Run Blood never executes the app during compilation. Rebuild after editing
-the entry or any of its libraries.
-
-### Build with Vite
-
-In a Vite 8 project, install the runtime and the optional build plugin.
-
-```sh
-npm install run-blood
-npm install -D vite-plugin-run-blood
-```
-
-Import `run-blood/auto` in your browser entry. Enable the plugin in `vite.config.ts`.
-
-```ts
-import { defineConfig } from "vite";
-import blood from "run-blood/vite";
-
-export default defineConfig({ plugins: [blood()] });
-```
-
-Keep ordinary script tags in the HTML entry.
-
-```html
-<script type="module" src="./main.ts"></script>
-<body>
-  <output id="answer"></output>
-  <script type="text/blood" src="./math.blood" data-output="#answer"></script>
-  <div id="app"></div>
-  <script type="text/blood" src="./app.blood" data-mount="#app"></script>
-</body>
-```
-
-Use the [inline example](#getting-started) as `math.blood` and the
-[scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood)
-as `app.blood`. Inline source works too. Local files must be inside the Vite
-root. Relative paths start beside the HTML file. A leading slash starts at the root.
-
-During development the browser compiles source. During `vite build`, each
-program includes the preceding `data-library` scripts. The plugin removes
-those library tags and replaces entries with content-hashed Wasm URLs.
-Invalid source fails the build with a diagnostic.
-
-With `run-blood/auto`, the production build leaves out both compiler
-archives, saving about 44 MiB in the output directory. Development still
-compiles source in the browser.
-
-Use `blood({ compiler: true })` for pages that accept new source through
-`window.RunBlood`, load source through `<blood-app>` or use `vite-ignore` for
-browser tests and remote programs. Ignored scripts must be self-contained.
-Importing the full `run-blood` JavaScript API directly also brings in the
-compiler assets. Both archives load on demand.
-
-### Build with Node
-
-Use the same compiler directly in a static site generator or Node build.
-This example writes the generated asset and prints its HTML tag.
-
-```js
-import { readFile, writeFile } from "node:fs/promises";
-import { precompile } from "run-blood/build";
-
-const source = await readFile("main.blood", "utf8");
-const { bytes, target, fileName } = await precompile(source, { filename: "main.blood" });
-await writeFile(fileName, bytes);
-const mode = target === "wasi" ? " data-wasi" : "";
-console.log(`<script type="text/blood"${mode} src="./${fileName}"></script>`);
-```
-
-Include the matching automatic loader once. Pass `libraries` as a record of
-filenames and source strings. The optional `target` is `"wasi"` or `"web"`.
-By default a conventional Blood Web app selects `"web"`. Commands run in a
-worker. Use `data-mount` for a custom island container.
 
 ## JavaScript API
 
@@ -753,41 +670,104 @@ try {
 The promise rejects with the signal's reason, which defaults to an
 `AbortError`. Use a fresh controller for the next run.
 
-## Build for a public site
+## Ahead-of-time builds
 
-Build on Apple silicon (macOS 15+) or Linux (x64 or arm64) with Node 24,
-pnpm 12.9.1 and tar.
+For faster startup, compile a known program once and serve the resulting
+Wasm. The browser skips the compiler download and compilation. Execution
+uses the same WebAssembly engine either way. Rebuild when the source or
+its libraries change.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm build
+### Build with Node
+
+The core package includes `run-blood/build`. Install `run-blood` and save
+this as `build.mjs` next to [`main.blood`](#load-a-blood-file). Run `node build.mjs` with Node 24.
+This example writes the generated asset and prints its HTML tag.
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { precompile } from "run-blood/build";
+
+const source = await readFile("main.blood", "utf8");
+const { bytes, target, fileName } = await precompile(source, { filename: "main.blood" });
+await writeFile(fileName, bytes);
+const mode = target === "wasi" ? " data-wasi" : "";
+console.log(`<script type="text/blood"${mode} src="./${fileName}"></script>`);
 ```
 
-For the **lightweight loader**, serve `auto.js`, `index.js`,
-`compiler.wasm.gz`, `clang.gz`, `blood-web.js`, `highlight.js` and `notices/` together from `dist/`.
-Use `<script type="module" src="./auto.js"></script>`. Keep the filenames
-intact. Serve modules with a JavaScript MIME type and permit cross-origin
-requests when hosting assets on a different origin.
+Include the matching automatic loader once. Pass `libraries` as a record of
+filenames and source strings. The optional `target` is `"wasi"` or `"web"`.
+By default a conventional Blood Web app selects `"web"`. Commands run in a
+worker. Use `data-mount` for a custom island container.
 
-A first source build loads about 22 MiB for Blood with its
-prepared standard library and 22 MiB for LLVM, compressed. The loader
-requests both together on a cache miss, even if compilation later reports
-an error. Checks, tests and `preload()` only need Blood. A page that exclusively uses prebuilt modules skips both.
+### Build with Vite
 
-For **standalone use**, upload `dist/blood.js` and use
-`<script defer src="./blood.js"></script>`. This single file (about 59 MiB) includes the compiler, linker, standard
-library and notices. It makes no additional compiler requests. For Blood Web,
-also upload **`dist/blood-web.js`** alongside it (about 77 KiB). For syntax
-highlighting, include **`dist/highlight.js`** (about 459 KiB). Serve the files
-as JavaScript and allow CORS for cross-origin module requests.
+For a Vite 8 project, install the optional plugin alongside the runtime.
 
-The build also generates the npm module and its TypeScript declarations.
-The first build downloads about 360 MiB of verified archives from
-[Blood](https://github.com/anomalyco/blood/tree/v0.0.30),
-[Blood Web](https://github.com/anomalyco/blood-web/tree/8c85c3e72a82c64792a0ede1a312526b9948f596)
-and the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35).
-It builds the browser compiler from source and can take several minutes.
-Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
+```sh
+npm install run-blood
+npm install -D vite-plugin-run-blood
+```
+
+Import `run-blood/auto` in your browser entry. Enable the plugin in `vite.config.ts`.
+
+```ts
+import { defineConfig } from "vite";
+import blood from "run-blood/vite";
+
+export default defineConfig({ plugins: [blood()] });
+```
+
+Keep ordinary script tags in the HTML entry.
+
+```html
+<script type="module" src="./main.ts"></script>
+<body>
+  <output id="answer"></output>
+  <script type="text/blood" src="./math.blood" data-output="#answer"></script>
+  <div id="app"></div>
+  <script type="text/blood" src="./app.blood" data-mount="#app"></script>
+</body>
+```
+
+Save the Blood code from the [first example](#getting-started) in `math.blood`
+and the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood)
+in `app.blood`. Inline source also works. Files must be inside the Vite
+root. Relative paths start beside the HTML file. A leading slash starts at the root.
+
+During development the browser compiles source. During `vite build`, each
+program includes the preceding `data-library` scripts. The plugin removes
+those library tags and replaces entries with content-hashed Wasm URLs.
+Invalid source fails the build with a diagnostic.
+
+With `run-blood/auto`, the production build leaves out both compiler
+archives, saving about 44 MiB in the output directory.
+
+Use `blood({ compiler: true })` for pages that accept new source through
+`window.RunBlood`, load source through `<blood-app>` or use `vite-ignore` for
+browser tests and remote programs. Ignored scripts must be self-contained.
+Importing the full `run-blood` JavaScript API directly also brings in the
+compiler assets. Both archives load on demand.
+
+## Build for a public site
+
+You can self-host the runtime from npm. Install `run-blood` and copy
+these files from `node_modules/run-blood/dist/` into one public directory.
+
+- `auto.js` and `index.js` load the API and scan script tags.
+- `compiler.wasm.gz` and `clang.gz` compile source. Checks and tests only need Blood.
+- `blood-web.js` renders apps. `highlight.js` provides syntax highlighting.
+- `notices/` contains upstream licenses.
+
+Load `<script type="module" src="./auto.js"></script>` from that directory.
+Keep filenames intact, serve JavaScript with the correct MIME type and allow
+cross-origin requests if you host the files on another origin.
+
+For a standalone script, [download blood.js](https://jakiestfu.github.io/run-blood/blood.js)
+and load it with `<script defer src="./blood.js"></script>`. This separate
+bundle includes both compiler archives and notices (about 59 MiB). Serve
+the matching [Blood Web module](https://jakiestfu.github.io/run-blood/blood-web.js)
+and [highlighter](https://jakiestfu.github.io/run-blood/highlight.js) beside it
+if you use those features.
 
 ## Runtime behavior
 

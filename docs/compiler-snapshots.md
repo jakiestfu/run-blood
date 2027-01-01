@@ -16,7 +16,7 @@ Application code and the Web and motion packages remain separate.
 
 ## Costs
 
-| Measurement | 0.4.0 | Workspace preview |
+| Measurement | 0.4.0 | 0.5.0 |
 | --- | ---: | ---: |
 | Compressed compiler | 10.9 MiB | 22.1 MiB |
 | Compressed LLVM | 21.7 MiB | 21.7 MiB |

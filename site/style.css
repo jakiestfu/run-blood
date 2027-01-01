@@ -91,7 +91,20 @@ button { background: none; font: inherit; border: 0; padding: 0; cursor: pointer
 #run:hover { background: #ff526a; }
 #run:disabled { cursor: progress; opacity: .65; }
 #edit { color: white; }
-.actions a:hover { text-decoration: underline; }
+.actions a:hover, .mode a:hover { text-decoration: underline; }
+.mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4em 1.75ch;
+  border-top: 1px solid #ffffff20;
+  padding: .9em var(--inset);
+  color: #b6adaf;
+  font-size: .83em;
+}
+.mode label { display: flex; align-items: center; gap: .7ch; color: white; cursor: pointer; }
+.mode input { margin: 0; accent-color: var(--bs-red); }
+.mode a { margin-left: auto; color: #ff7286; }
 section, pre { min-width: 0; }
 pre, code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre { font-size: .9em; padding: var(--inset); min-height: calc(8lh + 2 * var(--inset)); }
@@ -114,6 +127,8 @@ footer span { margin-left: auto; color: #888; }
   #output { order: 1; flex-basis: 100%; }
   #output:empty { display: none; }
   #run { padding-inline: 1.1em; }
+  .mode { font-size: 12px; }
+  #cost { order: 1; flex-basis: 100%; }
 }
 @media (max-width: 480px) {
   footer span { margin-left: 0; width: 100%; }

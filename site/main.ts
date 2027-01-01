@@ -1,4 +1,5 @@
 import type { BloodRuntime } from "../packages/run-blood/src/index.js";
+import { fetchSource } from "../packages/run-blood/src/source.js";
 
 declare const FILE_SOURCE: string;
 declare const PROGRAMS: string[];
@@ -7,14 +8,28 @@ const snippets = document.querySelectorAll<HTMLElement>("code [data-snippet]");
 const loader = document.querySelector("#loader")!;
 const copy = document.querySelector<HTMLButtonElement>("#copy")!;
 const run = document.querySelector<HTMLButtonElement>("#run")!;
+const prebuilt = document.querySelector<HTMLInputElement>("#prebuilt")!;
+const cost = document.querySelector("#cost")!;
 const edit = document.querySelector<HTMLAnchorElement>("#edit")!;
 const file = document.querySelector<HTMLAnchorElement>("#file")!;
 const output = document.querySelector<HTMLElement>("#output")!;
 let controller: AbortController | undefined;
-let reset: number;
+let copyTimer: number;
+
+function resetOutput() {
+  controller?.abort();
+  output.replaceChildren();
+  run.disabled = false;
+}
+
+const downloadNote = cost.textContent;
+prebuilt.onchange = () => {
+  resetOutput();
+  cost.textContent = prebuilt.checked ? "Built with run-blood/build." : downloadNote;
+};
 
 function select(index: number) {
-  controller?.abort();
+  resetOutput();
   tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === index)));
   snippets.forEach((snippet, i) => { snippet.hidden = i !== index; });
   const snippet = snippets[index];
@@ -22,17 +37,16 @@ function select(index: number) {
   const tag = new DOMParser().parseFromString(html, "text/html").querySelector<HTMLScriptElement>('script[type="text/blood"]')!;
   const name = tag.src.split("/").pop()!;
   const web = tag.hasAttribute("data-mount");
+  const source = tag.text.trim().replace(/^  /gm, "");
   file.hidden = !name;
   file.textContent = name;
   file.href = name;
   edit.hash = web ? "example=score" : new URLSearchParams({
-    file: name || "main.blood", source: name ? FILE_SOURCE : tag.text.trim().replace(/^  /gm, "")
+    file: name || "main.blood", source: name ? FILE_SOURCE : source
   }).toString();
-  output.replaceChildren();
-  run.disabled = false;
   copy.textContent = "Copy";
   copy.onclick = async () => {
-    window.clearTimeout(reset);
+    window.clearTimeout(copyTimer);
     try {
       await navigator.clipboard.writeText(html);
       copy.textContent = "Copied";
@@ -40,23 +54,27 @@ function select(index: number) {
       window.getSelection()?.selectAllChildren(snippet.parentElement!);
       copy.textContent = "Selected";
     }
-    reset = window.setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+    copyTimer = window.setTimeout(() => { copy.textContent = "Copy"; }, 2000);
   };
   run.onclick = async () => {
     controller?.abort();
     controller = new AbortController();
     const { signal } = controller;
     run.disabled = true;
-    output.textContent = "Running…";
+    output.textContent = prebuilt.checked ? "Running…" : "Compiling…";
     try {
       const runtime: BloodRuntime = await import(new URL("./index.js", document.baseURI).href);
       signal.throwIfAborted();
-      const url = new URL(PROGRAMS[index], document.baseURI);
+      let program: string | URL = source;
+      if (prebuilt.checked) program = new URL(PROGRAMS[index], document.baseURI);
+      else if (name) program = await fetchSource(new URL(name, document.baseURI), name, signal);
+      signal.throwIfAborted();
       if (web) {
         output.replaceChildren();
-        await runtime.mount(output, url, { signal });
+        await runtime.mount(output, program, { signal, filename: name });
       } else {
-        const result = await runtime.runWasm(url, { signal });
+        const result = program instanceof URL ? await runtime.runWasm(program, { signal })
+          : await runtime.run(program, { signal, filename: name || "main.blood" });
         if (!signal.aborted) output.textContent = result;
       }
     } catch (error) {

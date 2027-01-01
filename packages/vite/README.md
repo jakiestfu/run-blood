@@ -1,17 +1,23 @@
 # vite-plugin-run-blood
 
-Compile local `text/blood` scripts during a Vite production build. Visitors run
-the resulting Wasm using [Run Blood](https://www.npmjs.com/package/run-blood). Development uses the
-browser compiler so edits still run directly from source.
+[run-blood](https://www.npmjs.com/package/run-blood) compiles `text/blood` scripts in
+the browser during development. This optional plugin compiles them during
+`vite build` so visitors can skip the compiler download.
 
-In a Vite 8 project, install the runtime and the optional build plugin.
+Install both packages in your Vite 8 project.
 
 ```sh
 npm install run-blood
 npm install -D vite-plugin-run-blood
 ```
 
-Import `run-blood/auto` in your browser entry. Enable the plugin in `vite.config.ts`.
+In `main.ts`, load the script tags on the page.
+
+```ts
+import "run-blood/auto";
+```
+
+Enable the plugin in `vite.config.ts`.
 
 ```ts
 import { defineConfig } from "vite";
@@ -20,7 +26,7 @@ import blood from "run-blood/vite";
 export default defineConfig({ plugins: [blood()] });
 ```
 
-Keep your original HTML.
+Try it in `index.html`.
 
 ```html
 <script type="module" src="./main.ts"></script>
@@ -29,10 +35,10 @@ Keep your original HTML.
     namespace math
     pub fn main() -> i64 { 6 * 7 }
   </script>
-  <div id="app"></div>
-  <script type="text/blood" src="./app.blood" data-mount="#app"></script>
 </body>
 ```
+
+Run `vite build` to emit a Wasm file and a page that displays **42**.
 
 - Use inline source or local `.blood` paths inside the Vite root. Leading
   slashes are root-relative. Other paths resolve beside the HTML file.
@@ -42,8 +48,7 @@ Keep your original HTML.
   A compiler error fails the build. Guest code runs only in the browser.
 
 With `run-blood/auto`, the production build leaves out both compiler
-archives, saving about 44 MiB in the output directory. Development still
-compiles source in the browser.
+archives, saving about 44 MiB in the output directory.
 
 Use `blood({ compiler: true })` for pages that accept new source through
 `window.RunBlood`, load source through `<blood-app>` or use `vite-ignore` for

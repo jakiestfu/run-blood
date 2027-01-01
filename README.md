@@ -2,7 +2,7 @@
 
 <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/run-blood.svg" alt="Run Blood" width="360"></a>
 
-**The easiest way to run Blood in the browser.**
+**Compile and run Blood in your browser.**
 
 [![npm version](https://img.shields.io/npm/v/run-blood?style=flat-square&color=dc1f3a)](https://www.npmjs.com/package/run-blood)
 [![Blood 0.0.30](https://img.shields.io/badge/Blood-v0.0.30-dc1f3a?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.30)
@@ -10,68 +10,18 @@
 [![MIT license](https://img.shields.io/github/license/jakiestfu/run-blood?style=flat-square&color=dc1f3a)](https://github.com/jakiestfu/run-blood/blob/main/LICENSE)
 [![Build status](https://img.shields.io/github/actions/workflow/status/jakiestfu/run-blood/pages.yml?branch=main&style=flat-square&label=build)](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml)
 
-[Website](https://jakiestfu.github.io/run-blood/) · [Open the REPL](https://jakiestfu.github.io/run-blood/repl/) · [Architecture](architecture.md) · [Docs](https://jakiestfu.github.io/run-blood/docs/) · [npm](https://www.npmjs.com/package/run-blood) · [Examples](examples/) · [Features](#features) · [Performance](#performance) · [FAQ](#faq)
+[Try it](https://jakiestfu.github.io/run-blood/) · [REPL](https://jakiestfu.github.io/run-blood/repl/) · [Docs](https://jakiestfu.github.io/run-blood/docs/) · [Architecture](architecture.md) · [Examples](examples/) · [Feature matrix](#feature-matrix)
 
 </div>
 
-Run Blood is a thin, unofficial browser runtime for [Blood](https://github.com/anomalyco/blood)
-and [Blood Web](https://github.com/anomalyco/blood-web). It loads your files, runs the
-official compiler locally and hands interactive components to Blood Web.
-
-**For examples and playgrounds**, put Blood source directly in HTML.
-**For deployed apps**, [compile ahead of time](#build-ahead-of-time) with Vite
-or Node. Visitors download the app’s Wasm and skip the compiler and LLVM.
-
-## Features
-
-- Run inline `text/blood` scripts, load `.blood` files with `src` and share libraries.
-- Mount Blood Web apps from source or precompiled Wasm. The renderer loads on demand.
-- Build the same scripts ahead of time with [Vite](packages/vite/) or [Node](site/docs/guide.mdx#build-with-node).
-- Start from a prepared standard library and reuse common LLVM objects on the first command build.
-- Reuse a live compiler across script tags, API calls and REPL edits on browsers with JSPI.
-- [Cache compiled programs and LLVM objects](#performance) across reloads.
-- Check code, run tests, get file and line diagnostics or cancel a run through the TypeScript API.
-- Edit multiple files in the [REPL](https://jakiestfu.github.io/run-blood/repl/), embed it or share a working example by URL.
-
-<p align="center">
-  <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="Run Blood with inline, external file and Blood Web examples. The inline example computes 6 times 7."></a>
-</p>
-
-## Performance
-
-<!-- benchmark -->
-Three fresh browser sessions with local assets · Chromium 159 · macOS arm64
-
-| Browser benchmark | Median | Measured interval |
-| --- | ---: | --- |
-| Page boot | **34.5 ms** | Navigation to page load with Run ready |
-| Prebuilt cold start | **22.7 ms** | First click on Run through output, including Wasm loading |
-| Warm start | **7.0 ms** | Second click through output |
-| Reload | **37.1 ms** | Page reload through first output |
-| Source cold start | **3.59 s** | First run of the same source with an empty compiler cache |
-<!-- end benchmark -->
-
-The [benchmark](scripts/benchmark.ts) runs the same `6 * 7` example both ways
-and checks that Node and the browser emit identical bytes. The homepage loads
-a **26 KiB Wasm command**. The REPL compiles editable source locally.
-
-The [compiler benchmark](docs/maintenance.md#compiler-budgets) isolates the
-build step. The first command went from **6.18 s to 3.76 s** on this machine.
-The [prepared library](docs/compiler-snapshots.md) brings the combined Blood
-and LLVM download from 33 MiB to 44 MiB. Timings exclude internet transfer.
-A slower connection can outweigh the compilation savings.
-
-Editing one number after four seconds idle took **274 ms**. Compiling the
-Blood Web scorekeeper from source still took **12.25 s** after the command
-builds. The homepage prebuilds all three examples.
-
-[CI results](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml) ·
-[Methodology](docs/maintenance.md#homepage-benchmarks) ·
-Reproduce with `pnpm build:site && pnpm benchmark`.
+Put [Blood](https://github.com/anomalyco/blood) in a `<script type="text/blood">` tag.
+run-blood loads the official compiler and LLVM in the browser, compiles
+your code to WebAssembly (Wasm) and runs it on the page.
+[Blood Web](https://github.com/anomalyco/blood-web) handles the DOM and events for interactive apps.
 
 ## Getting started
 
-Add the module loader once. This example uses the latest npm release from [UNPKG](https://unpkg.com/) and displays **42**.
+Save this as `index.html` and open it in a browser. The page displays **42**.
 
 ```html
 <script type="module" src="https://unpkg.com/run-blood@latest/dist/auto.js"></script>
@@ -83,94 +33,114 @@ Add the module loader once. This example uses the latest npm release from [UNPKG
 </body>
 ```
 
-### Load a Blood file
+The first run downloads about **44 MiB** of compiler files. The browser
+can reuse compiled programs across reloads. To skip that download for a
+fixed program, [build it ahead of time](#build-ahead-of-time).
 
-Keep the loader and replace the inline program with a file reference.
+Use `@latest` to try the current release. Pin [0.5.0](https://unpkg.com/run-blood@0.5.0/dist/auto.js)
+for a repeatable deployment. Only run code you trust.
+
+### External files and Blood Web
+
+Keep the loader and point the script at a file served over HTTP or HTTPS.
 
 ```html
 <script type="text/blood" src="./main.blood"></script>
 ```
 
-Save this as `main.blood` beside the page and serve both over HTTP or HTTPS.
+Save this as `main.blood` beside the page.
 
 ```blood
 namespace demo
 pub fn main() -> str { "Hello from main.blood" }
 ```
 
-### Mount a Blood Web app
-
-Save the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood) as `app.blood`. With the same loader, put this in the page body.
+For an interactive example, save the [scorekeeper](examples/web/score.blood) as
+`app.blood` and use these tags instead. Click **+5** to change the score from 10 to 15.
 
 ```html
 <div id="app"></div>
 <script type="text/blood" src="./app.blood" data-mount="#app"></script>
 ```
 
-Click **+5** to change the score from 10 to 15. Blood Web handles events and updates the page.
+### JavaScript
 
-### Deploy a precompiled component
+Run `npm install run-blood` in your web project. Import `run-blood/auto` to
+scan script tags or call [the API](https://jakiestfu.github.io/run-blood/docs/#javascript-api) directly.
 
-With the same loader, use a `.wasm` URL to skip compilation. This [counter](https://jakiestfu.github.io/run-blood/repl/#example=counter) starts at 10.
+```ts
+import { run } from "run-blood";
 
-```html
-<blood-app src="https://jakiestfu.github.io/run-blood/counter.wasm" start="10"></blood-app>
+const result = await run("namespace math\npub fn main() -> i64 { 6 * 7 }");
+console.log(result); // "42"
 ```
 
-The CDN examples follow npm’s latest release. Pin [0.5.0](https://unpkg.com/run-blood@0.5.0/dist/auto.js) for a repeatable deployment.
-During 0.x, interfaces and shared links can change between releases.
-For bundlers, install `run-blood` and import `run-blood/auto` or use the [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api).
+## Features
+
+- Run inline scripts and external files with shared libraries.
+- Mount Blood Web apps and pass props from HTML or JavaScript.
+- Check types, run tests and get diagnostics with filenames and line numbers.
+- Reuse compiled programs across reloads and [unchanged work between edits](architecture.md#automatic-incremental-compilation).
+- Edit, share and embed examples in the [REPL](https://jakiestfu.github.io/run-blood/repl/).
+- Precompile commands and apps with the core package or the optional Vite plugin.
+
+<p align="center">
+  <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="Try the same program from source or as prebuilt Wasm on the run-blood homepage."></a>
+</p>
 
 ## Build ahead of time
 
-Keep the same `text/blood` tags. The [Vite plugin](packages/vite/) leaves
-development builds alone and replaces local programs with content-hashed
-Wasm URLs during `vite build`. The [Node API](site/docs/guide.mdx#build-with-node)
-works with other site generators. Neither requires an installed Blood CLI.
+If you know the program at deploy time, compile it once for **faster startup**.
+Visitors skip the compiler download. Both paths run the same WebAssembly.
 
-In a Vite 8 project, install the runtime and the optional build plugin.
+- **Node** · [`precompile` from `run-blood/build`](https://jakiestfu.github.io/run-blood/docs/#build-with-node)
+  is part of the core package. Save the returned bytes as a `.wasm` file and load it from HTML.
+- **Vite** · Install [`vite-plugin-run-blood`](packages/vite/) and import it from
+  `run-blood/vite`. Keep your HTML and `run-blood/auto` import. Development
+  compiles in the browser. [Production builds](examples/vite/) replace local scripts with Wasm URLs.
 
-```sh
-npm install run-blood
-npm install -D vite-plugin-run-blood
-```
+## Performance
 
-Import `run-blood/auto` in your browser entry. Enable the plugin in `vite.config.ts`.
+<!-- benchmark -->
+Median of three fresh sessions per mode with local assets · Chromium 159 · macOS arm64
 
-```ts
-import { defineConfig } from "vite";
-import blood from "run-blood/vite";
+| Measurement | Browser compilation | Prebuilt Wasm | Interval |
+| --- | ---: | ---: | --- |
+| Page boot | **37.8 ms** | **28.1 ms** | Navigation until Run is ready |
+| Cold start | **3.71 s** | **23.8 ms** | First click to output |
+| Warm start | **6.2 ms** | **6.5 ms** | Second click to output |
+| Reload | **41.8 ms** | **43.5 ms** | Reload through first output |
+<!-- end benchmark -->
 
-export default defineConfig({ plugins: [blood()] });
-```
+The [benchmark](scripts/benchmark.ts) checks that both paths produce identical
+Wasm for `6 * 7`. The browser reuses the compiled program on subsequent runs.
+These local timings exclude internet transfer. In a separate [10 Mbps test](docs/maintenance.md#homepage-benchmarks),
+the CDN example took **41 seconds** to display its first result.
 
-The default production loader omits about **44 MiB** of compiler assets.
-Use `blood({ compiler: true })` to run new source via `window.RunBlood` in
-production. See the [example](examples/vite/) and [build guide](site/docs/guide.mdx#build-with-vite).
+[Methodology](docs/maintenance.md#homepage-benchmarks) · [CI results](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml) · `pnpm build:site && pnpm benchmark`
 
 ## How it works
 
-Node and the browser share one compilation pipeline. Both produce Wasm for the same browser hosts.
+run-blood is a thin, unofficial layer that loads source, coordinates the
+compiler and provides the browser interfaces for compiled programs.
 
 ```mermaid
 flowchart TD
-    Source["Inline or external Blood"] -->|Ahead of time| Build["Vite or Node"]
-    Source -->|In the browser| Loader["Run Blood"]
-    Build --> Compiler["Blood compiler and prepared std"]
-    Loader -->|Cache miss| Compiler
-    Compiler --> LLVM["Reuse matching objects, compile and link with LLVM"]
-    LLVM --> Wasm["WebAssembly"]
-    Loader -->|Cache hit| Wasm
-    Built["Precompiled .wasm URL"] --> Wasm
-    Wasm --> Command["WASI · text and JSON"]
+    Source["Blood source"] --> Browser["run-blood in the browser"]
+    Browser -->|Cached| Wasm["WebAssembly"]
+    Browser -->|First compile| Compiler["Blood compiler and LLVM"]
+    Source -->|Optional build| Node["Node or Vite"]
+    Node --> Compiler
+    Compiler --> Wasm
+    Wasm --> Command["WASI worker · text and JSON"]
     Wasm --> App["Blood Web · DOM and events"]
 ```
 
-See [architecture.md](architecture.md) for the full pipeline, responsibilities and host limits.
+See [architecture.md](architecture.md) for the pipeline, caching and host limits.
 
 ## Feature matrix
 
-Checked items describe the workspace build. [Compatibility checks](https://github.com/jakiestfu/run-blood/actions/workflows/compat.yml)
+[Compatibility checks](https://github.com/jakiestfu/run-blood/actions/workflows/compat.yml)
 compare the [pinned versions](packages/run-blood/upstream.json) with new Blood
 releases and Blood Web revisions. The two projects are versioned independently.
 
@@ -224,20 +194,14 @@ releases and Blood Web revisions. The two projects are versioned independently.
 
 ## FAQ
 
-**Does the browser run real Blood?**
+**Do I need to install Blood?**
 
-Yes. Blood checks your source and generates LLVM IR.
-Clang and LLD turn it into WebAssembly. Blood's VM handles unit tests only.
-
-**Do I need a build step?**
-
-Only if you want ahead-of-time compilation. The CDN loader still runs
-source directly. Use a production build for known programs and the browser
-compiler when visitors write the code.
+No. The loader downloads the compiler when needed. The optional Node build
+uses the compiler shipped with `run-blood`.
 
 **Why does the first example return `i64`?**
 
-Run Blood displays a script's return value for convenience. Native Blood
+run-blood displays a script's return value for convenience. Native Blood
 commands return `()` or a `u8` exit status and write their own output. See
 [entry points](site/docs/guide.mdx#entry-points) for both forms.
 
@@ -248,7 +212,7 @@ it. Custom snippets open paused for review.
 
 **Will my editor highlight Blood in HTML?**
 
-Install [Run Blood for HTML](packages/vscode/) for inline Blood in VS Code.
+Install the [VS Code extension](packages/vscode/) for inline Blood.
 For standalone files, use [Blood's own extension](https://github.com/anomalyco/blood/tree/dev/editors/textmate).
 The guide and REPL use the same upstream grammar through Shiki.
 

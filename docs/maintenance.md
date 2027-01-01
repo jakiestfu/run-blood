@@ -19,6 +19,11 @@ to `dist/` for examples, tests and Pages. Both directories are ignored.
 
 ## Building the toolchain
 
+Building the runtime from source requires Apple silicon (macOS 15+) or
+Linux (x64 or arm64), Node 24, pnpm 12.9.1 and tar. The first build downloads
+about 360 MiB of verified archives and can take several minutes. Consumers
+can [self-host the files from npm](../site/docs/guide.mdx#build-for-a-public-site).
+
 See [architecture.md](../architecture.md) for the execution pipeline and ownership boundaries.
 
 1. [engine.ts](../packages/run-blood/scripts/engine.ts) downloads and verifies the
@@ -82,17 +87,24 @@ Run `pnpm build:site` and then `pnpm benchmark` with Playwright Chromium.
 Use `pnpm benchmark --write` to refresh only the marked table in the README.
 The Pages workflow records every run in its job summary.
 
-[The benchmark](../scripts/benchmark.ts) opens three fresh browser contexts
-in one Chromium process. Playwright serves the built files locally. Each
-context starts with empty site storage. Boot runs from navigation to the
-load event. The test clicks **Run** twice and checks that each click returns
-42. Timings end when the output is in the DOM and the button is enabled.
-The reload measurement starts at the next navigation and includes the first
-automatic click and its output. Both visits must load Wasm without either
-toolchain asset. A fresh document then times the module import and first
-source run. Both tools must load. The test compares the displayed source
-with `site/inline.blood` and the emitted Wasm with the Node-built file.
-It excludes internet latency and display paint. Visitors press **Run**.
+[The benchmark](../scripts/benchmark.ts) opens three fresh Chromium contexts
+per mode and serves the built files locally. It clicks **Run** twice, then
+reloads and clicks again. The default path must fetch both compiler archives
+on its first run. A reload reuses the stored program. With **Use prebuilt Wasm**
+selected, the page must fetch Wasm and skip both compiler archives.
+
+Boot measures navigation to the load event. Cold and warm starts measure
+click to output on the first and second run. Reload measures navigation
+through first output. Each run must return 42. The test checks the source
+against `site/inline.blood` and compares the Wasm bytes with the Node build.
+These measurements exclude internet latency and paint time.
+
+For a first visit over the network, save the README example as `index.html`
+and open it in a fresh Chrome profile. Disable the HTTP cache and set
+network throttling to 10 Mbps down, 8 Mbps up and 50 ms latency. In one
+Chrome 159 run with run-blood 0.5.0 from UNPKG, both compiler downloads
+finished by 37.2 s and the page displayed 42 at 40.8 s. This single check
+measures navigation through output and is separate from the local medians.
 
 ## Compiler budgets
 
@@ -293,7 +305,7 @@ or [the plugin](../packages/vite/package.json) and push to `main`. When changing
 minor versions during 0.x, update both together to keep peer ranges compatible.
 Update the guide and package READMEs before release.
 
-1. [Build and deploy Run Blood](../.github/workflows/pages.yml) tests the
+1. The [build workflow](../.github/workflows/pages.yml) tests the
    runtime and both packed packages. It uploads `npm-packages` containing
    `run-blood.tgz` and `vite-plugin-run-blood.tgz` from the isolated Vite test.
 2. After a successful push build on the current `main` commit, [Publish to
@@ -323,7 +335,7 @@ release tag and leave **dry_run** enabled.
 [MDX guide](../site/docs/guide.mdx) in `dist/site/`. All three use the lightweight loader.
 [scripts/docs.ts](../scripts/docs.ts) evaluates the repository's trusted MDX at build
 time with Preact and emits static HTML. Keep each `<Demo />` directly after
-the HTML block it runs. The browser uses Run Blood to execute those examples.
+the HTML block it runs. The browser uses run-blood to execute those examples.
 Only trusted project files should be evaluated as MDX. Copied HTML points at the
 latest npm loader on UNPKG. Pages serves only the current build. Use a pinned npm
 version for stable CDN URLs.
@@ -349,7 +361,7 @@ the runtime and deploys only the site directory. See the
 [workflow runs](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml).
 The README hero is a screenshot of the built page at 840 × 690 CSS
 pixels, captured at 2× after the fonts load and before pressing **Run**.
-The homepage loads the runtime on **Run**. It executes content-hashed
-Wasm built from `site/inline.blood`, `site/main.blood` and
-`examples/web/score.blood`. Copied examples use source and the npm CDN.
-Keep `main.blood` and `score.blood` at the site root for those examples.
+The homepage loads the runtime on **Run** and compiles the displayed
+program by default. **Use prebuilt Wasm** loads the output of the Node build
+for the same example. Keep `main.blood` and `score.blood` at the site root
+for the source examples and copied HTML.

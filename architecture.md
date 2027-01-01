@@ -1,8 +1,9 @@
 # How Run Blood runs a page
 
-Run Blood compiles Blood and Blood Web programs to WebAssembly. Fixed programs
-can compile during a Vite or Node build. Editable programs compile in the browser.
-Both use the same Blood compiler, prepared standard library and LLVM linker.
+By default, run-blood compiles source to WebAssembly in the browser. A Node
+build can do that work before deployment using the same Blood compiler,
+standard library and LLVM linker. Both paths run the resulting module
+in the browser.
 
 [Getting started](README.md#getting-started) · [API guide](site/docs/guide.mdx) · [Maintainer guide](docs/maintenance.md)
 
@@ -13,7 +14,7 @@ flowchart TD
     HTML["HTML with text/blood"] -->|vite build| Vite["Resolve local files and libraries"]
     Vite --> Node["Node precompile"]
     Build["Custom build script"] --> Node
-    HTML -->|Source tags| Loader["Run Blood in the browser"]
+    HTML -->|Source tags| Loader["run-blood in the browser"]
     API["JS API and REPL"] --> Loader
     Loader --> Cache{"Matching Wasm in memory or storage?"}
     Cache -->|Hit| Wasm["WebAssembly module"]
@@ -40,7 +41,9 @@ flowchart TD
     Renderer --> DOM["DOM and events"]
 ```
 
-The two destinations are browser interfaces for compiled modules. A command runs once and exits. An island stays alive to handle events. The browser's WebAssembly engine executes both. A failed build returns a diagnostic. Run Blood never retries the application in an interpreter.
+A command runs in a worker, writes output and exits. A Blood Web app
+stays mounted to handle events. The browser executes both as WebAssembly.
+A failed build returns a diagnostic.
 
 ## Responsibilities
 
@@ -51,18 +54,26 @@ The two destinations are browser interfaces for compiled modules. A command runs
 | LLVM IR generation and target runtime | Blood |
 | WebAssembly generation and linking | LLVM through YoWASP |
 | DOM rendering, event dispatch and UI state transitions | Blood Web and the app |
-| Loading sources and coordinating workers | Run Blood |
-| Browser host integration, caching and cleanup | Run Blood |
+| Loading sources and coordinating workers | run-blood |
+| Browser host integration, caching and cleanup | run-blood |
 
-Keep this boundary when adding support. Prefer the upstream package, compiler or renderer. New browser glue should solve a specific loading, lifecycle or host requirement. A separate implementation of a collection, UI widget or event format would need its own compatibility tests and drift from upstream.
+run-blood provides the browser interfaces. Blood owns language semantics
+and standard library behavior. Blood Web owns the rendering protocol.
+
+## From source to executable bytes
+
+1. [The loader](packages/run-blood/src/inline.ts) reads inline code or fetches `src` and collects preceding libraries. A conventional `app() -> web.App<…>` selects Blood Web. A regular `main` takes precedence. Authors can select a mount point with `data-mount`.
+2. [The compiler coordinator](packages/run-blood/src/compiler.ts) validates inputs and queues memory-intensive builds. A runner holds up to 16 successful binaries in memory, keyed by target and ordered source contents, including libraries. Each runner loads one pinned toolchain. On a memory miss it looks for a matching binary in the origin’s [Cache Storage](packages/run-blood/src/cache.ts) before loading either toolchain asset. On a miss, the two requests start together. Blood can start compiling as soon as its module is ready. Each execution gets fresh state.
+3. The [compiler host](packages/run-blood/src/wasi.ts) sends the pinned standard library as a binary frame before accepting application text. Blood opens its own immutable store and [imports the application](packages/run-blood/compiler/workspace.blood) in a separate package. Web and motion enter the request only for UI builds. Blood checks and lowers the selected code to LLVM IR.
+4. [The linker](packages/run-blood/src/link.ts) runs YoWASP from `clang.gz`. It checks for matching objects from the previous build, the archive and browser storage. Clang compiles missing units. LLD links the complete ordered set. The public `compile()` API returns a copy of the Wasm bytes.
+5. The loader runs the command or mounts the island. Supplying a prebuilt module skips the compiler and linker downloads in the module loader.
 
 ## Ahead-of-time compilation
 
 The [Vite plugin](packages/vite/src/index.ts) parses HTML with parse5 during
 production builds. Each local script sees the preceding libraries in document
 order. It registers external sources as watch files and replaces each entry with
-a reference to the resulting asset. A changed binary gets a new URL. No runtime
-manifest, speculative request or stale-source fallback is involved.
+a reference to the resulting asset. A changed binary gets a new URL.
 
 The plugin selects the `run-blood-prebuilt` package export condition for
 `run-blood/auto`. This builds the same scanner and browser hosts without
@@ -76,16 +87,9 @@ two archives from the installed package. It shares [input validation and diagnos
 with the browser. It returns bytes, a target and a content-derived filename.
 The build never executes a guest program. In the browser `data-wasi` sends a
 compiled command to `runWasm`. An island URL goes to `mount`. These skip both
-compiler downloads. The [homepage build](scripts/site.ts) uses the Node API
-for all three examples. The REPL keeps the editable sources.
-
-## From source to executable bytes
-
-1. [The loader](packages/run-blood/src/inline.ts) reads inline code or fetches `src` and collects preceding libraries. A conventional `app() -> web.App<…>` selects Blood Web. A regular `main` takes precedence. Authors can select a mount point with `data-mount`.
-2. [The compiler coordinator](packages/run-blood/src/compiler.ts) validates inputs and queues memory-intensive builds. A runner holds up to 16 successful binaries in memory, keyed by target and ordered source contents, including libraries. Each runner loads one pinned toolchain. On a memory miss it looks for a matching binary in the origin’s [Cache Storage](packages/run-blood/src/cache.ts) before loading either toolchain asset. On a miss, the two requests start together. Blood can start compiling as soon as its module is ready. Each execution gets fresh state.
-3. The [compiler host](packages/run-blood/src/wasi.ts) sends the pinned standard library as a binary frame before accepting application text. Blood opens its own immutable store and [imports the application](packages/run-blood/compiler/workspace.blood) in a separate package. Web and motion enter the request only for UI builds. Blood checks and lowers the selected code to LLVM IR.
-4. [The linker](packages/run-blood/src/link.ts) runs YoWASP from `clang.gz`. It checks for matching objects from the previous build, the archive and browser storage. Clang compiles missing units. LLD links the complete ordered set. The public `compile()` API returns a copy of the Wasm bytes.
-5. The loader runs the command or mounts the island. Supplying a prebuilt module skips the compiler and linker downloads in the module loader.
+compiler downloads. The [homepage](site/main.ts) compiles on **Run** unless you
+select **Use prebuilt Wasm**. That option loads the same examples compiled
+by the [site build](scripts/site.ts) with the Node API.
 
 ## Automatic incremental compilation
 
@@ -94,7 +98,7 @@ Script tags, the JavaScript API and the REPL use the same coordinator. There are
 1. **Exact match.** The runner checks memory, then persistent storage, and returns a copy of a matching binary. This works in every supported browser and skips both build workers.
 2. **Changed source.** When the scanner sees several runnable source tags, it signals a batch before the first build. Otherwise a single build uses one-shot workers. A new build within 30 seconds of a successful build can start a reusable session. The first build in that session populates it. Later builds can reuse work while the workers are alive.
 
-The loader requires the compiler’s `run-blood.prepared` protocol marker before sending any source. Reusing a live query store requires WebAssembly JavaScript Promise Integration (JSPI). Other browsers run Blood from scratch and can still reuse saved LLVM objects. No extra asset, public option or script attribute is required.
+The loader requires the compiler’s `run-blood.prepared` protocol marker before sending any source. Reusing a live query store requires WebAssembly JavaScript Promise Integration (JSPI). Other browsers start a fresh compiler and can still reuse saved LLVM objects. No extra asset, public option or script attribute is required.
 
 - **Blood** opens a [prepared standard library](docs/compiler-snapshots.md) once per compiler worker. Only the standard library receives `Std` trust. The worker suspends at the next stdin read between requests. Each edit supplies the complete current set of application and library files. Blood determines which queries are still valid.
 - **Clang and LLD** run in a separate worker. The [package build](packages/run-blood/scripts/linker.ts) compiles two commands and stores only common objects in the LLVM archive. Each lookup matches target, position and complete IR, then checks the object digest against the build’s index. Missing or damaged objects fall through to normal compilation. The worker drops in-memory objects above 32 MiB of estimated IR and object storage.
@@ -141,6 +145,6 @@ Like final binaries, objects can contain program literals.
 
 The workspace adapter currently calls internal Blood query and emission APIs. An upstream entry point that accepts in-memory packages, an entry and a target and returns diagnostics and LLVM IR would let us remove that adapter. Until then, the [compatibility workflow](.github/workflows/compat.yml) tests changes to both upstream projects.
 
-The build uses the pinned upstream packages. The host determines which operations a module can perform. Run Blood's WASI host supplies standard streams and exit handling. Blood Web supplies the page interface. See the [guide](site/docs/guide.mdx#limits) for browser limits.
+The build uses the pinned upstream packages. The host determines which operations a module can perform. The run-blood WASI host supplies standard streams and exit handling. Blood Web supplies the page interface. See the [guide](site/docs/guide.mdx#limits) for browser limits.
 
 [Standard library tests](docs/stdlib.md) compare native results with both CLI-built and browser-built Wasm. [Browser tests](test/browser.test.ts) exercise the loader, cancellation, caching, diagnostics and real component interactions. The [maintenance guide](docs/maintenance.md) covers toolchain updates and packaging.

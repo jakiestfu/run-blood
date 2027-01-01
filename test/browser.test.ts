@@ -33,14 +33,16 @@ async function outputs(page: Page, count: number) {
   return page.locator(".blood-output").allTextContents();
 }
 
-test("homepage examples load on demand and link to the matching REPL source", async t => {
+test("homepage compiles on demand, links to the same source and can run prebuilt Wasm", async t => {
   const page = await openPage(t, "dist/site/index.html");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  for (const [name, result, source] of [
+  assert.equal(await page.isChecked("#prebuilt"), false);
+  const examples = [
     ["Inline", "42", "6 * 7"],
     ["External file", "Hello from main.blood", "Hello from main.blood"],
     ["Blood Web", "Score: 10", "example=score"]
-  ]) {
+  ];
+  for (const [name, result, source] of examples) {
     await page.getByRole("button", { name, exact: true }).click();
     assert.equal(await page.textContent("#output"), "");
     const hash = new URL(await page.locator("#edit").evaluate((a: HTMLAnchorElement) => a.href)).hash;
@@ -62,7 +64,19 @@ test("homepage examples load on demand and link to the matching REPL source", as
   assert.equal(await page.textContent(".points"), "Score: 15");
   await page.getByRole("button", { name: "Inline" }).click();
   assert.equal(await page.locator(".points").count(), 0);
-  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))), false);
+  const assets = () => page.evaluate(() => performance.getEntriesByType("resource")
+    .map(r => new URL(r.name).pathname).filter(path => /\.(gz|wasm)$/.test(path)));
+  assert.deepEqual((await assets()).sort(), ["/dist/site/clang.gz", "/dist/site/compiler.wasm.gz"]);
+  await page.check("#prebuilt");
+  for (const [tab, text] of examples) {
+    await page.getByRole("button", { name: tab, exact: true }).click();
+    await page.click("#run");
+    await page.waitForSelector("#run:enabled");
+    assert.ok((await page.textContent("#output"))!.includes(text));
+  }
+  assert.equal((await assets()).filter(path => path.endsWith(".wasm")).length, 3);
+  await page.uncheck("#prebuilt");
+  assert.equal(await page.locator(".points").count(), 0);
 });
 
 test("highlighted guide code preserves every MDX example for copying and execution", async t => {
@@ -667,7 +681,7 @@ test("plain tags auto-mount Web apps while strings, comments and main skip the r
   assert.equal(await webLoads(), 1);
 });
 
-test("the MDX guide uses Run Blood on demand for examples, tests and the official counter", async t => {
+test("the MDX guide uses run-blood on demand for examples, tests and the official counter", async t => {
   const page = await openPage(t, "dist/site/docs/index.html");
   const calls = () => page.evaluate(() => performance.getEntriesByType("resource")
     .filter(r => /compiler\.wasm\.gz|blood-web\.js/.test(r.name)).length);

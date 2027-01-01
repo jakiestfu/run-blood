@@ -29,7 +29,7 @@ await copyFile("site/main.blood", output + "/main.blood");
 await copyFile("examples/web/score.blood", output + "/score.blood");
 await copyFile("dist/notices/BLOOD-WEB-LICENSE.txt", output + "/BLOOD-WEB-LICENSE.txt");
 await copyFile("site/style.css", output + "/style.css");
-// Keep the editable sources and copied examples intact. The homepage runs their Wasm.
+// The optional prebuilt demo uses the same sources as the browser.
 const programs: string[] = [];
 for (const filename of ["site/inline.blood", "site/main.blood", "examples/web/score.blood"]) {
   const { bytes, fileName } = await precompile(await readFile(filename, "utf8"), { filename });

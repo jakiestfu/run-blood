@@ -18,7 +18,7 @@ const script = [
   "std.sys.Stdio.write_out(std.json.encode(results)) ?? return 1u8; 0u8 } }"
 ].join("\n");
 
-// Exercise real command entries separately from Run Blood's display-value shorthand.
+// Exercise real command entries separately from the display-value shorthand in run-blood.
 const commands = [
   "pub fn main() {}",
   "pub fn main() -> () {}",

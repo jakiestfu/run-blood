@@ -5,7 +5,7 @@ The extension includes Blood's TextMate grammar and has no executable code.
 Use [Blood's own extension](https://github.com/anomalyco/blood/tree/dev/editors/textmate)
 for standalone `.blood` files.
 
-Download the VSIX from [Run Blood releases](https://github.com/jakiestfu/run-blood/releases).
+Download the VSIX from [run-blood releases](https://github.com/jakiestfu/run-blood/releases).
 In VS Code, run **Extensions: Install from VSIX…** and choose the downloaded file.
 Open an HTML file and check the colors inside the second script.
 

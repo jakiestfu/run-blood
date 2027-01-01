@@ -1,7 +1,7 @@
 {
   "name": "run-blood",
   "version": "0.5.0",
-  "description": "The easiest way to run Blood in the browser.",
+  "description": "Compile and run Blood in the browser with script tags or JavaScript.",
   "homepage": "https://jakiestfu.github.io/run-blood/",
   "bugs": "https://github.com/jakiestfu/run-blood/issues",
   "publishConfig": {

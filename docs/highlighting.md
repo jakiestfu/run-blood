@@ -48,7 +48,7 @@ engine and the pinned grammar to color plain Blood without loading another
 Wasm module. The textarea stays editable while highlighting is in flight.
 The editor ignores stale results and renders tokens as text.
 
-[Run Blood for HTML](../packages/vscode/) uses the same
+The [VS Code extension](../packages/vscode/) uses the same
 [grammar injection](https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide#injection-grammars)
 as the guide. The [packager](../scripts/vscode.ts) assigns Blood a private
 scope so the extension can coexist with Blood's standalone file support.

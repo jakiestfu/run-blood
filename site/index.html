@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0a0a">
-  <title>Run Blood — the easiest way to run Blood in the browser</title>
-  <meta name="description" content="The easiest way to run Blood in the browser. A thin layer over the official Blood compiler and Blood Web.">
+  <title>Run Blood in the browser</title>
+  <meta name="description" content="Write Blood in HTML. run-blood compiles it to WebAssembly in your browser and loads Blood Web for interactive apps.">
   <link rel="icon" href="./favicon.svg">
   <link rel="stylesheet" href="./style.css">
   <script src="./site.js" defer></script>
@@ -18,8 +18,8 @@
     </h1>
 
     <p class="lead">
-      the <em class="stamp">easiest way</em> to run <a class="stamp" href="https://blood-lang.org/">Blood</a> in the browser.<br>
-      a <em class="stamp">thin layer</em> over the official Blood compiler and <a class="stamp" href="https://github.com/anomalyco/blood-web">Blood Web</a>.
+      write <a class="stamp" href="https://blood-lang.org/">Blood</a> in HTML. your browser compiles it to <em class="stamp">WebAssembly</em>.<br>
+      run-blood is a thin layer over the official compiler and <a class="stamp" href="https://github.com/anomalyco/blood-web">Blood Web</a>.
     </p>
 
     <section aria-label="Live example">
@@ -45,6 +45,11 @@
         <div id="output" role="status"></div>
         <a id="file" hidden></a>
         <a id="edit" href="./repl/">Open in REPL</a>
+      </div>
+      <div class="mode">
+        <label><input type="checkbox" id="prebuilt" autocomplete="off"> Use prebuilt Wasm</label>
+        <span id="cost">First run downloads ~44 MiB.</span>
+        <a href="./docs/#ahead-of-time-builds">Build guide</a>
       </div>
     </section>
 
