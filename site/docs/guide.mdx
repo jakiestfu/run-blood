@@ -449,7 +449,8 @@ Use `target: "wasi"` for a command or `target: "web"` for a Blood Web
 island. The default recognizes the same app signature as the script loader.
 Use `mount` for islands. To keep the result, save the bytes as a `.wasm`
 file. The runner keeps up to 16 successful builds in memory. Changing the
-source, target or any library content triggers a new build. Reloading the
+source, target or any library content triggers a new build, which can
+[reuse unchanged work](#automatic-incremental-compilation). Reloading the
 page clears this cache.
 
 Vite resolves the asset URLs relative to `index.js`. Other bundlers must
@@ -678,6 +679,22 @@ It builds the browser compiler from source and can take several minutes.
 Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
 
 ## Runtime behavior
+
+### Automatic incremental compilation
+
+In the repository build, script tags, JavaScript calls and REPL edits share
+the same optimization. A single program runs normally. With several source
+tags or a burst of edits, the compiler can reuse work from the previous
+build for the same target. Identical inputs can skip compilation entirely.
+Each command and each mounted app starts with fresh state.
+
+This works automatically with WebAssembly JavaScript Promise Integration
+(JSPI). Other browsers compile changed programs in full. No extra script,
+attribute or server configuration is needed. The reusable workers use
+additional memory and close after 1.5 seconds of inactivity. Checks and
+tests use separate workers.
+
+### Script loading and results
 
 - The automatic module loader, standalone script and `run-blood/auto` install
   their version's public API on the [browser global](#use-with-a-bundler) and scan the page

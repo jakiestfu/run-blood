@@ -2,9 +2,10 @@ interface WasiRequest {
   module: WebAssembly.Module;
   source: string;
   command?: boolean;
+  incremental?: boolean;
 }
 
-self.onmessage = ({ data: { module, source, command } }: MessageEvent<WasiRequest>) => {
+self.onmessage = async ({ data: { module, source, command, incremental } }: MessageEvent<WasiRequest>) => {
   try {
     // Library paths come exclusively from the compiler. User files stay in the app package.
     const decoder = new TextDecoder();
@@ -14,10 +15,13 @@ self.onmessage = ({ data: { module, source, command } }: MessageEvent<WasiReques
       return decoder.decode(bytes);
     }
     const web = source.startsWith("web\0") || source.startsWith("check-web\0");
-    const prefix = command ? "" : section("std") + (web ? "\0" + section("web") : "") + "\0\0";
-    const input = new TextEncoder().encode(prefix + source);
+    const encoder = new TextEncoder();
+    const extra = web ? section("web") : "";
+    const prefix = command ? "" : section("std") + (web ? "\0" + extra : "") + "\0\0";
+    let input = encoder.encode((incremental ? "+" : "") + prefix + source);
     const output = new Uint8Array(command ? 256 * 1024 : 32 * 1024 * 1024);
     let read = 0, written = 0;
+    let eof = false;
     let memory: WebAssembly.Memory;
     function io(isRead: boolean, fd: number, vectors: number, count: number, result: number) {
       if (isRead ? fd !== 0 : fd !== 1 && fd !== 2) return 8;
@@ -40,9 +44,34 @@ self.onmessage = ({ data: { module, source, command } }: MessageEvent<WasiReques
           size += length;
         }
       }
+      if (isRead && !size) eof = true;
       view.setUint32(result, size, true);
       return 0;
     }
+    function reply() {
+      const response = decoder.decode(output.subarray(0, written));
+      if (!command && !response.startsWith("+")) throw Error(response.replace(/^!/, "") || "No compiler output.");
+      postMessage({ value: command ? response : response.slice(1) });
+    }
+    const stdin = io.bind(null, true);
+    // After EOF Blood writes its answer, then asks for the next request.
+    // Suspend at that read so the worker can receive another message.
+    function resume(...args: Parameters<typeof stdin>) {
+      if (!eof) return stdin(...args);
+      reply();
+      return new Promise<string>(resolve => {
+        self.onmessage = ({ data }) => resolve(data.source);
+      }).then(next => {
+        input = encoder.encode("+" + extra + "\0\0" + next);
+        read = written = 0;
+        eof = false;
+        return stdin(...args);
+      });
+    }
+    const wasm = WebAssembly as typeof WebAssembly & {
+      Suspending: new (fn: typeof resume) => Function;
+      promising: (fn: Function) => () => Promise<void>;
+    };
     const exit = Symbol();
     let exitCode = 0;
     const { exports } = new WebAssembly.Instance(module, {
@@ -51,7 +80,7 @@ self.onmessage = ({ data: { module, source, command } }: MessageEvent<WasiReques
         get: (_, name) => () => { throw Error("Unsupported compiler host call " + String(name)); }
       }),
       wasi_snapshot_preview1: {
-        fd_read: io.bind(null, true),
+        fd_read: incremental ? new wasm.Suspending(resume) : stdin,
         fd_write: io.bind(null, false),
         proc_exit(code: number) {
           exitCode = code;
@@ -60,16 +89,18 @@ self.onmessage = ({ data: { module, source, command } }: MessageEvent<WasiReques
       }
     });
     memory = exports.memory as WebAssembly.Memory;
-    try { (exports._start as () => void)(); }
-    catch (error) { if (error !== exit) throw error; }
-    const response = decoder.decode(output.subarray(0, written));
+    const start = exports._start as () => void;
+    try {
+      if (incremental) await wasm.promising(start)();
+      else start();
+    } catch (error) { if (error !== exit) throw error; }
+    if (incremental) throw Error("Blood compiler session ended unexpectedly.");
     if (exitCode) {
       const error = (command ? "Program" : "Compiler") + " exit code " + exitCode;
-      postMessage({ error, details: command ? { exitCode, output: response } : undefined });
+      postMessage({ error, details: command ? { exitCode, output: decoder.decode(output.subarray(0, written)) } : undefined });
       return;
     }
-    if (!command && !response.startsWith("+")) throw Error(response.replace(/^!/, "") || "No compiler output.");
-    postMessage({ value: command ? response : response.slice(1) });
+    reply();
   } catch (error) {
     postMessage({ error: error instanceof Error ? error.message : String(error) });
   }

@@ -124,7 +124,7 @@ async function buildEngine(directory: string) {
     const std = await sources(join(work, "std"), "std");
     std.push("std/run_blood.blood", await readFile("compiler/console.blood", "utf8"));
     const wasm = Buffer.concat([await readFile(join(work, "compiler.wasm")),
-      section("run-blood.check"), section("run-blood.std", std),
+      section("run-blood.check"), section("run-blood.incremental"), section("run-blood.std", std),
       section("run-blood.web", [...await sources(join(work, "pkg/motion"), "motion"),
         ...await sources(join(work, "web"), "web")])]);
     if (!WebAssembly.validate(wasm)) throw Error("Invalid Blood compiler");

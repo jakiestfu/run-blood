@@ -95,7 +95,7 @@ export interface BloodRuntime {
   createProject(files?: Record<string, string>, entry?: string): BloodProject;
   /** Compile Blood Web source or mount a trusted precompiled .wasm URL. */
   mount(root: HTMLElement, source: string | URL, options?: MountOptions): Promise<BloodIsland>;
-  /** Compile Blood to a WASI command or a freestanding Blood Web island. */
+  /** Compile a WASI command or Blood Web island. Nearby builds reuse compiler work where supported. */
   compile(source: string, options?: CompileOptions): Promise<Uint8Array<ArrayBuffer>>;
   /** Run a program in an isolated browser worker. Rejects on diagnostics. */
   run(source: string, options?: RunOptions): Promise<string>;

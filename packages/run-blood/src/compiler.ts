@@ -3,6 +3,8 @@ import { isWebApp } from "./entry.js";
 
 declare const WORKER_SOURCE: string;
 declare const LINKER_SOURCE: string;
+const scripts = { wasi: WORKER_SOURCE, linker: LINKER_SOURCE };
+type WorkerName = keyof typeof scripts;
 type Asset = () => Response | Promise<Response>;
 type Mode = "run" | "web" | "test" | "check" | "check-web";
 type Source = [filename: string, text: string];
@@ -30,13 +32,24 @@ export async function abortable<T>(task: Promise<T>, signal?: AbortSignal): Prom
   finally { signal.removeEventListener("abort", cancel!); }
 }
 
-// Only downloads are shared. Each worker can be stopped without affecting other callers.
-async function worker<T>(script: string, data: object, signal?: AbortSignal, timeout = 60000) {
-  signal?.throwIfAborted();
+// Only the serialized build queue can share workers. Guest executions always start fresh.
+interface Session {
+  web: boolean;
+  workers: Map<WorkerName, Worker>;
+  lifetime: AbortController;
+  builds: number;
+}
+
+function start(script: string) {
   const url = URL.createObjectURL(new Blob([script], { type: "text/javascript" }));
-  let instance: Worker;
-  try { instance = new Worker(url); }
+  try { return new Worker(url); }
   finally { URL.revokeObjectURL(url); }
+}
+
+async function worker<T>(name: WorkerName, data: object, signal?: AbortSignal, session?: Session, timeout = 60000) {
+  signal?.throwIfAborted();
+  const instance = session?.workers.get(name) ?? start(scripts[name]);
+  session?.workers.set(name, instance);
   let timer: number | undefined;
   try {
     return await abortable(new Promise<T>((resolve, reject) => {
@@ -49,12 +62,13 @@ async function worker<T>(script: string, data: object, signal?: AbortSignal, tim
     }), signal);
   } finally {
     clearTimeout(timer);
-    instance.terminate();
+    instance.onmessage = instance.onerror = null;
+    if (!session) instance.terminate();
   }
 }
 
 export function execute(module: WebAssembly.Module, source: string, signal?: AbortSignal) {
-  return worker<string>(WORKER_SOURCE, { module, source, command: true }, signal, 12000);
+  return worker<string>("wasi", { module, source, command: true }, signal, undefined, 12000);
 }
 
 function inputs(mode: Mode, source: string, options: RunOptions) {
@@ -79,6 +93,35 @@ export function toolchain(load: Asset, loadClang: Asset) {
   // A runner owns a single pinned toolchain. Cache only successful builds, never guest state.
   const cache = new Map<string, Bytes>();
   let queue = Promise.resolve();
+  let session: Session | undefined;
+  let idle: number | undefined;
+  let recent = -Infinity;
+
+  function release() {
+    if (!session) return;
+    clearTimeout(idle);
+    window.removeEventListener("pagehide", release);
+    session.lifetime.abort();
+    for (const instance of session.workers.values()) instance.terminate();
+    session = undefined;
+  }
+
+  // The scanner can see a batch before the first tag runs. Other callers
+  // start a session on the second distinct build in a burst.
+  function expectMore() { recent = performance.now(); }
+
+  function begin(module: WebAssembly.Module, web: boolean) {
+    if (session && session.web !== web) release();
+    clearTimeout(idle);
+    if (session) return session;
+    if (performance.now() - recent > 30000 ||
+        typeof Reflect.get(WebAssembly, "Suspending") !== "function" ||
+        typeof Reflect.get(WebAssembly, "promising") !== "function" ||
+        !WebAssembly.Module.customSections(module, "run-blood.incremental").length) return;
+    window.addEventListener("pagehide", release);
+    session = { web, workers: new Map(), lifetime: new AbortController(), builds: 0 };
+    return session;
+  }
 
   async function preload(signal?: AbortSignal) {
     signal?.throwIfAborted();
@@ -87,13 +130,13 @@ export function toolchain(load: Asset, loadClang: Asset) {
     return abortable(compiler, signal);
   }
 
-  async function request(mode: Mode, input: string, files: Source[], signal?: AbortSignal) {
-    const module = await preload(signal);
+  async function request(module: WebAssembly.Module, mode: Mode, input: string, files: Source[], signal?: AbortSignal, active?: Session) {
     if (mode.startsWith("check") && !WebAssembly.Module.customSections(module, "run-blood.check").length) {
       throw Error("This compiler does not support checking. Update compiler.wasm.gz alongside the loader.");
     }
     try {
-      return await worker<string>(WORKER_SOURCE, { module, source: input }, signal);
+      const data = active?.builds ? { source: input } : { module, source: input, incremental: !!active };
+      return await worker<string>("wasi", data, signal, active);
     } catch (error) {
       if (!(error instanceof Error) || signal?.aborted) throw error;
       const { formatted, location, highlight } = diagnostic(error.message, files);
@@ -118,13 +161,25 @@ export function toolchain(load: Asset, loadClang: Asset) {
       signal?.throwIfAborted();
       const cached = cache.get(input);
       if (cached) return cached.slice();
-      const ir = await request(mode, input, files, signal);
-      clang ??= unpack(loadClang).catch(error => { clang = undefined; throw error; });
-      const archive = await abortable(clang, signal);
-      const bytes = await worker<Bytes>(LINKER_SOURCE, { archive, ir, web }, signal);
-      if (cache.size >= 16) cache.delete(cache.keys().next().value!);
-      cache.set(input, bytes);
-      return bytes.slice();
+      const module = await preload(signal);
+      const active = begin(module, web);
+      const lifetime = active?.lifetime.signal;
+      const job = lifetime && signal ? AbortSignal.any([lifetime, signal]) : lifetime ?? signal;
+      try {
+        const ir = await request(module, mode, input, files, job, active);
+        clang ??= unpack(loadClang).catch(error => { clang = undefined; throw error; });
+        const archive = await abortable(clang, job);
+        const bytes = await worker<Bytes>("linker", { archive, ir, web, incremental: !!active }, job, active);
+        if (cache.size >= 16) cache.delete(cache.keys().next().value!);
+        cache.set(input, bytes);
+        expectMore();
+        if (active && ++active.builds < 32) idle = window.setTimeout(release, 1500);
+        else release();
+        return bytes.slice();
+      } catch (error) {
+        release();
+        throw error;
+      }
     }, signal);
   }
 
@@ -132,10 +187,13 @@ export function toolchain(load: Asset, loadClang: Asset) {
     options.signal?.throwIfAborted();
     const kind = mode === "check" && typeof source === "string" && isWebApp(source) ? "check-web" : mode;
     const { files, input } = inputs(kind, source, options);
-    const value = await schedule(() => request(kind, input, files, options.signal), options.signal);
+    const value = await schedule(async () => {
+      const module = await preload(options.signal);
+      return request(module, kind, input, files, options.signal);
+    }, options.signal);
     return { files, value };
   }
-  return { compile, inspect, preload };
+  return { compile, inspect, preload, expectMore };
 }
 
 // Blood spans count UTF-8 bytes, while the DOM indexes UTF-16 strings.

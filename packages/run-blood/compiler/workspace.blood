@@ -18,13 +18,18 @@ priv fn script_import_errors(faults: Vec<blood.ingest.LocatedFault>) -> str {
 }
 
 /// Import the pinned packages through Blood’s query API. Only our bundled std gets Std trust.
-priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, web: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { NotFound, blood.Unsupported, blood.Rejected, ScriptError } {
+pub fn script_workspace(
+    mut lib: blood.drive.QueryStd, first: bool, incremental: bool,
+    std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, web: bool
+) -> str needs { std.sys.Fs, std.sys.Process } fails {
+    NotFound, blood.Unsupported, blood.Rejected, blood.drive_core.Corrupt, ScriptError
+} {
     let caps = if web { 0u32 } else { blood.Cap.Stdio.bit() }
     let checking = entries.len() == 0
     let cuts = blood.store_v2.Cuts {}
     try {
         std.sys.Fs.make_dir_all("/cache")?
-        blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)?
+        if first { blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)? }
     } catch {
         _ => fail ScriptError { what: "k2 store init" }
     }
@@ -34,19 +39,34 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
     let pkgs: Vec<blood.PkgMeta> = []
     let names = Map.new<blood.PackageId, str>()
     let ops: Vec<blood.ingest.DeltaOp> = []
-    if std_files.len() != 0 {
-        let std_meta = blood.PkgMeta {
-            id: blood.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
-            is_external: false, caps: blood.Cap.Unsafe.bit(), test_caps: blood.Cap.Unsafe.bit(),
-            root: "std", entry: "",
-        }
-        names.insert(std_meta.id, "std")
-        pkgs.push(std_meta)
+    let std_meta = blood.PkgMeta {
+        id: blood.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
+        is_external: false, caps: blood.Cap.Unsafe.bit(), test_caps: blood.Cap.Unsafe.bit(),
+        root: "std", entry: "",
+    }
+    names.insert(std_meta.id, "std")
+    pkgs.push(std_meta)
+    if first {
+        let shipped = Set.new<str>()
         for (leaf, text) in std_files {
-            ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: leaf.clone(), batch: leaf.split("/")[0].clone(), text: text.clone() } })
+            if !leaf.starts_with("std/") { continue }
+            if incremental { let _ = shipped.insert(leaf.clone()) }
+            ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: leaf.clone(), batch: "std", text: text.clone() } })
+        }
+        // Let Blood reuse its own standard library projection across requests.
+        if incremental {
+            let cand = blood.ingest.stage_projected(blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops: move ops }, blood.ingest.CommitRule.WhenClean, 1)?
+            ops = []
+            lib.files = blood.drive.k2_std_files(mut cand, shipped)
+            if lib.files is .None { fail ScriptError { what: "could not cache standard library" } }
         }
     }
     if web {
+        for (leaf, text) in std_files {
+            if !leaf.starts_with("std/") {
+                ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: leaf.clone(), batch: leaf.split("/")[0].clone(), text: text.clone() } })
+            }
+        }
         for pkg in ["motion", "web"] {
             let meta = blood.PkgMeta {
                 id: blood.PackageId.of_root(pkg), trust: .User, allow_ffi: false,
@@ -70,7 +90,7 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
     let registry: Vec<blood.drive.V2Decl> = []
     let sites = blood.drive.ImportSites {}
     let edits = try {
-        blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
+        blood.drive.import_query_edits(mut owner, lib, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
     } catch {
         blood.drive.ImportFault.Rejected(fs) => {
             if checking { return script_import_errors(fs) }
@@ -121,11 +141,11 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
     }
     let target0 = blood.query.CloseTarget { triple: if web { "wasm32-unknown-unknown" } else { "wasm32-wasip1" }, exports }
     let target = blood.drive.qv2_runtime(mut owner, registry, target0)
-    // One isolated, in-memory checkout per compilation. No host store or subprocesses.
+    // The checkout lives only as long as this compiler worker. No host store or subprocesses.
     let fence = blood.store_v2.Store.new(blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH).fence()
     let d = blood_core.DomainDigest { space: blood_core.CacheSpace { toolchain: fence.exact, format: blood_core.CACHE_FORMAT }, policy: fence.scope }
     let req = blood.query.QueryRequest {
-        cache_dir: "/cache", mode: .Cold, scope: .Roots(roots.clone()),
+        cache_dir: "/cache", mode: if incremental { .Incremental } else { .Cold }, scope: .Roots(roots.clone()),
         index: .Selection, workers: 1, copy_answers: true,
         checkout: .Some(blood_core.digest("browser", [1u8])),
         domains: blood.query.StageDomains { expand: d, contract: d, check: d, access: d, emit: d, bake: d, instance: d, link: d, tests: d },
@@ -193,14 +213,6 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
         results.push(std.json.encode(verdict))
     }
     "+[${std.text.join(results, ",")}]"
-}
-
-pub fn script_execute(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, web: bool) -> str fails { NotFound, blood.Unsupported, blood.Rejected, ScriptError } {
-    provide { std.sim.SimDisk } {
-        provide { std.sys.SimFs, std.sys.Process.Test } {
-            script_workspace(std_files, sources, entries, testing, web)?
-        }
-    }
 }
 
 priv fn script_emit(move closed: blood.query.ClosedBundle) -> str fails { ScriptError } {

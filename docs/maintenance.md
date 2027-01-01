@@ -30,7 +30,7 @@ See [architecture.md](../architecture.md) for the execution pipeline and ownersh
    `run-blood.std` carries the standard library and the legacy `Stdio.println`
    convenience method. `run-blood.web` carries Web and motion. Each source package
    stops at nested manifests and excludes tests. Preserve both sections and the
-   `run-blood.check` protocol marker when repackaging the module.
+   `run-blood.check` and `run-blood.incremental` protocol markers when repackaging the module.
 4. [linker.ts](../packages/run-blood/scripts/linker.ts) bundles the pinned YoWASP
    JavaScript launcher in a worker and packages its binary resources into
    `clang.gz`. The build generates the byte offsets used by the worker.

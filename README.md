@@ -10,7 +10,7 @@
 [![MIT license](https://img.shields.io/github/license/jakiestfu/run-blood?style=flat-square&color=dc1f3a)](https://github.com/jakiestfu/run-blood/blob/main/LICENSE)
 [![Build status](https://img.shields.io/github/actions/workflow/status/jakiestfu/run-blood/pages.yml?branch=main&style=flat-square&label=build)](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml)
 
-[Website](https://jakiestfu.github.io/run-blood/) · [Open the REPL](https://jakiestfu.github.io/run-blood/repl/) · [Architecture](architecture.md) · [Docs](https://jakiestfu.github.io/run-blood/docs/) · [npm](https://www.npmjs.com/package/run-blood) · [Examples](examples/) · [Feature matrix](#feature-matrix) · [FAQ](#faq)
+[Website](https://jakiestfu.github.io/run-blood/) · [Open the REPL](https://jakiestfu.github.io/run-blood/repl/) · [Architecture](architecture.md) · [Docs](https://jakiestfu.github.io/run-blood/docs/) · [npm](https://www.npmjs.com/package/run-blood) · [Examples](examples/) · [Features](#features) · [FAQ](#faq)
 
 </div>
 
@@ -18,9 +18,15 @@ Run Blood is a thin, unofficial browser loader for Blood and Blood Web. [Blood](
 provides the compiler and standard library. [Blood Web](https://github.com/anomalyco/blood-web)
 provides the UI framework and DOM renderer. Run Blood connects both to HTML.
 
-Put a program in a `<script type="text/blood">` tag or point `src` at a
-`.blood` file. The browser runs the code locally. Readers can try a tutorial,
-share a failing test or change a working UI without installing a toolchain.
+## Features
+
+- **Run Blood in HTML.** Write inline `text/blood`, load a `.blood` file with `src` or share libraries across scripts.
+- **Mount Blood Web apps.** Load the renderer on demand for source apps and precompiled Wasm islands.
+- **Compile incrementally.** Script tags, the JavaScript API and the REPL automatically reuse compiler work on supported browsers. Each run gets fresh program state.
+- **Check and test code.** Get file and line diagnostics, run Blood tests and cancel work from JavaScript.
+- **Share working examples.** Edit multiple files in the [REPL](https://jakiestfu.github.io/run-blood/repl/), share a URL or embed the editor in a page.
+
+See the [feature matrix](#feature-matrix) for coverage and gaps. Incremental compilation is in the repository build, ahead of npm 0.2.0.
 
 <p align="center">
   <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="The Run Blood homepage with an inline program that prints Hello from Blood!"></a>
@@ -111,6 +117,7 @@ it needs in `workspace.blood`. The two projects are versioned independently.
 
 - [x] Inline programs, external files and shared libraries
 - [x] On-demand compiler loading and automatic Blood Web detection
+- [x] [Automatic incremental compilation](architecture.md#automatic-incremental-compilation) for script tags, JavaScript and the REPL, with full builds on browsers without JSPI
 - [x] TypeScript API, cancellation, output targets and DOM events
 - [x] Check source without running it and collect diagnostics across files
 - [x] Preload the compiler, run a URL and manage editable projects from JavaScript

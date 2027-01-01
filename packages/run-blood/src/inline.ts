@@ -25,7 +25,7 @@ function outputFor(tag: HTMLScriptElement) {
   return target;
 }
 
-export function createScanner(runtime: BloodRuntime) {
+export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
   // Retain library results only while the corresponding tags are alive.
   const seen = new WeakMap<HTMLScriptElement, { filename: string; source?: string } | null>();
   let pending = Promise.resolve();
@@ -36,6 +36,8 @@ export function createScanner(runtime: BloodRuntime) {
     const selector = 'script[type="text/blood"]';
     const tags = Array.from(tree.querySelectorAll<HTMLScriptElement>(selector));
     if (tree instanceof HTMLScriptElement && tree.matches(selector)) tags.unshift(tree);
+    if (tags.filter(tag => !seen.has(tag) && scope.contains(tag) &&
+        !tag.matches("[data-library], [data-test]") && !/\.wasm(?:[?#]|$)/i.test(tag.src)).length > 1) expectMore();
     for (const [index, tag] of tags.entries()) {
       const previous = seen.get(tag);
       if (previous) {

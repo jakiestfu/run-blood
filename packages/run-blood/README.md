@@ -11,6 +11,13 @@ Run Blood is an unofficial runtime and loader. It runs [Blood](https://github.co
 source in a WebAssembly worker and loads [Blood Web](https://github.com/anomalyco/blood-web)
 on demand to mount interactive views.
 
+## Features
+
+- Run inline Blood, external files and shared libraries from HTML or JavaScript.
+- Mount Blood Web apps from source or precompiled Wasm.
+- Check source, collect diagnostics, run tests and cancel work.
+- In the repository build, [compile incrementally](https://github.com/jakiestfu/run-blood/blob/main/architecture.md#automatic-incremental-compilation) across script tags, API calls and REPL edits on supported browsers. No configuration is required.
+
 ## Install
 
 ```sh

@@ -95,6 +95,6 @@ export function createRunner(
       return web.mount(root, source, options, compiler.compile);
     }
   };
-  const scan = createScanner(runtime);
+  const scan = createScanner(runtime, compiler.expectMore);
   return runtime;
 }

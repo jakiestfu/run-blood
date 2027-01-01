@@ -1132,6 +1132,11 @@ test("browser compilation caches executable bytes and invalidates edited depende
   });
   assert.deepEqual(values, ["42", "43"]);
   assert.equal(workers, 6);
+  const removed = await page.evaluate(async () => {
+    const { run } = await import("/dist/index.js");
+    return run("namespace demo\npub fn main() -> i64 { lib.value() }").catch(error => error.message);
+  });
+  assert.match(removed, /unbound_name/);
 });
 
 test("browser-built islands accept JSON through their own rb_props export", async t => {
@@ -1162,4 +1167,47 @@ test("browser-built Blood Web handles input and subscriptions without replacing 
   await input.fill("Ada");
   await page.waitForSelector(".greeting:text('Hello, Ada!')");
   assert.equal(await input.evaluate(el => el === document.activeElement && el.isConnected), true);
+});
+
+test("inline tags, external files and API edits share a build session and release it after idle", async t => {
+  const page = await openPage(t, "empty.html");
+  let workers = 0;
+  page.on("worker", () => workers++);
+  await page.route("**/second.blood", route => route.fulfill({ body: "namespace demo\npub fn main() -> i64 { 43 }" }));
+  const result = await page.evaluate(async () => {
+    const { scan, run } = await import("/dist/index.js");
+    document.body.innerHTML = `
+      <script type="text/blood">namespace demo\npub fn main() -> i64 { 42 }</script>
+      <script type="text/blood" src="second.blood"></script>`;
+    await scan();
+    const source = "namespace demo\npub fn main() -> i64 { lib.value() }";
+    const libraries = { "lib.blood": "namespace lib\npub fn value() -> i64 { 44 }" };
+    const first = await run(source, { libraries });
+    libraries["lib.blood"] = libraries["lib.blood"].replace("44", "45");
+    const second = await run(source, { libraries });
+    return { first, second, jspi: !!Reflect.get(WebAssembly, "Suspending") && !!Reflect.get(WebAssembly, "promising") };
+  });
+  assert.deepEqual(await outputs(page, 2), ["42", "43"]);
+  assert.deepEqual([result.first, result.second], ["44", "45"]);
+  // Four fresh commands, plus one compiler/linker pair on JSPI browsers.
+  assert.equal(workers, result.jspi ? 6 : 12);
+  // Wait for both idle workers to stop without depending on a precise timer tick.
+  for (let i = 0; i < 50 && page.workers().length; i++) await page.waitForTimeout(100);
+  assert.equal(page.workers().length, 0);
+});
+
+test("multiple tags still run without WebAssembly promise integration", async t => {
+  const page = await openPage(t, "empty.html");
+  let workers = 0;
+  page.on("worker", () => workers++);
+  await page.evaluate(async () => {
+    Object.defineProperty(WebAssembly, "Suspending", { value: undefined });
+    const { scan } = await import("/dist/index.js");
+    document.body.innerHTML = `
+      <script type="text/blood">namespace demo\npub fn main() -> i64 { 42 }</script>
+      <script type="text/blood">namespace demo\npub fn main() -> i64 { 43 }</script>`;
+    await scan();
+  });
+  assert.deepEqual(await outputs(page, 2), ["42", "43"]);
+  assert.equal(workers, 6);
 });
