@@ -1,0 +1,65 @@
+# How Run Blood runs a page
+
+Run Blood compiles Blood source to WebAssembly in the browser. A page author supplies a script tag or calls the JavaScript API. Compilation runs locally, with no application build command or compilation service.
+
+[Getting started](README.md#getting-started) · [API guide](site/docs/guide.mdx) · [Maintainer guide](docs/maintenance.md)
+
+## One compilation pipeline
+
+```mermaid
+flowchart TD
+    Inline["Inline text/blood"] --> Loader
+    File["External .blood file"] --> Loader
+    API["JavaScript API"] --> Loader
+    Loader["Run Blood · load files and choose target"] --> Cache{"Cached Wasm?"}
+    Cache -->|Miss| Blood["Blood compiler and standard library"]
+    Web["Blood Web and motion packages"] -->|UI only| Blood
+    Blood -->|LLVM IR| LLVM["YoWASP · Clang and LLD"]
+    LLVM -->|Store bytes| Wasm["WebAssembly module"]
+    Cache -->|Hit| Wasm
+    Built["Precompiled .wasm"] --> Wasm
+    Wasm -->|WASI command| Host["Worker · standard streams and exit"]
+    Wasm -->|Freestanding island| Renderer["Blood Web · mountIsland"]
+    Host --> Text["Text or JSON"]
+    Renderer --> DOM["DOM and events"]
+```
+
+The two destinations are browser interfaces for compiled modules. A command runs once and exits. An island stays alive to handle events. The browser's WebAssembly engine executes both. A failed build returns a diagnostic. Run Blood never retries the application in an interpreter.
+
+## Responsibilities
+
+| Responsibility | Owner |
+| --- | --- |
+| Syntax, type checking, generics and effects | Blood |
+| Memory management and standard library | Blood |
+| LLVM IR generation and target runtime | Blood |
+| WebAssembly generation and linking | LLVM through YoWASP |
+| DOM rendering, event dispatch and UI state transitions | Blood Web and the app |
+| Loading sources and coordinating workers | Run Blood |
+| Browser host integration, caching and cleanup | Run Blood |
+
+Keep this boundary when adding support. Prefer the upstream package, compiler or renderer. New browser glue should solve a specific loading, lifecycle or host requirement. A separate implementation of a collection, UI widget or event format would need its own compatibility tests and drift from upstream.
+
+## From source to executable bytes
+
+1. [The loader](packages/run-blood/src/inline.ts) reads inline code or fetches `src` and collects preceding libraries. A conventional `app() -> web.App<…>` selects Blood Web. A regular `main` takes precedence. Authors can select a mount point with `data-mount`.
+2. [The compiler coordinator](packages/run-blood/src/compiler.ts) validates inputs and queues memory-intensive builds. A runner holds up to 16 successful binaries in memory, keyed by target and ordered source contents, including libraries. Each runner loads one pinned toolchain. A new page or loader starts with an empty cache. Each execution gets fresh state.
+3. [The compiler worker](packages/run-blood/src/wasi.worker.ts) reads the pinned package sources from custom sections of `compiler.wasm.gz`. Blood's [workspace adapter](packages/run-blood/compiler/workspace.blood) loads the ordinary standard library sources and, for an island, the Web and motion packages. User files belong to a separate package. Blood checks and lowers the selected code to LLVM IR.
+4. [The linker worker](packages/run-blood/src/linker.worker.ts) loads YoWASP from `clang.gz`, compiles the IR and links Blood's runtime. The public `compile()` API stops here and returns a copy of the Wasm bytes.
+5. The loader runs the command or mounts the island. Supplying a prebuilt module skips the compiler and linker downloads in the module loader.
+
+## Entry points and host boundaries
+
+**Programs.** The [entry adapter](packages/run-blood/compiler/main.blood) uses Blood's parser to identify the declared return type. Commands with an omitted return type, `()` or `u8` pass through unchanged. Blood handles stdio wiring and exit status. For script-only return types such as `i64` and `str`, the adapter adds a WASI entry that writes the result to standard output. The worker supports standard streams and exit. A nonzero exit rejects the call with the status and any captured output.
+
+**Blood Web.** A component with an existing `bw_call` export keeps it. Otherwise the adapter supplies an entry that calls `web.host.dispatch_prod`. An `rb_name` export reports the registered name from `app()`, so renaming the file leaves the component working. The resulting zero-import island uses the same [Blood Web host](packages/run-blood/src/blood-web.ts) as a prebuilt island. Blood Web owns its wire format, state and DOM updates. Unmounting releases the island. Only mount trusted applications. They run on the page and can use the browser capabilities that Blood Web exposes.
+
+**Compiler services.** `check()` and `diagnostics()` stop before code generation. `test()` delegates unit and parameterized cases to Blood's own VM test runner. That service does not run ordinary programs or UI components. A successful check does not prove that an external dependency or a required operating-system capability is available.
+
+## What compatibility means
+
+The workspace adapter currently calls internal Blood query and emission APIs. An upstream entry point that accepts in-memory packages, an entry and a target and returns diagnostics and LLVM IR would let us remove that adapter. Until then, the [compatibility workflow](.github/workflows/compat.yml) tests changes to both upstream projects.
+
+The build includes upstream package sources. The host still determines which operations a module can perform. WASI does not grant filesystem, process, socket or DOM access. Blood Web supplies the page interface. Browser-specific limitations and the differences between npm and the repository build are in the [guide](site/docs/guide.mdx#limits).
+
+[Standard library tests](docs/stdlib.md) compare native results with both CLI-built and browser-built Wasm. [Browser tests](test/browser.test.ts) exercise the loader, cancellation, caching, diagnostics and real component interactions. The [maintenance guide](docs/maintenance.md) covers toolchain updates and packaging.

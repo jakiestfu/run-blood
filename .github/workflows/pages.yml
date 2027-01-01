@@ -42,6 +42,7 @@ jobs:
             dist/blood-web.js
             dist/highlight.js
             dist/compiler.wasm.gz
+            dist/clang.gz
             dist/notices/
             LICENSE
       - name: Keep versioned loaders pinned to their release tarballs

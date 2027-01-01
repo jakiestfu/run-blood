@@ -1,11 +1,11 @@
 # Standard library coverage for Blood 0.0.29
 
-Browser WASI matched 100/100 examples. The source evaluator matched 100/100.
+CLI-built Wasm matched 100/100 examples. Browser-built Wasm matched 100/100.
 
 Each row compares one [example](https://github.com/jakiestfu/run-blood/blob/main/test/stdlib.ts) with its native Blood result.
 The suite covers selected inputs. It does not measure the entire upstream library.
 
-| Symbol | Browser WASI | Source evaluator |
+| Symbol | CLI-built Wasm | Browser-built Wasm |
 | --- | --- | --- |
 | `text.is_empty` | Match | Match |
 | `text.trim` | Match | Match |

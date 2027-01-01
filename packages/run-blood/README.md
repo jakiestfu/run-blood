@@ -26,13 +26,31 @@ const result = await run("namespace math\npub fn main() -> i64 { 6 * 7 }");
 console.log(result); // "42"
 ```
 
-Use `test` to run a suite or `mount` to attach a Blood Web preview or a
-trusted, precompiled Wasm island. See the [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api)
+Use `test` to run a suite or `mount` to attach a trusted Blood Web app
+from source or precompiled Wasm. See the [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api)
 for options, diagnostics and cancellation.
 
 Version 0.2.0 also exports `check`, `diagnostics`, `runFile`, `preload`, `createProject`,
 `scan`, `highlight`, `format` (caller-supplied formatter), `runJSON` and
 `runWasm`, plus `runWasmJSON` for JSON input and output with compiled commands.
+
+## Getting started with a CDN
+
+```html
+<script type="module" src="https://unpkg.com/run-blood@latest/dist/auto.js"></script>
+<body>
+  <script type="text/blood">
+    namespace math
+    pub fn main() -> i64 { 6 * 7 }
+  </script>
+</body>
+```
+
+Use [the getting started examples](https://github.com/jakiestfu/run-blood#getting-started)
+to load an external file or mount a Blood Web app.
+[Architecture](https://github.com/jakiestfu/run-blood/blob/main/architecture.md)
+describes the browser compiler in the repository build. The 0.2.0 npm release
+still uses the earlier source evaluator.
 
 ## Run script tags
 
@@ -63,7 +81,6 @@ The loader detects conventional Blood Web apps and
 compiled `.wasm` islands. Use `data-mount="#app"` to target an existing element.
 The loader exposes `window.RunBlood` and keeps `window.BloodInline` as an alias.
 The [hosted loader](https://jakiestfu.github.io/run-blood/docs/#quick-start)
-tracks the repository's main branch. [Blood Web support](https://jakiestfu.github.io/run-blood/docs/#blood-web)
-covers a subset of the framework for source previews.
+tracks the repository's main branch. See [Blood Web support](https://jakiestfu.github.io/run-blood/docs/#blood-web) for trusted island requirements.
 
 [MIT license](https://github.com/jakiestfu/run-blood/blob/main/LICENSE) · [Source](https://github.com/jakiestfu/run-blood/tree/main/packages/run-blood)

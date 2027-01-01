@@ -39,6 +39,7 @@
     "dist/auto.js",
     "dist/auto.d.ts",
     "dist/compiler.wasm.gz",
+    "dist/clang.gz",
     "dist/notices"
   ],
   "scripts": {
@@ -47,9 +48,10 @@
   },
   "devDependencies": {
     "@run-blood/shiki": "workspace:*",
-    "shiki": "4.8.3",
     "@types/node": "24.19.5",
+    "@yowasp/clang": "22.0.0-git20695-13",
     "esbuild": "0.28.2",
+    "shiki": "4.8.3",
     "typescript": "7.1.2"
   },
   "keywords": [

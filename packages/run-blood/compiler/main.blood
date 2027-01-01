@@ -1,42 +1,93 @@
 namespace blood.drive
 
-/// A program requesting stdio runs with an in-memory provider. Rename the
-/// parsed declaration only, leaving comments and string literals untouched.
-priv fn script_source(source: str, parsed: blood.Surface) -> str {
+/// Generate a WASI entry point while preserving the original source spans.
+priv fn script_source(source: str, parsed: blood.Surface, user_files: str) -> str {
     for item in parsed.items {
         if item.name != "main" { continue }
-        if item.kind is blood.SurfaceItemKind.Fn { needs_row, fails_row, .. } {
-            if needs_row is .None && fails_row is .None { break }
-            let pos = item.name_span.lo.to_u64()
-            let renamed = "${source[0..pos]}__bs${source[pos+4..]}"
-            let call = if fails_row is .None { "__bs()" } else {
-                "try { __bs()? } catch { _ => return \"main returned an error.\" }"
+        if item.kind is blood.SurfaceItemKind.Fn { ret, fails_row, .. } {
+            // Let Blood handle ordinary commands, including stdio wiring and exit status.
+            let .Some(result) = ret else { return source.clone() }
+            let kind = parsed.types[result.index()].kind
+            if kind is blood.SurfaceTypeKind.Unit { return source.clone() }
+            if kind is blood.SurfaceTypeKind.Path { name, .. } && name == "u8" { return source.clone() }
+            // Pick an unused four-byte name so diagnostic offsets stay intact.
+            let label = "rb_0"
+            let next = 100u64
+            while user_files.contains(label) {
+                label = "r$next"
+                next += 1
             }
-            return "$renamed\npub fn main() -> str { provide { std.sys.Capture } { $call; std.sys.Stdio.output() } }\n"
+            let pos = item.name_span.lo.to_u64()
+            let renamed = "${source[0..pos]}$label${source[pos+4..]}"
+            let call = if fails_row is .None { "${label}()" } else {
+                "try { ${label}()? } catch { _ => return 1u8 }"
+            }
+            let body = "let answer = $call; std.sys.Stdio.write_out(\"\u{24}answer\") ?? return 1u8"
+            return "$renamed\npub fn main() -> u8 { provide { std.sys.SystemStdio } { $body; 0u8 } }\n"
         }
     }
     source.clone()
 }
 
+/// Blood Web's dispatcher selects the app by name. Read it from the app
+/// itself, even when it differs from the namespace or filename.
+priv fn web_source(source: str, parsed: blood.Surface) -> str {
+    let result = source.clone()
+    let has_app = false
+    let has_call = false
+    let has_name = false
+    for item in parsed.items {
+        if item.name == "app" { has_app = true }
+        if item.name == "rb_name" { has_name = true }
+        if item.name == "bw_call" { has_call = true }
+    }
+    if has_app && !has_name {
+        result.push("""
+
+@export("rb_name")
+pub fn rb_name(mut out: [u8]) -> u64 {
+    let instance = app()
+    let name = instance.name
+    if name.len() > out.len() { return 0u64 }
+    let _ = std.slice.copy_bytes(mut out[0u64..name.len()], name)
+    name.len()
+}
+""")
+    }
+    if !has_call {
+        result.push("""
+
+@export("bw_call")
+pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+    web.host.dispatch_prod(app(), op, h, arg, input, mut out, true)
+}
+""")
+    }
+    result
+}
+
 /// NUL separates mode, entry file and libraries. Only built-ins have std privileges.
 priv fn script_run(input: str) -> str {
-    let parts = input.split("\u{0}")
-    let preview = parts[0] == "web"
+    let chunks = input.split("\u{0}\u{0}")
+    if chunks.len() != 2 { return "!Invalid compiler request." }
+    let library: Vec<(str, str)> = []
+    let files = chunks[0].split("\u{0}")
+    let idx = 0u64
+    while idx + 1 < files.len() {
+        library.push((files[idx].clone(), files[idx+1].clone()))
+        idx += 2
+    }
+    let parts = chunks[1].split("\u{0}")
+    let web = parts[0] == "web" || parts[0] == "check-web"
     let testing = parts[0] == "test"
     let sources: Vec<str> = []
     let entries: Vec<str> = []
     try {
-        if parts[0] == "event" && parts.len() == 3 {
-            let handle = parts[1].parse_u64() ?? return "!Invalid handle."
-            let event = parts[2].parse_u64() ?? return "!Invalid event."
-            let frame = blood.eval.script_event(handle, event)?
-            return "+$frame"
-        }
         for i in 1..parts.len() {
             let source = parts[i]
             // Let the workspace importer collect diagnostics across all files.
             // No entry point lookup or stdio wrapper during a check.
-            if parts[0] == "check" {
+            if parts[0].starts_with("check") {
                 sources.push(source.clone())
                 continue
             }
@@ -59,24 +110,21 @@ priv fn script_run(input: str) -> str {
                 if entries.len() == 0 { return "!No tests found." }
             }
             if i == 1 && !testing {
-                let name = if preview { "__blood_step" } else { "main" }
+                let name = if web { "bw_call" } else { "main" }
                 entries.push("${parsed.ns}.$name")
-                sources.push(if preview { source.clone() } else { script_source(source, parsed) })
+                sources.push(if web { web_source(source, parsed) } else { script_source(source, parsed, chunks[1]) })
             } else {
                 sources.push(source.clone())
             }
         }
-        blood.check.script_execute(script_library(), sources, entries, testing, preview)?
+        blood.check.script_execute(library, sources, entries, testing, web)?
     } catch {
         blood.Rejected { diags } => {
-            if parts[0] == "check" { return "+[\"Duplicate declaration or invalid program.\"]" }
+            if parts[0].starts_with("check") { return "+[\"Duplicate declaration or invalid program.\"]" }
             if diags.len() == 0 { return "!Duplicate declaration or invalid program." }
             "!${blood.diag.render_diag_human(diags[0])}"
         }
-        CloseFault.Check { fault } => "!${blood.diag.render_fault(fault, .Compact)}"
-        CloseFault.MissingRuntime { missing } => "!Unavailable in the browser: ${std.text.join(missing, ", ")}"
-        blood.eval.Trap { kind, detail, .. } => "!${compiler.trap_name(kind)}: $detail"
-        blood.eval.Gap { what } => "!$what"
+        blood.check.ScriptError { what } => "!$what"
         NotFound { .. } => "!Entry point not found: ${std.text.join(entries, ", ")}"
         _ => "!Could not build this Blood program."
     }
@@ -85,7 +133,7 @@ priv fn script_run(input: str) -> str {
 pub fn script_main() -> u8 {
     provide { std.sys.SystemStdio } {
         try {
-            let bytes = std.sys.Stdio.read_all_bytes(262145)?
+            let bytes = std.sys.Stdio.read_all_bytes(33554432)?
             std.sys.Stdio.write_out(script_run(bytes.to_str() ?? ""))?
             0u8
         } catch { _ => 1u8 }

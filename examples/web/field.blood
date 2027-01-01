@@ -1,0 +1,32 @@
+namespace greeting
+
+@derive(Default, web.Wire)
+pub struct Props { pub name: str = "" }
+pub struct State { pub name: str, pub ready: bool }
+pub enum Msg { Edit(str), Ready }
+
+pub fn init(move p: Props) -> State {
+    State { name: p.name, ready: false }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut _cmds: web.Cmds<Msg>) {
+    match msg {
+        .Edit(name) => { s.name = name; s.ready = false }
+        .Ready => s.ready = true
+    }
+}
+
+pub fn listen(s: State, mut subs: web.Subs<Msg>) {
+    if !s.ready && !s.name.is_empty() {
+        subs.after("ready", std.time.millis(100), .Ready)
+    }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.field("name", "Name", s.name) { move value => .Edit(move value) }
+    if s.ready { v.cls_text("p", "greeting", "Hello, ${s.name}!") }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("greeting", init, draw, on).listen(listen)
+}

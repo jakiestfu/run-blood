@@ -1,5 +1,7 @@
 namespace blood.check
 
+pub struct ScriptError { what: str }
+
 priv fn script_import_errors(faults: Vec<blood.ingest.LocatedFault>) -> str {
     let errors: Vec<str> = []
     for fault in faults {
@@ -15,37 +17,136 @@ priv fn script_import_errors(faults: Vec<blood.ingest.LocatedFault>) -> str {
     "+[${std.text.join(errors, ",")}]"
 }
 
-priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, preview: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
-    let caps = 0u32
+/// Import the pinned packages through Blood’s query API. Only our bundled std gets Std trust.
+priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, web: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { NotFound, blood.Unsupported, blood.Rejected, ScriptError } {
+    let caps = if web { 0u32 } else { blood.Cap.Stdio.bit() }
     let checking = entries.len() == 0
-    // INSERT_WORKSPACE
+    let cuts = blood.store_v2.Cuts {}
+    try {
+        std.sys.Fs.make_dir_all("/cache")?
+        blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts)?
+    } catch {
+        _ => fail ScriptError { what: "k2 store init" }
+    }
+    let owner = try { blood.store_v2.recover_tip("/store")? } catch {
+        _ => fail ScriptError { what: "k2 store recover" }
+    }
+    let pkgs: Vec<blood.PkgMeta> = []
+    let names = Map.new<blood.PackageId, str>()
+    let ops: Vec<blood.ingest.DeltaOp> = []
+    if std_files.len() != 0 {
+        let std_meta = blood.PkgMeta {
+            id: blood.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
+            is_external: false, caps: blood.Cap.Unsafe.bit(), test_caps: blood.Cap.Unsafe.bit(),
+            root: "std", entry: "",
+        }
+        names.insert(std_meta.id, "std")
+        pkgs.push(std_meta)
+        for (leaf, text) in std_files {
+            ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: leaf.clone(), batch: leaf.split("/")[0].clone(), text: text.clone() } })
+        }
+    }
+    if web {
+        for pkg in ["motion", "web"] {
+            let meta = blood.PkgMeta {
+                id: blood.PackageId.of_root(pkg), trust: .User, allow_ffi: false,
+                root: pkg.clone(), name: pkg.clone(), entry: "", is_root: true,
+                deps: if pkg == "web" { ["motion"] } else { [] },
+            }
+            names.insert(meta.id, pkg.clone())
+            pkgs.push(meta)
+        }
+    }
+    let app_meta = blood.PkgMeta {
+        id: blood.PackageId.of_root("src"), trust: .User, allow_ffi: false, is_root: true,
+        is_external: false, caps, test_caps: 0, root: "src", entry: "", deps: if web { ["web"] } else { [] },
+    }
+    names.insert(app_meta.id, "app")
+    pkgs.push(app_meta)
+    for i in 0..sources.len() {
+        ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: "src/$i.blood", batch: "app", text: sources[i].clone() } })
+    }
+    let delta = blood.ingest.IngestDelta { pkgs: pkgs.clone(), ops }
+    let registry: Vec<blood.drive.V2Decl> = []
+    let sites = blood.drive.ImportSites {}
+    let edits = try {
+        blood.drive.import_query_edits(mut owner, blood.drive.QueryStd {}, delta, .WhenClean, [], 1, names.clone(), mut registry, mut sites)?
+    } catch {
+        blood.drive.ImportFault.Rejected(fs) => {
+            if checking { return script_import_errors(fs) }
+            if fs.len() != 0 && fs[0].diags.len() != 0 { fail blood.Rejected { diags: fs[0].diags.clone() } }
+            fail blood.Unsupported { site: blood.Site.Whole, feature: blood.Feature.Other }
+        }
+        blood.drive.ImportFault.Duplicate(_) => fail blood.Rejected { diags: [] }
+        blood.drive.ImportFault.Query(_) => fail ScriptError { what: "k2 import query fault" }
+        blood.drive.ImportFault.Malformed(m) => fail ScriptError { what: "k2 import malformed: $m" }
+    }
+    let _ = try { blood.query.ingest_k2(mut owner, move edits)? } catch {
+        _ => fail ScriptError { what: "k2 ingest" }
+    }
+    let catalog = try { owner.admit_catalog()? } catch {
+        _ => fail ScriptError { what: "k2 catalog" }
+    }
+    let by_name = Map.new<str, blood_core.DefId>()
+    let by_id = Map.new<blood_core.DefId, str>()
+    for entry in catalog {
+        let raw = blood.declared_join(entry.name.ns.clone(), entry.name.label.clone())
+        let full = blood.ingest.vis_label(raw)
+        if entry.name.pkg == "app" { by_name.insert(full.clone(), entry.id) }
+        by_id.insert(entry.id, full)
+    }
+
     let roots: Vec<blood_core.Product> = []
     if checking {
         // Select every user definition, including uncalled functions and
         // libraries. Access checks include the typed body without linking.
         for row in catalog {
-            if row.name.pkg == "std" { continue }
+            if row.name.pkg != "app" { continue }
             roots.push(blood.query.member_product(row.id, .Access))
         }
     }
+    let exports: Vec<blood_core.DefId> = []
     for name in entries {
         let id = by_name.get_cloned(name) ?? fail NotFound {}
+        if web { exports.push(id) }
         let phase: blood_core.Phase = if testing { .Test } else { .Link }
         roots.push(blood.query.member_product(id, phase))
     }
-    // INSERT_CHECK
+    // Keep the name and any optional JSON prop encoder with the entry point.
+    if web && !checking {
+        let prefix = entries[0][0..entries[0].len - "bw_call".len]
+        for symbol in ["rb_name", "rb_props"] {
+            if by_name.get_cloned("$prefix$symbol") is .Some(id) { exports.push(id) }
+        }
+    }
+    let target0 = blood.query.CloseTarget { triple: if web { "wasm32-unknown-unknown" } else { "wasm32-wasip1" }, exports }
+    let target = blood.drive.qv2_runtime(mut owner, registry, target0)
+    // One isolated, in-memory checkout per compilation. No host store or subprocesses.
+    let fence = blood.store_v2.Store.new(blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH).fence()
+    let d = blood_core.DomainDigest { space: blood_core.CacheSpace { toolchain: fence.exact, format: blood_core.CACHE_FORMAT }, policy: fence.scope }
+    let req = blood.query.QueryRequest {
+        cache_dir: "/cache", mode: .Cold, scope: .Roots(roots.clone()),
+        index: .Selection, workers: 1, copy_answers: true,
+        checkout: .Some(blood_core.digest("browser", [1u8])),
+        domains: blood.query.StageDomains { expand: d, contract: d, check: d, access: d, emit: d, bake: d, instance: d, link: d, tests: d },
+        ban: blood.query.BanFence { space: d.space, state: .Clean, epoch: 1 },
+    }
+    req.parameters.insert(blood.query.close_target_key(), blood_core.packed(target.clone()))
+    for meta in pkgs {
+        if names.get_cloned(meta.id) is .Some(pname) {
+            if meta.trust is .Std && !req.durable.contains(pname) { req.durable.push(pname.clone()) }
+            req.parameters.insert(blood.query.pkg_meta_key(pname), blood_core.packed(meta))
+        }
+    }
+    let cs = try { blood.query.QuerySession.check(move owner, req)? } catch {
+        _ => fail ScriptError { what: "k2 check" }
+    }
+    defer cs.close()
+
     if !cs.is_clean() {
         let errors: Vec<str> = []
-        let missing: Vec<str> = []
-        let prefix = "missing runtime helper during direct build: "
         for issue in blood.query.reported_issues(cs.result.issues.view_of()) {
             let .Some(f) = (try blood_core.unpacked<blood.drive_core.Fault>(issue.fault.view_of())).ok() else { continue }
-            if !checking && f.why is blood.drive.Why.Rejected { diags } && diags.len() != 0 && diags[0].code is blood.Code.Emit && diags[0].args.len() != 0 {
-                if diags[0].args[0] is blood.DiagArg.Word { text } && text.starts_with(prefix) {
-                    missing.push(text[prefix.len..text.len].clone())
-                    continue
-                }
-            }
             let item = by_id.get_cloned(issue.member) ?? blood.ingest.vis_label(f.item)
             let location = ""
             for row in catalog {
@@ -62,29 +163,26 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
             if !checking { return message }
             errors.push(std.json.encode(message))
         }
-        if missing.len() != 0 { fail blood.drive.CloseFault.MissingRuntime { missing } }
-        if errors.len() == 0 { fail blood.eval.Gap { what: "k2 check refused" } }
+        if errors.len() == 0 { fail ScriptError { what: "k2 check refused" } }
         return "+[${std.text.join(errors, ",")}]"
     }
     if checking { return "+[]" }
     let results: Vec<str> = []
     for i in 0..roots.len() {
         let program = try { cs.closed(roots[i])? } catch {
-            _ => fail blood.eval.Gap { what: "Could not link ${entries[i]}." }
+            _ => fail ScriptError { what: "Could not link ${entries[i]}." }
         }
         if !testing {
-            let linked = blood.drive.link_test_main(preview, program)?
-            let value = if preview { blood.eval.script_mount(move linked)? } else { blood.eval.script_value(linked)? }
-            return "+$value"
+            return script_emit(blood.drive.qv2_target_program(move program, if web { .CDylib } else { .Executable }))?
         }
         let link = try { cs.selected_link(roots[i])? } catch {
-            _ => fail blood.eval.Gap { what: "Missing test link for ${entries[i]}." }
+            _ => fail ScriptError { what: "Missing test link for ${entries[i]}." }
         }
         let policy = blood.runner.TestPolicy { engine: .Vm }
         let id = by_name.get_cloned(entries[i]) ?? fail NotFound {}
         let selected = try {
             blood.runner.resolve_selected_test(entries[i], id, link.request.target, link, policy, .Implicit)?
-        } catch { blood.runner.TestUnavailable { why, .. } => fail blood.eval.Gap { what: why } }
+        } catch { blood.runner.TestUnavailable { why, .. } => fail ScriptError { what: why } }
         let result = blood.runner.observe_selected_vm(program, selected, policy)
         let verdict = match result.stop {
             .Complete => "pass"
@@ -97,10 +195,26 @@ priv fn script_workspace(std_files: Vec<(str, str)>, sources: Vec<str>, entries:
     "+[${std.text.join(results, ",")}]"
 }
 
-pub fn script_execute(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, preview: bool) -> str fails { blood.drive.CloseFault, NotFound, blood.Unsupported, blood.Rejected, blood.eval.Gap, blood.eval.Trap } {
+pub fn script_execute(std_files: Vec<(str, str)>, sources: Vec<str>, entries: Vec<str>, testing: bool, web: bool) -> str fails { NotFound, blood.Unsupported, blood.Rejected, ScriptError } {
     provide { std.sim.SimDisk } {
         provide { std.sys.SimFs, std.sys.Process.Test } {
-            script_workspace(std_files, sources, entries, testing, preview)?
+            script_workspace(std_files, sources, entries, testing, web)?
         }
+    }
+}
+
+priv fn script_emit(move closed: blood.query.ClosedBundle) -> str fails { ScriptError } {
+    try {
+        let emitter = compiler.unit_emitter_id(compiler.DefHash { a: 7u64, b: 0u64, c: 0u64, d: 0u64 }, "script_emit")?
+        let cc = blood.emit.CcIdentity { version: "browser", target: closed.target.clone(), flags: [] }
+        let (plan, inp, _, _) = blood.emit.emit_build_direct_input(move closed, .Release, "cc", cc, "objs", emitter, 1u64, Option<str>.None)?
+        let rendered = blood.emit.emit_direct_cold_shards(plan, mut inp, false)?
+        let results: Vec<str> = []
+        for u in rendered.units { results.push(u.ir.clone()) }
+        "+${std.json.encode(results)}"
+    } catch {
+        compiler.BodyGap { reason } => fail ScriptError { what: reason }
+        blood.emit.EmitFault.BodyGap { reason, .. } => fail ScriptError { what: reason }
+        _ => fail ScriptError { what: "IR emission failed" }
     }
 }

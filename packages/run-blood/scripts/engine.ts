@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -85,20 +85,49 @@ export async function withToolchain<T>(files: string[], run: (work: string, bloo
   }
 }
 
+// Load ordinary package sources verbatim. Nested manifests start separate packages.
+async function sources(root: string, name: string): Promise<string[]> {
+  const files: string[] = [];
+  const entries = await readdir(root, { withFileTypes: true });
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, "en"))) {
+    const path = join(root, entry.name);
+    const key = name + "/" + entry.name;
+    if (entry.isDirectory()) {
+      if (!existsSync(join(path, "package.blood"))) files.push(...await sources(path, key));
+    } else if (entry.name.endsWith(".blood") && !/(_tests|^package)\.blood$/.test(entry.name)) {
+      files.push(key, await readFile(path, "utf8"));
+    }
+  }
+  return files;
+}
+
+// Wasm custom sections keep the compiler and its versioned inputs inseparable.
+function section(name: string, files: string[] = []) {
+  const data = Buffer.from(files.join("\0"));
+  let size = 1 + name.length + data.length;
+  const header = [0];
+  while (size >= 128) {
+    header.push((size & 127) | 128);
+    size >>>= 7;
+  }
+  return Buffer.concat([Buffer.from([...header, size, name.length]), Buffer.from(name), data]);
+}
+
 async function buildEngine(directory: string) {
   await withToolchain(["compiler", "std", "pkg", ...bloodNotices], async (work, blood, tools) => {
     await cp(join(webRoot, "pkg/web"), join(work, "web"), { recursive: true });
     await cp("../../examples/wasm", join(work, "sample"), { recursive: true });
     await cp(join(webRoot, "examples/counter"), join(work, "counter"), { recursive: true });
     await copyFile(join(webRoot, "LICENSE"), join(work, "BLOOD-WEB-LICENSE.txt"));
-    console.log("Building the Blood evaluator for wasm32-wasip1…");
+    console.log("Building the Blood browser compiler…");
     compile(work, blood, tools);
-    // A zero-payload Wasm custom section advertises the non-executing check
-    // protocol. The name and section lengths both fit in one LEB128 byte.
-    const name = Buffer.from("run-blood.check");
+    const std = await sources(join(work, "std"), "std");
+    std.push("std/run_blood.blood", await readFile("compiler/console.blood", "utf8"));
     const wasm = Buffer.concat([await readFile(join(work, "compiler.wasm")),
-      Buffer.from([0, name.length + 1, name.length]), name]);
-    if (!WebAssembly.validate(wasm)) throw Error("Invalid Blood evaluator");
+      section("run-blood.check"), section("run-blood.std", std),
+      section("run-blood.web", [...await sources(join(work, "pkg/motion"), "motion"),
+        ...await sources(join(work, "web"), "web")])]);
+    if (!WebAssembly.validate(wasm)) throw Error("Invalid Blood compiler");
     await mkdir(directory, { recursive: true });
     for (const file of notices) await copyFile(join(work, file), join(directory, file));
     const asset = join(directory, "compiler.wasm.gz");
@@ -118,7 +147,7 @@ export async function ensureEngine() {
   execFileSync("tar", ["-xzf", web, "-C", webRoot, "--strip-components=1"]);
   const directory = join(cache, await digest("upstream.json", "scripts/upstream.ts", "scripts/engine.ts", "scripts/compiler.ts",
     "../../examples/wasm/main.blood", "../../examples/wasm/package.blood",
-    "compiler/props.blood", "compiler/main.blood", "compiler/evaluate.blood", "compiler/console.blood",
+    "compiler/props.blood", "compiler/main.blood", "compiler/diagnostics.blood", "compiler/console.blood",
     "compiler/workspace.blood"));
   const asset = join(directory, "compiler.wasm.gz");
   const stamp = join(directory, "sha256");

@@ -147,7 +147,7 @@ async function run() {
       });
       if (active === controller) {
         interactive = true;
-        status.textContent = "web preview";
+        status.textContent = "mounted";
       }
       return;
     }

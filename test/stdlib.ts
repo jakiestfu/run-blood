@@ -1,4 +1,4 @@
-// Each body returns str so the native CLI, WASI and evaluator can share it.
+// Each body returns str so the native, CLI-built and browser-built programs can share it.
 // Examples follow upstream std/{text,vec,vec_hof,bits,json,map,time}_tests.blood.
 const v = "let v: Vec<i64> = [3, 1, 4]; ";
 const map = 'let m: Map<str, u64> = Map.new(); m.insert("a", 7); ';

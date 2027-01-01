@@ -61,8 +61,7 @@ export function createScanner(runtime: BloodRuntime) {
         const compiled = url && /\.wasm$/i.test(url.pathname);
         const textOnly = library || testing || tag.hasAttribute("data-output");
         const props = parseProps(tag.getAttribute("data-props"));
-        if (props && !compiled) throw Error("data-props requires a compiled Blood Web island.");
-        if ((mount || compiled) && textOnly) {
+        if ((mount || props || compiled) && textOnly) {
           throw Error("A Blood Web app cannot be a library, test or text output.");
         }
         if (library && testing) throw Error("Choose either data-library or data-test.");
@@ -71,7 +70,7 @@ export function createScanner(runtime: BloodRuntime) {
           throw Error(`Missing Blood library: ${missing}`);
         }
         const source = compiled ? url : url ? await fetchSource(url, filename) : tag.text;
-        if (mount || source instanceof URL || (!textOnly && isWebApp(source))) {
+        if (mount || props || source instanceof URL || (!textOnly && isWebApp(source))) {
           const root = selector === null ? defaultOutput(tag, "div") : document.querySelector(selector);
           if (!(root instanceof HTMLElement)) throw Error("Expected data-mount to select a Blood Web container.");
           if (selector === null) target = root;

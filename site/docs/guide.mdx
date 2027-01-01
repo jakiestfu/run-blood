@@ -8,36 +8,57 @@ no local toolchain required.
 Use it to try a snippet, embed an example or mount a compiled island.
 For full application builds and native verification, use the upstream tools.
 
-## Quick start
+<span id="quick-start" />
 
-Save this as an HTML file and open it in a browser, or click **Run** below.
-The first script loads Run Blood. The second contains your program.
+## Getting started
+
+Add the module loader once. This example uses [UNPKG](https://unpkg.com/) to load the latest npm release and displays **42**.
 
 ```html
-<!doctype html>
-<meta charset="utf-8">
-<title>Run Blood</title>
-<script type="module"
-  src="https://jakiestfu.github.io/run-blood/auto.js"></script>
+<script type="module" src="https://unpkg.com/run-blood@latest/dist/auto.js"></script>
 <body>
   <script type="text/blood">
-    namespace hello
-    pub fn main() -> str { "Hello from Blood!" }
+    namespace math
+    pub fn main() -> i64 { 6 * 7 }
   </script>
 </body>
 ```
 
 <Demo />
 
-The module loader (`auto.js` and `index.js`, about 16 KiB combined) loads
-the compressed evaluator on the first source run, check, test, Web preview
-or explicit `preload()`.
-A page with only compiled islands skips the evaluator entirely. The
-[unversioned loader](https://jakiestfu.github.io/run-blood/auto.js)
-tracks the latest Pages deployment. Pin `https://jakiestfu.github.io/run-blood/v0.2.0/auto.js`
-for a stable release, or use `v0.2.0/index.js` for named imports.
-For a single script with the compiler
-built in, use [the standalone bundle](#build-for-a-public-site).
+### Load a Blood file
+
+Keep the loader and replace the inline program with a file reference.
+
+```html
+<script type="text/blood" src="./main.blood"></script>
+```
+
+Save this as `main.blood` beside the page and serve both over HTTP or HTTPS.
+
+```blood
+namespace demo
+pub fn main() -> str { "Hello from main.blood" }
+```
+
+### Mount a Blood Web app
+
+Save the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood) as `app.blood`. With the same loader, put this in the page body.
+
+```html
+<div id="app"></div>
+<script type="text/blood" src="./app.blood" data-mount="#app"></script>
+```
+
+Click **+5** to change the score from 10 to 15. Blood Web handles events and updates the page.
+
+**Which build am I using?** `@latest` follows npm. Pin [0.2.0](https://unpkg.com/run-blood@0.2.0/dist/auto.js) for repeatable deployments. These examples work on 0.2.0, which uses the earlier evaluator. The browser compiler and `compile()` described below are in the repository build. Run `pnpm build` and serve the files in `dist/` together to use them before release.
+
+The [architecture guide](https://github.com/jakiestfu/run-blood/blob/main/architecture.md)
+explains where Blood, LLVM and Blood Web run. The
+[unversioned loader](https://jakiestfu.github.io/run-blood/auto.js) tracks the latest
+Pages deployment. Choose [the standalone bundle](#build-for-a-public-site)
+to include the compiler and linker in a single file.
 
 ## REPL and embeds
 
@@ -150,6 +171,27 @@ base URL. Cross-origin sources need CORS permission. Files can extend
 the same namespace or call public functions across namespaces. Each
 entry runs in a fresh worker. Only declarations are shared.
 
+### Entry points
+
+For a program you can also build with the Blood CLI, write the output
+explicitly. This command prints **42** and exits successfully.
+
+```blood
+namespace demo
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out("42") ?? return 1u8
+    0u8
+}
+```
+
+In the repository build, a `u8` result is an exit status. An omitted
+return type or `()` also leaves output to the program. A nonzero exit
+rejects `run` or `runWasm` with `error.exitCode` and `error.output` (combined
+stdout and stderr). The npm 0.2.0 evaluator can display a returned byte as text.
+
+The shorter `main() -> i64` and `main() -> str` examples use a Run Blood
+convenience that displays the result. Use a string to display a byte value.
+
 ## Run tests
 
 Add a test tag inline or use
@@ -245,24 +287,27 @@ unusual app signature. If you use the **npm 0.1.1** loader, include both
 `data-package="blood-web"` and `data-mount`. The hosted loader accepts
 that syntax too.
 
-- **Source preview** accepts inline Blood or a `.blood` URL. Start with
-  [score.blood](https://github.com/jakiestfu/run-blood/tree/main/examples/web/score.blood). Define `Props` with defaults,
-  `State`, `Msg` and `app()` using `web.App.from`. The worker retains state
-  across clicks. The adapter supports `v.cls`, `v.cls_text` and `v.button`
-  with a limited set of HTML tags. It skips the example's native derives
-  and `bw_call` export, then renders through Blood Web's DOM runtime.
-  Forms, subscriptions, network commands, hydration and arbitrary framework
-  packages are outside this preview.
-- **Compiled island** uses a `.wasm` URL instead. Try replacing
-  `counter.blood` with `counter.wasm` above. This runs the real
-  `bw_call` export on the main thread. Only load trusted, zero-import
-  [Blood Web v4 modules](https://github.com/anomalyco/blood-web/tree/6584f92cfdea503d8c436a8d6c6c21040738aab4).
-  The island name defaults to the filename stem. Override it with `data-name`.
+- **Source** accepts inline Blood or a `.blood` URL. Start with the
+  [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood).
+  In the repository build, Blood compiles the app with the upstream Web and
+  motion packages. If you omit `bw_call`, the loader supplies an entry that
+  calls `web.host.dispatch_prod`. A custom `bw_call` stays intact.
+- **Prebuilt island** accepts a `.wasm` URL. Replace `counter.blood` with
+  `counter.wasm` above to skip both compiler and linker downloads.
+  Run Blood reads the app name from `rb_name` when available and otherwise
+  uses the Wasm filename without its extension. Override it with `data-name`.
+
+For an example with input and a timer, see the
+[greeting form](https://github.com/jakiestfu/run-blood/blob/main/examples/web/field.blood).
+The repository build reads the name from `app()`, so the file and app can have different names.
+
+Both routes use Blood Web's renderer. Only mount trusted apps. They run
+on the main thread and can interact with your page. The npm 0.2.0 loader
+uses a limited preview for source and the full renderer for prebuilt islands.
 
 Use a dedicated mount element. The script emits `blood:mount` with the
 island handle in `event.detail` and `blood:error` on failure. Call
-`unmount()` before removing the element to release the worker or Wasm
-instance. Mounting again on the same element replaces the previous island.
+`unmount()` before removing the element to release the Wasm instance. Mounting again on the same element replaces the previous island.
 
 ```ts
 import { mount } from "run-blood";
@@ -276,14 +321,13 @@ island.unmount();
 
 Pass a `URL` object as the second argument for compiled Wasm. For source,
 pass text and optionally `libraries`. Both modes accept an `AbortSignal`
-as `signal` to unmount, and `onError` handles subsequent preview errors.
+as `signal` to unmount, and `onError` reports subsequent Wasm call errors.
 
 Compiled islands can also take `props`
 as a `Uint8Array` already encoded with Blood Web's wire format. Use
 `features: ["net", "host", "motion"]` to preload any of Blood Web's
 optional modules. Blood Web handles networking, timers, storage and
-animation. These options apply only to trusted compiled islands and
-give interpreted programs no additional access.
+animation. The dispatcher in your app must support the operations you use.
 
 If you extend the counter example, switch its `bw_call` export from
 `web.host.dispatch_bare` to `web.host.dispatch` before using host commands
@@ -295,7 +339,7 @@ enable those operations in a bare island.
 
 Load `auto.js` or import `run-blood/auto` once. The browser then upgrades
 existing `<blood-app>` elements and mounts new ones as they enter the DOM.
-The following example runs the compiled counter without loading the evaluator.
+The following example runs the compiled counter without loading the compiler.
 
 ```html
 <script type="module" src="https://jakiestfu.github.io/run-blood/v0.2.0/auto.js"></script>
@@ -304,15 +348,14 @@ The following example runs the compiled counter without loading the evaluator.
 ```
 
 Use a `.wasm` URL for a trusted compiled island or a `.blood` URL for
-a source preview with default props. The element owns its children.
-Changing `src`, `name` or a prop starts a fresh instance. Removal stops
-the preview and releases the island. Listen on the element for
+an app compiled in the browser. The element owns its children.
+Changing `src`, `name` or a prop starts a fresh instance. Removal releases the island. Listen on the element for
 `blood:mount`, `blood:error` and `blood:unmount`. Use `scan()` separately
 for dynamically added `text/blood` script tags.
 
 Compiled islands that export `rb_props` accept JSON as well as attributes.
 Use `props='{"start":10,"label":"Score"}'` on the element, `data-props`
-on a compiled script tag, or `{ props: { start: 10, label: "Score" } }`
+on a Blood Web script tag, or `{ props: { start: 10, label: "Score" } }`
 as the third argument to `mount`. JSON fields take precedence over
 attributes. Individual attributes use JSON literals when valid and strings
 otherwise. Use `prop-title` for a prop that overlaps a browser attribute,
@@ -327,8 +370,9 @@ app.setAttribute("props", JSON.stringify({ start: 25, label: "Points" }));
 For your own island, derive `std.Json` and `web.Wire` on `Props`. Append
 [the prop adapter](https://github.com/jakiestfu/run-blood/blob/v0.2.0/packages/run-blood/compiler/props.blood)
 from `run-blood/compiler/props.blood` in the same namespace as `Props`.
-Include `"rb_props"` alongside `"bw_call"` in `ffi.symbols` in `package.blood`
-and rebuild. Blood decodes the JSON and Blood Web writes its wire schema.
+The browser compiler includes `rb_props` automatically when present. For a
+CLI build, include `"rb_props"` alongside `"bw_call"` in `ffi.symbols` in
+`package.blood` and rebuild. Blood decodes the JSON and Blood Web writes its wire schema.
 The JSON input and encoded output each have a 64 KiB limit. Existing
 islands can still receive pre-encoded `Uint8Array` props through `mount`.
 
@@ -387,12 +431,30 @@ console.log(value, report.passed, report.failed, report.skipped);
 // report.tests contains { name, status, detail } for each test.
 ```
 
-The npm package ships the optional Web module and a 6.8 MiB `compiler.wasm.gz` asset and
-excludes the standalone bundle. Vite handles the asset automatically.
-Other bundlers need support for `new URL("./compiler.wasm.gz", import.meta.url)`.
-The first valid call loads the asset from your site. Calls share the
-compiled module and can retry a failed load. Keep `dist/notices/` with
-the compiler when distributing it separately.
+### Compile to WebAssembly
+
+Use the repository build for this API. Serve `dist/` and import `index.js`
+from that directory. `compile` returns a fresh `Uint8Array` of executable bytes.
+For a script, `run` combines the same build with a call to `runWasm`.
+
+```js
+import { compile, runWasm } from "./index.js";
+
+const bytes = await compile("namespace demo\npub fn main() -> i64 { 6 * 7 }");
+const module = await WebAssembly.compile(bytes);
+console.log(await runWasm(module)); // "42"
+```
+
+Use `target: "wasi"` for a command or `target: "web"` for a Blood Web
+island. The default recognizes the same app signature as the script loader.
+Use `mount` for islands. To keep the result, save the bytes as a `.wasm`
+file. The runner keeps up to 16 successful builds in memory. Changing the
+source, target or any library content triggers a new build. Reloading the
+page clears this cache.
+
+Vite resolves the asset URLs relative to `index.js`. Other bundlers must
+support `new URL("./compiler.wasm.gz", import.meta.url)` and the corresponding
+`clang.gz` URL. Keep `dist/notices/` alongside the assets.
 
 ### Check source without running it
 
@@ -422,10 +484,10 @@ Both methods accept `filename`, `libraries` and `signal`.
 The checker includes unused definitions and library files. It never calls
 `main` or runs tests. Import or syntax errors can prevent subsequent type
 checks. A clean check does not guarantee a runnable entry point, a
-successful link or a working Blood Web preview. Invalid inputs, cancellation
+successful link or a working Blood Web app. Invalid inputs, cancellation
 and infrastructure failures reject the promise.
 When self-hosting, deploy the matching `compiler.wasm.gz` with the loader.
-Checks reject older evaluators that lack the check protocol.
+Checks reject older compilers that lack the check protocol.
 
 ### Preload and run a file
 
@@ -440,7 +502,7 @@ console.log(answer);
 ```
 
 `preload({ signal })` is optional. It fetches and compiles the shared
-evaluator without starting a worker or loading Blood Web. Concurrent
+Blood compiler without starting a worker or loading Clang or Blood Web. Concurrent
 callers share the work. Failed loads can be retried.
 
 `runFile(url, options)` accepts a string or URL and runs a Blood program.
@@ -491,8 +553,8 @@ render an error and emit `blood:error`.
 ```js
 import { highlight } from "https://jakiestfu.github.io/run-blood/index.js";
 
-const source = 'namespace demo
-pub fn main() -> str { "Hello" }';
+const source = `namespace demo
+pub fn main() -> str { "Hello" }`;
 document.querySelector("#example").innerHTML = await highlight(source);
 ```
 
@@ -526,8 +588,8 @@ strings to preserve precision.
 
 ### Run a precompiled command
 
-Use Blood's CLI to build a trusted `wasm32-wasip1` command for code that
-needs more of the standard library than the evaluator includes. The [sample](https://github.com/jakiestfu/run-blood/tree/main/examples/wasm)
+Use Blood's CLI to build a trusted `wasm32-wasip1` command ahead of time.
+This lets the browser skip compilation. The [sample](https://github.com/jakiestfu/run-blood/tree/main/examples/wasm)
 uses `std.json.decode`, `Map` and `Set`. Build `sample.main` with
 `blood build sample.main --target wasm32-wasip1 -o sample.wasm` in a
 Blood workspace containing the sample package and serve the file as
@@ -548,10 +610,10 @@ with `JSON.stringify` and parses the command's response with `JSON.parse`.
 The sample returns the number of unique names and the number of times
 Ada appears. Reuse the compiled module for more calls. The command must
 emit one JSON value without extra logging. Check the result's shape before
-using it. Use `runJSON` for interpreted programs that only return JSON.
+using it. Use `runJSON` when you have Blood source that returns JSON.
 
 `runWasm(module, { stdin, signal })` starts a fresh worker without loading
-the evaluator. It accepts a `WebAssembly.Module` with a WASI Preview 1
+the compiler. It accepts a `WebAssembly.Module` with a WASI Preview 1
 `_start` entry point. Only standard I/O and exit are supported. Input
 defaults to empty. Output combines stdout and stderr as text. A nonzero
 exit rejects. Input and output each have a 256 KiB limit. The worker
@@ -591,15 +653,19 @@ pnpm build
 ```
 
 For the **lightweight loader**, serve `auto.js`, `index.js`,
-`compiler.wasm.gz`, `blood-web.js`, `highlight.js` and `notices/` together from `dist/`.
+`compiler.wasm.gz`, `clang.gz`, `blood-web.js`, `highlight.js` and `notices/` together from `dist/`.
 Use `<script type="module" src="./auto.js"></script>`. Keep the filenames
 intact. Serve modules with a JavaScript MIME type and permit cross-origin
 requests when hosting assets on a different origin.
 
+The first source build loads about 11 MiB for Blood and its package sources
+and 26 MiB for the LLVM toolchain, compressed. Checks and tests only need
+the first asset. A page that exclusively uses prebuilt modules skips both.
+
 For **standalone use**, upload `dist/blood.js` and use
-`<script defer src="./blood.js"></script>`. This single file (about 8.7 MiB) includes the compiler, standard
+`<script defer src="./blood.js"></script>`. This single file (about 49 MiB) includes the compiler, linker, standard
 library and notices. It makes no additional compiler requests. For Blood Web,
-also upload **`dist/blood-web.js`** alongside it (about 81 KiB). For syntax
+also upload **`dist/blood-web.js`** alongside it (about 77 KiB). For syntax
 highlighting, include **`dist/highlight.js`** (about 459 KiB). Serve the files
 as JavaScript and allow CORS for cross-origin module requests.
 
@@ -608,7 +674,7 @@ The first build downloads about 360 MiB of verified archives from
 [Blood](https://github.com/anomalyco/blood/tree/v0.0.29),
 [Blood Web](https://github.com/anomalyco/blood-web/tree/6584f92cfdea503d8c436a8d6c6c21040738aab4)
 and the [WASI SDK](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35).
-It compiles the evaluator from source and can take several minutes.
+It builds the browser compiler from source and can take several minutes.
 Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
 
 ## Runtime behavior
@@ -629,13 +695,13 @@ Later builds reuse it from `.cache/blood/`. Site visitors only need a browser.
 
 ## Browser standard library
 
-The hosted loader and REPL use Blood 0.0.29. The npm package and versioned
-loader for Run Blood 0.2.0 use Blood 0.0.28. Use the unversioned loader or
-build from `main` for the additions below.
+The repository build uses Blood 0.0.29. The npm package and versioned
+loader for Run Blood 0.2.0 use Blood 0.0.28. Use the repository build for browser compilation.
 
 The [coverage table](https://github.com/jakiestfu/run-blood/blob/main/docs/stdlib.md)
-compares the same examples in native Blood, browser WASI and the source
-evaluator. The evaluator uses Blood's own text, collection and JSON modules.
+compares 100 native examples with CLI-built and browser-built Wasm.
+The compiler includes Blood's standard library sources. The host determines
+which operations can run.
 Try [JSON and collections](https://jakiestfu.github.io/run-blood/repl/#example=collections)
 to decode a list of orders, count each item and sort the menu in the browser.
 
@@ -655,17 +721,17 @@ to decode a list of orders, count each item and sort the menu in the browser.
 
 ## Limits
 
-- Interpreted programs have no direct access to the DOM, filesystem, network, system
-  clock, OS randomness or JavaScript. The evaluator omits native memory
-  helpers, floating-point JSON codecs and custom derive macros. For more
-  library support, [run a compiled WASI command](#run-a-precompiled-command)
-  that only needs the available standard streams.
-- Use trusted snippets. Each run accepts up to 64 files of at most 64 KiB
-  each, encoded as UTF-8 without NUL bytes. Combined input including framing
-  and compiler output are each limited to 256 KiB. Each worker has a
-  12-second timeout per evaluation after compiler loading and a 512 MiB Wasm
-  memory ceiling. The Web preview adapter counts toward the input limits.
-  These worker limits do not apply to precompiled islands.
+- Commands can use standard input, output, error and exit. Filesystem,
+  process and network APIs require host support beyond those streams.
+  Use Blood Web for DOM interaction.
+- Each request accepts up to 64 files of at most 64 KiB each and a combined
+  256 KiB, including framing, encoded as UTF-8 without NUL bytes. Compiler
+  output is limited to 32 MiB. The compiler has a 768 MiB Wasm memory limit.
+  Compiler and linker jobs each have a 60-second timeout. Commands have
+  12 seconds to execute and 256 KiB each for input and output.
+- Only run trusted code. Workers keep compilation and command execution
+  off the page's main thread. Mounted UI runs on that thread and has no
+  worker timeout. Review shared source before running it.
 - Requires WebAssembly, Blob workers and DecompressionStream. A restrictive
   Content Security Policy may block the worker or Wasm compilation.
 

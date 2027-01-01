@@ -71,8 +71,9 @@ pub fn main() -> str {
     id: "calendar", name: "Leap years",
     source: `namespace calendar
 
-pub fn main() -> u8 {
-    std.time.days_in_month(2024, 2)
+pub fn main() -> str {
+    let days = std.time.days_in_month(2024, 2)
+    "$days"
 }`
   },
   {

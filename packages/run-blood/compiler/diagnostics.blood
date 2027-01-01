@@ -1,0 +1,7 @@
+namespace blood.diag
+
+pub fn render_diag_human(d: blood.Diag) -> str {
+    let names = blood.drive_core.slot_names_of(Option<blood.Presentation>.None)
+    let why = hole_render_why(blood.drive.Why.Rejected { diags: [d.clone()] }, names)
+    blood.drive_core.diag_row_human(blood.drive_core.diag_row(why, names))
+}

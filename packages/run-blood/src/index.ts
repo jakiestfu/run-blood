@@ -11,7 +11,15 @@ export interface RunOptions {
   signal?: AbortSignal;
 }
 
+export interface CompileOptions extends RunOptions {
+  /** Overrides automatic detection of a conventional Blood Web app. */
+  target?: "wasi" | "web";
+}
+
 export interface BloodError extends Error {
+  /** Nonzero WASI exit status and combined output written before exit. */
+  exitCode?: number;
+  output?: string;
   /** UTF-16 offsets into the original file, suitable for setSelectionRange. */
   location?: { filename: string; line: number; column: number; start: number; end: number };
 }
@@ -40,13 +48,13 @@ export interface BloodIsland {
 }
 
 export interface MountOptions extends RunOptions {
-  /** Island name for a compiled module. Defaults to the file stem. */
+  /** Override the app name reported by rb_name or inferred from the Wasm filename. */
   name?: string;
   /** Preload optional Blood Web features before mounting a compiled island. */
   features?: readonly ("net" | "host" | "motion")[];
   /** Blood Web wire bytes, or a JSON object for islands exporting rb_props. */
   props?: Uint8Array | Record<string, unknown>;
-  /** Errors in a later UI event, after mount() has resolved. */
+  /** Wasm call errors after mount() resolves. */
   onError?: (error: Error) => void;
 }
 
@@ -75,7 +83,7 @@ export interface BloodRuntime {
   runWasmJSON(module: WebAssembly.Module, input: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
   /** Parse a program's JSON output with the browser's JSON.parse. */
   runJSON(source: string, options?: RunOptions): Promise<unknown>;
-  /** Load and compile the shared evaluator without starting a worker. */
+  /** Load and compile the shared Blood compiler without starting a worker. */
   preload(options?: Pick<RunOptions, "signal">): Promise<void>;
   /** Type-check all supplied Blood files without executing them. */
   check(source: string, options?: RunOptions): Promise<boolean>;
@@ -85,16 +93,19 @@ export interface BloodRuntime {
   runFile(url: string | URL, options?: RunOptions): Promise<string>;
   /** Copy named sources into an editable project. Defaults to main.blood or the first file. */
   createProject(files?: Record<string, string>, entry?: string): BloodProject;
-  /** Preview Blood Web source or mount a trusted precompiled .wasm URL. */
+  /** Compile Blood Web source or mount a trusted precompiled .wasm URL. */
   mount(root: HTMLElement, source: string | URL, options?: MountOptions): Promise<BloodIsland>;
+  /** Compile Blood to a WASI command or a freestanding Blood Web island. */
+  compile(source: string, options?: CompileOptions): Promise<Uint8Array<ArrayBuffer>>;
   /** Run a program in an isolated browser worker. Rejects on diagnostics. */
   run(source: string, options?: RunOptions): Promise<string>;
   /** Run the entry file's unit tests. Assertion failures are returned in the report. */
   test(source: string, options?: RunOptions): Promise<TestReport>;
 }
 
-export const { run, test, mount, check, diagnostics, runFile, preload, createProject, scan, format, highlight, runJSON, runWasm, runWasmJSON }: BloodRuntime = createRunner(
+export const { compile, run, test, mount, check, diagnostics, runFile, preload, createProject, scan, format, highlight, runJSON, runWasm, runWasmJSON }: BloodRuntime = createRunner(
   () => fetch(new URL("./compiler.wasm.gz", import.meta.url)),
+  () => fetch(new URL("./clang.gz", import.meta.url)),
   () => import("./blood-web.js"),
   () => import("./highlight.js")
 );
