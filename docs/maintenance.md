@@ -103,6 +103,12 @@ in the REPL to check that edits execute locally.
   Check that it contains one compressed evaluator and no standalone bundle.
   The standalone example must load from a separate origin without a Wasm
   request.
+- For command integration checks, build a copy of the upstream counter
+  with `web.host.dispatch`. Send `Cmds.storage_set` and `Cmds.fetch` on
+  increment and schedule a reset through `App.listen` and `Subs.after`.
+  Mount it with `features: ["host", "net"]`, intercept the fetch in
+  Playwright and verify the storage value and delayed reset. The bundled
+  counter uses `dispatch_bare` and only exercises the simpler DOM path.
 
 ## Distribution
 

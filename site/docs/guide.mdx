@@ -274,6 +274,12 @@ optional modules. Blood Web handles networking, timers, storage and
 animation. These options apply only to trusted compiled islands and
 give interpreted programs no additional access.
 
+If you extend the counter example, switch its `bw_call` export from
+`web.host.dispatch_bare` to `web.host.dispatch` before using host commands
+or `App.listen`. The full dispatcher requires a `web.Wire` state. The
+counter already derives it. Preloading JavaScript features alone cannot
+enable those operations in a bare island.
+
 ## Use with a bundler
 
 Install [run-blood](https://www.npmjs.com/package/run-blood) in your web project.
