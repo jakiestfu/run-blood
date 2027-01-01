@@ -1,5 +1,8 @@
 # Run Blood
 
+[![npm version](https://img.shields.io/npm/v/run-blood?style=flat-square&color=dc1f3a)](https://www.npmjs.com/package/run-blood)
+[![MIT license](https://img.shields.io/github/license/jakiestfu/run-blood?style=flat-square&color=dc1f3a)](https://github.com/jakiestfu/run-blood/blob/main/LICENSE)
+
 **Run Blood programs in a browser with a script tag or a JavaScript import.**
 
 [Documentation](https://jakiestfu.github.io/run-blood/docs/) · [REPL](https://jakiestfu.github.io/run-blood/repl/) · [Examples](https://github.com/jakiestfu/run-blood/tree/main/examples) · [Feature matrix](https://github.com/jakiestfu/run-blood#feature-matrix)

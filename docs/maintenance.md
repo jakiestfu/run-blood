@@ -142,7 +142,9 @@ revisions, the declared compiler, digests and failed steps.
 A passing baseline and candidate with a matching toolchain produce the
 `tested-upstream-update` artifact. Review `upstream.patch`, apply it with
 `git apply upstream.patch` on the tested commit and refresh the [coverage report](stdlib.md)
-and documentation links before merging. The REPL reads its version from the pins. The workflow leaves production
+and documentation links before merging. Update the Blood version and Blood Web
+commit in the [README badges](../README.md), including their links. The REPL
+reads its version from the pins. The workflow leaves production
 pins, Pages and npm untouched.
 
 ## Standard library coverage

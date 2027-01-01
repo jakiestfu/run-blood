@@ -4,6 +4,12 @@
 
 **The easiest way to run Blood in the browser.**
 
+[![npm version](https://img.shields.io/npm/v/run-blood?style=flat-square&color=dc1f3a)](https://www.npmjs.com/package/run-blood)
+[![Blood 0.0.29](https://img.shields.io/badge/Blood-v0.0.29-dc1f3a?style=flat-square)](https://github.com/anomalyco/blood/releases/tag/v0.0.29)
+[![Blood Web 6584f92c](https://img.shields.io/badge/Blood_Web-6584f92c-dc1f3a?style=flat-square)](https://github.com/anomalyco/blood-web/commit/6584f92cfdea503d8c436a8d6c6c21040738aab4)
+[![MIT license](https://img.shields.io/github/license/jakiestfu/run-blood?style=flat-square&color=dc1f3a)](https://github.com/jakiestfu/run-blood/blob/main/LICENSE)
+[![Build status](https://img.shields.io/github/actions/workflow/status/jakiestfu/run-blood/pages.yml?branch=main&style=flat-square&label=build)](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml)
+
 [Website](https://jakiestfu.github.io/run-blood/) · [Open the REPL](https://jakiestfu.github.io/run-blood/repl/) · [Docs](https://jakiestfu.github.io/run-blood/docs/) · [npm](https://www.npmjs.com/package/run-blood) · [Examples](examples/) · [Feature matrix](#feature-matrix) · [FAQ](#faq)
 
 </div>
