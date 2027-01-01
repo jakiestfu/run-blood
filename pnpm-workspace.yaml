@@ -4,5 +4,4 @@ packages:
   - examples/*
 
 allowBuilds:
-  '@parcel/watcher': false
   esbuild: true

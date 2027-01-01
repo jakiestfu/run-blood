@@ -1,0 +1,30 @@
+namespace counter
+
+@derive(Default, std.Json, web.Wire)
+pub struct Props { pub start: i64 = 0i64 }
+pub struct State { pub count: i64 }
+pub enum Msg { Add, Reset(str) }
+
+fn init(move props: Props) -> State {
+    State { count: props.start }
+}
+
+fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.broadcast("js:reset") { move json => .Reset(move json) }
+}
+
+fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match move msg {
+        .Add => s.count += 1i64,
+        .Reset(json) => s.count = std.json.decode<i64>(json) ?? return
+    }
+    cmds.broadcast("js:count", "${s.count}")
+}
+
+fn draw(s: State, mut v: web.View<Msg>) {
+    v.button("add", "Count: ${s.count}", .Add)
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("counter", init, draw, on).listen(listen)
+}

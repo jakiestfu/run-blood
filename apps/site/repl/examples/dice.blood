@@ -1,0 +1,11 @@
+namespace dice
+
+pub fn main() -> str {
+    let rolls: Vec<u64> = []
+    let dice = std.rand.seeded(42)
+
+    for i in 0u64..6 {
+        rolls.push(dice.next() % 6 + 1)
+    }
+    std.json.encode(rolls)
+}

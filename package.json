@@ -2,7 +2,7 @@
   "name": "run-blood-workspace",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.9.1",
+  "packageManager": "pnpm@12.31.0",
   "scripts": {
     "build": "pnpm --filter run-blood build && pnpm --filter vite-plugin-run-blood build && node scripts/stage.ts",
     "build:vscode": "node scripts/vscode.ts && cd dist/vscode && npm exec --yes --package=@vscode/vsce@4.1.1 -- vsce package --no-dependencies --out ..",

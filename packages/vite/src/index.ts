@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { parse, serializeOuter, type DefaultTreeAdapterMap } from "parse5";
@@ -12,21 +13,50 @@ function* scripts(node: DefaultTreeAdapterMap["node"]): Generator<Element> {
   if ("childNodes" in node) for (const child of node.childNodes) yield* scripts(child);
 }
 
-/** Leave the development server alone. In production, replace local source tags with Wasm URLs. */
+/** Compile .blood imports and replace local source tags in production HTML. */
 export default function blood({ compiler = false }: { compiler?: boolean } = {}): Plugin {
   let config: ResolvedConfig;
+  const programs = new Map<string, { id: string; compile: () => ReturnType<typeof precompile> }>();
   return {
     name: "run-blood",
     enforce: "pre",
-    apply: "build",
-    config(user) {
-      if (compiler) return;
+    config(user, { command }) {
+      if (compiler || command !== "build") return;
       const conditions = user.resolve?.conditions ?? defaultClientConditions;
       return { resolve: { conditions: [...conditions, "run-blood-prebuilt"] } };
     },
     configResolved(resolved) { config = resolved; },
-    async transform(html, id) {
-      if (!id.endsWith(".html") || !html.includes("text/blood")) return;
+    configureServer(server) {
+      // Only serve modules Vite has resolved. Compile on first request, even in dev.
+      server.middlewares.use((req, res, next) => {
+        const program = programs.get(req.url ?? "");
+        if (!program) return next();
+        program.compile().then(({ bytes }) => {
+          res.setHeader("Content-Type", "application/wasm");
+          res.end(bytes);
+        }, next);
+      });
+    },
+    async transform(source, id) {
+      if (id.endsWith(".blood")) {
+        const compile = (onDependency: (file: string) => void) => precompile(source, { filename: id, onDependency });
+        if (config.command === "serve") {
+          const hash = createHash("sha256").update(id).update(source).digest("hex").slice(0, 16);
+          const path = config.base + "@run-blood/" + hash + ".wasm";
+          for (const [key, program] of programs) if (program.id === id) programs.delete(key);
+          let build: ReturnType<typeof precompile> | undefined;
+          // Dependency contents can change while the entry URL stays the same.
+          programs.set(path, { id, compile: () => build ??= compile(() => { build = undefined; })
+            .catch(error => { build = undefined; throw error; }) });
+          // A literal new URL(path, import.meta.url) would make Vite resolve a disk asset.
+          return 'const path = ' + JSON.stringify(path) + '; export default new URL(path, import.meta.url)';
+        }
+        const { fileName, bytes } = await compile(file => this.addWatchFile(file));
+        const ref = this.emitFile({ type: "asset", fileName: [config.build.assetsDir, fileName].filter(Boolean).join("/"), source: bytes });
+        return 'export default new URL(import.meta.ROLLUP_FILE_URL_' + ref + ', import.meta.url)';
+      }
+      const html = source;
+      if (config.command !== "build" || !id.endsWith(".html") || !html.includes("text/blood")) return;
       const root = await realpath(config.root);
       const tags = [...scripts(parse(html, { sourceCodeLocationInfo: true }))];
       const emitted = new Set<string>();
@@ -41,7 +71,7 @@ export default function blood({ compiler = false }: { compiler?: boolean } = {})
           continue;
         }
         const { startOffset, endOffset } = tag.sourceCodeLocation!;
-        const filename = src ?? `${id}:inline-${i + 1}.blood`;
+        let filename = src ?? `${id}:inline-${i + 1}.blood`;
         if (attrs.has("data-test")) this.error("Use vite-ignore for browser-only Blood tests.");
         if (attrs.has("data-wasi")) this.error("Expected a .wasm command for data-wasi.");
         const web = attrs.has("data-mount") || attrs.has("data-props");
@@ -58,6 +88,7 @@ export default function blood({ compiler = false }: { compiler?: boolean } = {})
           if (isAbsolute(path) || path.startsWith("..") || !/\.blood$/i.test(file)) {
             this.error(`Expected a .blood file inside the Vite root: ${src}`);
           }
+          filename = file;
           this.addWatchFile(file);
           source = await readFile(file, "utf8");
         }
@@ -68,7 +99,7 @@ export default function blood({ compiler = false }: { compiler?: boolean } = {})
           continue;
         }
         const target = web ? "web" : attrs.has("data-output") ? "wasi" : undefined;
-        const built = await precompile(source, { filename, libraries, target });
+        const built = await precompile(source, { filename, libraries, target, onDependency: file => this.addWatchFile(file) });
         const fileName = [config.build.assetsDir, built.fileName].filter(Boolean).join("/");
         if (!emitted.has(fileName)) this.emitFile({ type: "asset", fileName, source: built.bytes });
         emitted.add(fileName);

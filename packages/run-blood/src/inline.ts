@@ -1,4 +1,4 @@
-import { parseProps, registerApp } from "./component.js";
+import { parseProps } from "./component.js";
 import { progressText, showError, showTests } from "./display.js";
 import { isWebApp } from "./entry.js";
 import type { BloodPhase, BloodRuntime } from "./index.js";
@@ -25,7 +25,8 @@ function outputFor(tag: HTMLScriptElement) {
   return target;
 }
 
-export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
+export function createScanner(runtime: BloodRuntime, expectMore: () => void,
+  failed: (root: HTMLElement, error: Error) => void) {
   // Retain library results only while the corresponding tags are alive.
   const seen = new WeakMap<HTMLScriptElement, { filename: string; source?: string } | null>();
   let pending = Promise.resolve();
@@ -37,7 +38,7 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
     const tags = Array.from(tree.querySelectorAll<HTMLScriptElement>(selector));
     if (tree instanceof HTMLScriptElement && tree.matches(selector)) tags.unshift(tree);
     if (tags.filter(tag => !seen.has(tag) && scope.contains(tag) &&
-        !tag.matches("[data-library], [data-test]") && !/\.wasm(?:[?#]|$)/i.test(tag.src)).length > 1) expectMore();
+        !tag.matches("[data-library], [data-test], [data-load]") && !/\.wasm(?:[?#]|$)/i.test(tag.src)).length > 1) expectMore();
     for (const [index, tag] of tags.entries()) {
       const previous = seen.get(tag);
       if (previous) {
@@ -53,21 +54,38 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
       const emit = (type: "blood:progress" | "blood:error" | "blood:mount" | "blood:result", detail: unknown) =>
         tag.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
       let target: HTMLElement | undefined;
+      let pendingRoot: HTMLElement | undefined;
       let web = false;
       function onProgress(phase: BloodPhase) {
         if (target) target.textContent = progressText(phase, web);
         emit("blood:progress", phase);
       }
+      function fail(error: unknown) {
+        if (library) missing = filename;
+        const detail = error instanceof Error ? error : Error(String(error));
+        if (pendingRoot) failed(pendingRoot, detail);
+        showError(target ?? defaultOutput(tag), detail);
+        emit("blood:error", detail);
+      }
       try {
-        if (src !== null && (!src.trim() || tag.text.trim())) throw Error("Use either src or inline Blood source.");
-        const url = src ? new URL(src, document.baseURI) : null;
         const selector = tag.getAttribute("data-mount");
         const mount = selector !== null;
+        if (mount) {
+          const match = document.querySelector(selector);
+          if (!(match instanceof HTMLElement)) throw Error("Expected data-mount to select a Blood Web container.");
+          pendingRoot = match;
+        }
+        if (src !== null && (!src.trim() || tag.text.trim())) throw Error("Use either src or inline Blood source.");
+        const url = src ? new URL(src, document.baseURI) : null;
+        const load = tag.dataset.load;
+        if (load !== undefined && (load !== "visible" || !mount)) {
+          throw Error('Use data-load="visible" with data-mount.');
+        }
         const compiled = url && /\.wasm$/i.test(url.pathname);
         const textOnly = library || testing || tag.hasAttribute("data-output");
-        const props = parseProps(tag.getAttribute("data-props"));
+        const json = tag.getAttribute("data-props");
         if (tag.hasAttribute("data-wasi")) {
-          if (!compiled || mount || props || library || testing) throw Error("Expected a .wasm command for data-wasi.");
+          if (!compiled || mount || json !== null || library || testing) throw Error("Expected a .wasm command for data-wasi.");
           target = outputFor(tag);
           const result = await runtime.runWasm(url, { onProgress });
           target.classList.remove("blood-error");
@@ -75,7 +93,7 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
           emit("blood:result", result);
           continue;
         }
-        if ((mount || props || compiled) && textOnly) {
+        if ((mount || json !== null || compiled) && textOnly) {
           throw Error("A Blood Web app cannot be a library, test or text output.");
         }
         if (library && testing) throw Error("Choose either data-library or data-test.");
@@ -83,20 +101,31 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
         if (missing !== undefined && !library) {
           throw Error(`Missing Blood library: ${missing}`);
         }
-        const source = compiled ? url : url ? await fetchSource(url, filename) : tag.text;
-        if (mount || props || source instanceof URL || (!textOnly && isWebApp(source))) {
+        const source = url && (compiled || mount && /\.blood$/i.test(url.pathname)) ? url
+          : url ? await fetchSource(url, filename) : tag.text;
+        if (mount || json !== null || source instanceof URL || (!textOnly && isWebApp(source))) {
           web = true;
-          const root = selector === null ? defaultOutput(tag, "div") : document.querySelector(selector);
-          if (!(root instanceof HTMLElement)) throw Error("Expected data-mount to select a Blood Web container.");
-          if (selector === null) target = root;
-          const island = await runtime.mount(root, source, {
-            filename, libraries, onProgress, name: tag.dataset.name, props,
+          const container = pendingRoot ?? (target = defaultOutput(tag, "div"));
+          pendingRoot = undefined; // mount() now owns the result, including failures.
+          const controller = load && new AbortController();
+          const task = runtime.mount(container, source, {
+            filename, baseURL: url ?? document.baseURI, libraries: { ...libraries }, onProgress, name: tag.dataset.name, load,
+            get props() { return parseProps(json); },
+            signal: controller?.signal,
             onError(error) {
-              showError(root, error);
+              showError(container, error);
               emit("blood:error", error);
             }
           });
-          emit("blood:mount", island);
+          if (controller) {
+            const observer = new MutationObserver(() => {
+              if (!container.isConnected || !tag.isConnected) controller.abort();
+            });
+            observer.observe(document, { childList: true, subtree: true });
+            void task.then(island => emit("blood:mount", island), error => {
+              if (error?.name !== "AbortError") fail(error);
+            }).finally(() => observer.disconnect());
+          } else emit("blood:mount", await task);
           continue;
         }
         if (library) {
@@ -108,16 +137,11 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
         target.classList.remove("blood-error");
         target.classList.toggle("blood-tests", testing);
         target.textContent = "Preparing…";
-        const result = await (testing ? runtime.test : runtime.run)(source, { filename, libraries, onProgress });
+        const result = await (testing ? runtime.test : runtime.run)(source, { filename, baseURL: url ?? document.baseURI, libraries, onProgress });
         if (typeof result === "string") target.textContent = result;
         else showTests(target, result);
         emit("blood:result", result);
-      } catch (error) {
-        if (library) missing = filename;
-        const detail = error instanceof Error ? error : Error(String(error));
-        showError(target ?? defaultOutput(tag), detail);
-        emit("blood:error", detail);
-      }
+      } catch (error) { fail(error); }
     }
   }
   return (root: ParentNode = document) => {
@@ -128,9 +152,6 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
 }
 
 export function install(runtime: BloodRuntime) {
-  const start = () => void runtime.scan();
   window.RunBlood = Object.freeze(runtime);
-  registerApp(runtime);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
-  else start();
+  void runtime.ready();
 }

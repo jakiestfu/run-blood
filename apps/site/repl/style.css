@@ -1,9 +1,10 @@
 @import "tailwindcss" source(none);
 @source "./index.html";
+@source "./editor.blood";
 
 @font-face {
   font-family: OpenMono;
-  src: url("../openmono-kinky-400.woff2") format("woff2");
+  src: url("/openmono-kinky-400.woff2") format("woff2");
   font-display: swap;
 }
 @theme {
@@ -41,7 +42,6 @@
 #tabs #filename { @apply border-crimson text-white; }
 #tabs [data-entry]::before { content: "●"; @apply mr-1 text-[10px] text-rose-400; }
 #add { @apply text-xl; }
-dialog [hidden] { display: none; }
 
 .workspace { grid-template-columns: minmax(0, var(--split, 55%)) 7px minmax(0, 1fr); }
 [role="separator"] {
@@ -94,7 +94,8 @@ mark { @apply bg-rose-400 text-black; }
   select { @apply pr-7 pl-2 text-xs; }
   header img { width: 108px; }
   #share { @apply px-2; }
-  #share svg { display: none; }
   .editor { --gutter: 3.5ch; }
   #lines { padding-right: 1ch; }
 }
+
+#editor:empty ~ footer button.full-only { display: none; }

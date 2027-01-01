@@ -1,0 +1,6 @@
+namespace calendar
+
+pub fn main() -> str {
+    let days = std.time.days_in_month(2024, 2)
+    "$days"
+}

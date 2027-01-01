@@ -12,10 +12,14 @@ in the browser.
 ```mermaid
 flowchart TD
     HTML["HTML with text/blood"] -->|vite build| Vite["Resolve local files and libraries"]
+    Imports[".blood imports"] --> Vite
     Vite --> Node["Node precompile"]
     Build["Custom build script"] --> Node
     HTML -->|Source tags| Loader["run-blood in the browser"]
     API["JS API and REPL"] --> Loader
+    Loader -->|load visible| Visible["Wait for container intersection"]
+    Visible -->|Source| Cache
+    Visible -->|Prebuilt| Wasm
     Loader --> Cache{"Matching Wasm in memory or storage?"}
     Cache -->|Hit| Wasm["WebAssembly module"]
     Cache -->|Miss| Assets["Fetch Blood and LLVM in parallel"]
@@ -27,6 +31,9 @@ flowchart TD
     Node --> Blood
     Std["Prepared Blood standard library"] --> Blood["Blood checks source and emits LLVM IR"]
     Web["Blood Web and motion"] -->|UI only| Blood
+    Blood -->|Unresolved namespace| Local["Load namespace file beside entry"]
+    Local -->|Browser| Cache
+    Local -->|Build| Node
     Blood --> Units{"Matching LLVM object?"}
     Units -->|No| Clang["Clang compiles changed units"]
     Units -->|Yes| Link["LLD links all objects in order"]
@@ -39,6 +46,7 @@ flowchart TD
     Wasm -->|Freestanding island| Renderer["Blood Web · mountIsland"]
     Host --> Text["Text or JSON"]
     Renderer --> DOM["DOM and events"]
+    Renderer <-->|Scoped JSON broadcasts| JS["Island send and on"]
 ```
 
 A command runs in a worker, writes output and exits. A Blood Web app
@@ -68,6 +76,14 @@ and standard library behavior. Blood Web owns the rendering protocol.
 4. [The linker](packages/run-blood/src/link.ts) runs YoWASP from `clang.gz`. It checks for matching objects from the previous build, the archive and browser storage. Clang compiles missing units. LLD links the complete ordered set. The public `compile()` API returns a copy of the Wasm bytes.
 5. The loader runs the command or mounts the island. Supplying a prebuilt module skips the compiler and linker downloads in the module loader.
 
+[Local resolution](packages/run-blood/src/input.ts) follows Blood’s unbound-name
+diagnostic. For `tools.math.add()`, the loader looks for `tools/math.blood`
+under the entry directory, checks its namespace and retries with the added source.
+The same rule handles transitive references. The 64-file and 256 KiB limits
+apply to the whole program. The Node build also checks real paths to keep
+symlink targets inside the entry directory. In-memory source needs an explicit
+base URL or supplied libraries.
+
 The browser reports each stage through `onProgress`. Script tags and
 `<blood-app>` forward the same phases as `blood:progress` events. A cold run
 starts the toolchain downloads together, compiles the source, links the
@@ -81,11 +97,15 @@ production builds. Each local script sees the preceding libraries in document
 order. It registers external sources as watch files and replaces each entry with
 a reference to the resulting asset. A changed binary gets a new URL.
 
+An imported `.blood` file exports a URL. Vite emits the compiled asset in
+production. In development the plugin compiles the imported module on its
+first request and reuses the result until the source changes. A `?raw` import
+keeps Vite’s normal source text behavior.
+
 The plugin selects the `run-blood-prebuilt` package export condition for
-`run-blood/auto`. This builds the same scanner and browser hosts without
-the linker worker or the two archive URLs. Vite never sees those assets.
-Use `blood({ compiler: true })` for dynamic source. Direct `run-blood` imports
-and the development server keep the full runtime.
+`run-blood` and `run-blood/auto`. The two entries share one runtime without
+the linker worker or the archive URLs. Use `blood({ compiler: true })` for
+dynamic source. Development keeps the full runtime.
 
 [Node’s precompile function](packages/run-blood/src/build.ts) reads the same
 two archives from the installed package. It shares [input validation and diagnostics](packages/run-blood/src/input.ts),
@@ -95,12 +115,53 @@ The build never executes a guest program. In the browser `data-wasi` sends a
 compiled command to `runWasm`. An island URL goes to `mount`. These skip both
 compiler downloads. The [homepage](apps/site/main.ts) compiles on **Run** unless you
 select **Use prebuilt Wasm**. That option loads the same examples compiled
-by the [site build](apps/site/build.ts) with the Node API.
+through [Vite imports](apps/site/main.ts).
 
-The site uses this path for [docs search](apps/site/search.blood) on all three
-pages. Opening the dialog calls [`mount`](apps/site/search.ts) with the precompiled
-module URL and a section index generated from the guide. Blood Web handles the
-input, filters the list and renders links. Closing the dialog aborts the mount.
+## Mount lifecycle
+
+[The scanner](packages/run-blood/src/inline.ts), `<blood-app>` and direct calls
+share [one mount per container](packages/run-blood/src/mounts.ts). `ready()`
+waits for the initial scan. A visible-only mount snapshots its libraries and
+waits for intersection independently, before fetching the app or renderer.
+`whenMounted()` observes the same result as `mount()`. The scanner records
+errors that occur before mounting, including failed library dependencies.
+Replacing or aborting
+a mount releases its subscriptions and view.
+
+For an entry with `@derive(std.Json, web.Wire)` on `Props`, the [compiler
+driver](packages/run-blood/compiler/main.blood) reads Blood’s parsed derivations
+and appends the [JSON adapter](packages/run-blood/compiler/props.blood) unless
+the entry supplies `rb_props`. Blood handles decoding and Blood Web handles
+wire encoding.
+
+Blood Web’s `Subs.broadcast` and `Cmds.broadcast` already deliver strings.
+[The build](packages/run-blood/scripts/web.ts) applies a small
+[proposed Blood Web API](packages/run-blood/patches/blood-web-broadcasts.patch)
+to the bundled host. `scopeBroadcasts(root, "js:")` routes matching topics
+to one mount. Other topics keep Blood Web’s document bus. Closing the scope
+discards queued messages for the old view.
+[The island handle](packages/run-blood/src/blood-web.ts) serializes JSON at
+the JavaScript boundary. This routing isolates messages. Apps still run on the page.
+Mount only trusted applications.
+
+### How the site uses both paths
+
+[Each page](apps/site/) declares a Blood Web component with a local
+`text/blood` script and `data-mount`. In production, [Vite](apps/site/vite.config.ts)
+turns each tag into a Wasm URL. The loader mounts that component before any
+example runs. The published pages keep the compiler available on demand
+because visitors can edit and run new programs.
+
+| Component | Blood Web handles | Browser integration |
+| --- | --- | --- |
+| [Homepage](apps/site/home.blood) | Example selection, snippets, links and build mode | [Copy, run and cancel](apps/site/main.ts) |
+| [Guide](apps/site/components/navigation.blood) | Section links, current heading and mobile menu | [Measure scroll position and run examples](apps/site/docs/main.ts) |
+| [REPL](apps/site/repl/editor.blood) | Editor layout, tabs, file dialogs, mode, live toggle and progress display | [Project buffers, compilation, sharing and file access](apps/site/repl/main.ts), [Shiki worker and browser events](apps/site/repl/browser.ts) |
+| [Search](apps/site/components/search.blood) | Query state, filtering and result links | [Mount on open](apps/site/components/search.ts) with the generated guide index, unmount on close |
+
+The REPL sends file metadata and progress through `editor.send()` and
+receives run and stop requests through `editor.on()`. Typing leaves file contents in the browser buffers until run-blood
+needs a project snapshot. A running example mounts in its own output element.
 
 ## Automatic incremental compilation
 
@@ -128,9 +189,11 @@ The browser hashes this fingerprint with the target and ordered source contents,
 including libraries. Identical code can share a binary across filenames because
 names only label diagnostics. A changed toolchain or input selects a different key.
 
-In a secure context the loader keeps up to 16 Wasm binaries of at most 1 MiB each
-in the origin’s `run-blood-wasm-v1` cache, evicting the oldest entries first.
-The key contains a digest. The response contains Wasm, which can include string
+In a secure context the loader keeps up to 16 entries in the origin’s
+`run-blood-wasm-v1` cache, evicting the oldest first. A partial input can
+point to the next missing namespace. On reload the browser fetches that file
+again before looking up the expanded input. An edit changes the key.
+A complete entry stores up to 1 MiB of Wasm, which can include string
 literals from the program. Treat this cache as site data accessible to other code
 on the origin. On read the loader checks the stored digest and validates the Wasm.
 If the browser blocks storage, evicts an entry or returns damaged data, the normal

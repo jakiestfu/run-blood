@@ -1,5 +1,7 @@
 import type { BloodDiagnostic, BloodProject, BloodRuntime, MountOptions, TestReport } from "./index.js";
-import { abortable, execute, type toolchain } from "./compiler.js";
+import { registerApp } from "./component.js";
+import { createMounts } from "./mounts.js";
+import { execute, type toolchain } from "./compiler.js";
 import { diagnostic } from "./input.js";
 import { createScanner } from "./inline.js";
 import { fetchSource } from "./source.js";
@@ -21,7 +23,18 @@ export function createRunner(
   loadWeb: () => Promise<typeof import("./blood-web.js")>,
   loadHighlight: () => Promise<typeof import("./highlight.js")>
 ): BloodRuntime {
+  let initial: Promise<void> | undefined;
+  async function ready() {
+    registerApp(runtime, mounts.failed);
+    if (document.readyState === "loading") {
+      await new Promise(resolve => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
+    }
+    await scan();
+  }
+  const mounts = createMounts(loadWeb, compiler.compile);
   const runtime: BloodRuntime = {
+    ...mounts.api,
+    ready: () => initial ??= ready(),
     compile: compiler.compile,
     scan: root => scan(root),
     async format(source, formatter) {
@@ -70,7 +83,7 @@ export function createRunner(
       const target = new URL(url, document.baseURI);
       const filename = options.filename ?? String(url);
       const source = await fetchSource(target, filename, options.signal);
-      return runtime.run(source, { ...options, filename });
+      return runtime.run(source, { baseURL: target, ...options, filename });
     },
     createProject(initial = {}, entry) {
       const files = new Map(Object.entries(initial));
@@ -93,14 +106,8 @@ export function createRunner(
         async mount(root, options) { return runtime.mount(root, ...snapshot(options)); }
       };
       return project;
-    },
-    async mount(root, source, options = {}) {
-      options.signal?.throwIfAborted();
-      const web = await abortable(loadWeb(), options.signal);
-      options.signal?.throwIfAborted();
-      return web.mount(root, source, options, compiler.compile);
     }
   };
-  const scan = createScanner(runtime, compiler.expectMore);
+  const scan = createScanner(runtime, compiler.expectMore, mounts.failed);
   return runtime;
 }

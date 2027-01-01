@@ -52,7 +52,7 @@ export async function guide(grammarPath: string) {
   const sections = headings.map((heading, i) => {
     const content = article.slice(heading.index, headings[i + 1]?.index);
     const terms = [...content.matchAll(/<code>([^<]+)<\/code>/g)].map(m => m[1].toLowerCase());
-    return { id: heading[2], title: heading[3], keywords: [...new Set(terms)].join(" ") };
+    return { level: heading[1], id: heading[2], title: heading[3], keywords: [...new Set(terms)].join(" ") };
   });
   return { article, sections, links: render(h("nav", { "aria-label": "On this page" }, links)) };
 }

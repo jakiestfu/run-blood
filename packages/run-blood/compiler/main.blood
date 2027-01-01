@@ -36,10 +36,28 @@ priv fn web_source(source: str, parsed: blood.Surface) -> str {
     let has_app = false
     let has_call = false
     let has_name = false
+    let has_encoder = false
+    let json_props = false
     for item in parsed.items {
         if item.name == "app" { has_app = true }
         if item.name == "rb_name" { has_name = true }
         if item.name == "bw_call" { has_call = true }
+        if item.name == "rb_props" { has_encoder = true }
+        if item.name == "Props" {
+            for attr in item.attrs {
+                if attr.path != "derive" { continue }
+                let paths = try { blood.resolve.derive_paths(parsed, attr)? } catch { _ => continue }
+                for path in paths {
+                    if path == "std.Json" { json_props = true }
+                }
+            }
+        }
+    }
+    if has_app && json_props && !has_encoder {
+        result.push("""
+
+__PROPS_ADAPTER__
+""")
     }
     if has_app && !has_name {
         result.push("""

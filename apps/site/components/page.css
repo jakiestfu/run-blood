@@ -1,0 +1,13 @@
+.load-error {
+  margin: auto;
+  padding: 1rem;
+  color: #f7eeee;
+  text-align: center;
+  font: 1rem/1.6 system-ui, sans-serif;
+}
+.load-error button {
+  color: #ff7286;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.load-error button:hover { color: white; }

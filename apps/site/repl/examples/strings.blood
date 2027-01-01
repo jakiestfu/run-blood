@@ -1,0 +1,7 @@
+namespace colors
+
+pub fn main() -> str {
+    let colors = "  red,green,blue  "
+    let parts = colors.trim().split(",")
+    std.text.join(parts, " + ")
+}

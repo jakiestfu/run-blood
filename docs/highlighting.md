@@ -13,7 +13,7 @@ All dependencies are bundled at build time.
 
 ## How the adapter works
 
-1. [The site build](../apps/site/build.ts) extracts the
+1. [The site build](../apps/site/vite.config.ts) extracts the
    [TextMate grammar](https://github.com/anomalyco/blood/blob/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/editors/textmate/blood.tmLanguage.json)
    from the verified Blood archive used by the compiler.
 2. [The adapter](../packages/shiki/src/index.ts) registers that grammar as

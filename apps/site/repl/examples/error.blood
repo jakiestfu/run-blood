@@ -1,0 +1,6 @@
+namespace demo
+
+// Try removing the quotes around 42.
+pub fn main() -> i64 {
+    "42"
+}

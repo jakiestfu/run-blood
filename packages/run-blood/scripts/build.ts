@@ -36,7 +36,7 @@ const options: BuildOptions = {
 await build({ ...options, entryPoints: ["src/index.ts"], format: "esm", outdir: "dist", external: ["./blood-web.js", "./highlight.js"] });
 // Strip the compiler and its asset URLs before Vite inspects the automatic loader.
 await build({
-  ...options, entryPoints: ["src/auto.ts"], format: "esm", outfile: "dist/prebuilt.js",
+  ...options, entryPoints: ["src/index.ts"], format: "esm", outfile: "dist/prebuilt.js",
   external: ["./blood-web.js", "./highlight.js"],
   define: { ...options.define, PREBUILT: "true", LINKER_SOURCE: '""' }
 });
@@ -48,6 +48,9 @@ await build({
   ...options, entryPoints: ["src/auto.ts"], format: "esm", outdir: "dist",
   external: ["./index.js"]
 });
+
+await writeFile("dist/prebuilt-auto.js", (await readFile("dist/auto.js", "utf8"))
+  .replace('"./index.js"', '"./prebuilt.js"'));
 
 const grammar = "editors/textmate/blood.tmLanguage.json";
 await extractSource("../../.cache/highlight", [grammar]);

@@ -1,0 +1,48 @@
+namespace navigation
+
+@derive(Default, std.Json, web.Wire)
+pub struct Section { pub id: str, pub title: str, pub level: str }
+
+@derive(Default, std.Json, web.Wire)
+pub struct Props { pub sections: Vec<Section> = [] }
+
+pub struct State { pub sections: Vec<Section>, pub expanded: bool, pub active: str }
+pub enum Msg { Toggle, Close, Active(str) }
+
+pub fn init(move p: Props) -> State {
+    State { sections: move p.sections, expanded: false, active: "" }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut _cmds: web.Cmds<Msg>) {
+    match move msg {
+        .Toggle => s.expanded = !s.expanded,
+        .Close => s.expanded = false,
+        .Active(json) => s.active = std.json.decode<str>(json) ?? return
+    }
+}
+
+fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.broadcast("js:heading") { move id => .Active(move id) }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.tag("button") { v =>
+        v.aria(.Expanded(s.expanded))
+        v.on_click(.Toggle)
+        v.text("On this page")
+    }
+    v.nav(label: "On this page") { v =>
+        for item in s.sections {
+            v.link("#${item.id}") { v =>
+                v.class("level-${item.level}")
+                if item.id == s.active { v.attr("aria-current", "location") }
+                v.on_click(.Close)
+                v.text(item.title)
+            }
+        }
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("navigation", init, draw, on).listen(listen)
+}

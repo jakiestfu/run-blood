@@ -1,4 +1,5 @@
 import { loadWasmInstance, mountIsland, preloadFeatures } from "blood-web/core";
+import { scopeBroadcasts } from "blood-web/host";
 import type { BloodIsland, BloodRuntime, MountOptions } from "./index.js";
 
 type Runtime = Awaited<ReturnType<typeof loadWasmInstance>>;
@@ -22,7 +23,7 @@ function appName({ ex }: Runtime) {
 function encodeProps(runtime: Runtime, props: MountOptions["props"]) {
   if (props === undefined || props instanceof Uint8Array) return props;
   const ex = runtime.ex;
-  if (!ex?.rb_props) throw Error("JSON props require a compiled island exporting rb_props.");
+  if (!ex?.rb_props) throw Error("JSON props require @derive(std.Json, web.Wire) on Props or a compiled rb_props export.");
   const input = new TextEncoder().encode(JSON.stringify(props));
   const capacity = 65536;
   if (input.length > capacity) throw Error("JSON props exceed 64 KiB.");
@@ -39,50 +40,47 @@ function encodeProps(runtime: Runtime, props: MountOptions["props"]) {
   }
 }
 
-const mounted = new WeakMap<HTMLElement, BloodIsland>();
-
-export async function mount(root: HTMLElement, source: string | URL, options: MountOptions, compile: BloodRuntime["compile"]) {
-  if (!(root instanceof HTMLElement) || root.matches("html, head, body, script, style") || root.querySelector("script")) {
-    throw Error("Choose a dedicated Blood Web mount element.");
-  }
+export async function mount(root: HTMLElement, source: string | URL, options: MountOptions & { signal: AbortSignal },
+  compile: BloodRuntime["compile"], unmount: () => void) {
   const { signal } = options;
-  mounted.get(root)?.unmount();
-  let closed = false;
-  let view: BloodIsland | undefined;
-  const island = {
-    unmount() {
-      if (closed) return;
-      closed = true;
-      signal?.removeEventListener("abort", island.unmount);
-      view?.unmount();
-      mounted.delete(root);
-      root.replaceChildren();
+  const messages = scopeBroadcasts(root, "js:");
+  let view: ReturnType<typeof mountIsland> | undefined;
+  function dispose() {
+    view?.unmount();
+    messages.close();
+    root.replaceChildren();
+  }
+  signal.addEventListener("abort", dispose, { once: true });
+  const island: BloodIsland = {
+    unmount,
+    send(topic, data) {
+      signal.throwIfAborted();
+      const json = JSON.stringify(data);
+      if (json === undefined) throw TypeError("Expected JSON data.");
+      messages.send(topic, json);
+    },
+    on(topic, listener) {
+      signal.throwIfAborted();
+      return messages.on(topic, json => listener(JSON.parse(json)));
     }
   };
-  mounted.set(root, island);
-  signal?.addEventListener("abort", island.unmount, { once: true });
-
-  function checkOpen() {
-    signal?.throwIfAborted();
-    if (closed) throw new DOMException("Island unmounted.", "AbortError");
-  }
 
   let local: string | undefined;
   try {
     if (typeof source === "string") {
       const bytes = await compile(source, { ...options, target: "web" });
-      checkOpen();
+      signal.throwIfAborted();
       local = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
       source = new URL(local);
     }
     if (!["https:", "http:", "blob:"].includes(source.protocol)) throw Error("Expected an HTTP(S) or Blob module URL.");
     const [runtime] = await Promise.all([
-      loadWasmInstance(source.href), preloadFeatures(options.features?.join(",") ?? "")
+      loadWasmInstance(source.href), preloadFeatures(["host", ...(options.features ?? [])].join(","))
     ]);
-    checkOpen();
+    signal.throwIfAborted();
     const name = options.name ?? appName(runtime) ?? (local ? "app" : source.pathname.split("/").pop()!.replace(/\.wasm$/i, ""));
     options.onProgress?.("running");
-    checkOpen();
+    signal.throwIfAborted();
     view = mountIsland(root, runtime, 1, name, encodeProps(runtime, options.props));
     const onError = options.onError;
     if (onError) {
@@ -90,14 +88,17 @@ export async function mount(root: HTMLElement, source: string | URL, options: Mo
       runtime.call = (...args) => {
         try { return call(...args); }
         catch (error) {
-          queueMicrotask(() => { if (!closed) onError(error instanceof Error ? error : Error(String(error))); });
+          queueMicrotask(() => { if (!signal.aborted) onError(error instanceof Error ? error : Error(String(error))); });
           throw error;
         }
       };
     }
     return island;
   } catch (error) {
-    island.unmount();
+    if (!signal.aborted) {
+      signal.removeEventListener("abort", dispose);
+      dispose();
+    }
     throw error;
   } finally {
     if (local) URL.revokeObjectURL(local);

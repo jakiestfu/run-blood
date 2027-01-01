@@ -18,15 +18,16 @@ try {
         if (/\.(wasm|gz)$/.test(path)) assets.push(path);
         return route.fulfill({ path: "dist/site" + (path === "/" ? "/index.html" : path) });
       });
-      // Start automatically at load so reload timing excludes automation latency.
+      // Include the precompiled page component in boot and reload timings.
       await page.addInitScript(prebuilt => {
         window.addEventListener("load", async () => {
+          await window.RunBlood.ready();
           const run = document.querySelector<HTMLButtonElement>("#run")!;
           const output = document.querySelector("#output")!;
           const boot = performance.now();
           const toggle = document.querySelector<HTMLInputElement>("#prebuilt")!;
           if (toggle.checked !== prebuilt) toggle.click();
-          if (!run.onclick || performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))) {
+          if (!run || performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))) {
             throw Error("Expected a ready homepage with a lazy compiler");
           }
           async function time() {
@@ -53,6 +54,8 @@ try {
       };
       await page.goto("https://example.test/");
       const first = await timings();
+      const component = assets.shift()!;
+      assert.match(component, /^\/assets\/blood-[a-f0-9]+\.wasm$/);
       if (mode === "source") {
         assert.deepEqual([...assets].sort(), ["/clang.gz", "/compiler.wasm.gz"]);
         const source = await page.evaluate(async () => {

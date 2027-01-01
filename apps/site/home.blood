@@ -1,0 +1,97 @@
+namespace home
+
+@derive(Default, std.Json, web.Wire)
+pub struct Props { pub inline: str = "", pub file: str = "" }
+pub struct State { pub code: Props, pub tab: u64, pub prebuilt: bool }
+pub enum Msg { Choose(u64), Prebuilt(bool) }
+
+pub fn init(move p: Props) -> State {
+    State { code: move p, tab: 0, prebuilt: false }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut _cmds: web.Cmds<Msg>) {
+    match msg {
+        .Choose(i) => s.tab = i,
+        .Prebuilt(checked) => s.prebuilt = checked
+    }
+}
+
+fn tab(mut v: web.View<Msg>, s: State, i: u64, label: str) {
+    v.tag("button") { v =>
+        v.aria(.Pressed(s.tab == i))
+        v.on_click(.Choose(i))
+        v.text(label)
+    }
+}
+
+fn snippet(mut v: web.View<Msg>, s: State, file: str) {
+    v.cls_text("span", "tag", "<script")
+    v.text(" type=")
+    v.cls_text("span", "string", "\"module\"")
+    v.text("\n  src=")
+    v.cls_text("span", "string", "\"https://unpkg.com/run-blood@latest/dist/auto.js\"")
+    v.cls_text("span", "tag", "></script>\n\n<body>\n")
+    if s.tab == 2 { v.cls_text("span", "tag", "<div id=\"app\"></div>\n") }
+    v.cls_text("span", "tag", "<script")
+    v.text(" type=")
+    v.cls_text("span", "string", "\"text/blood\"")
+    if file.is_empty() {
+        v.cls_text("span", "tag", ">\n")
+        v.text(s.code.inline)
+    } else {
+        if s.tab == 2 { v.text(" data-mount=\"#app\"") }
+        v.text("\n  src=")
+        v.cls_text("span", "string", "\"https://jakiestfu.github.io/run-blood/$file\"")
+        v.cls_text("span", "tag", ">")
+    }
+    v.cls_text("span", "tag", "</script>")
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    let file = if s.tab == 2 { "score.blood" } else if s.tab == 1 { "main.blood" } else { "" }
+    let source = if s.tab == 0 { s.code.inline.clone() } else { s.code.file.clone() }
+    let hash = if s.tab == 2 { "example=score" } else { "file=main.blood&source=${web.percent_encode(source.trim())}" }
+    v.div(class: "bar", role: "group", label: "Choose an example") { v =>
+        tab(mut v, s, 0, "Inline")
+        tab(mut v, s, 1, "External file")
+        tab(mut v, s, 2, "Blood Web")
+        v.tag("button") { v => v.attr("id", "copy"); v.text("Copy") }
+    }
+    v.pre() { v => v.code() { v => snippet(mut v, s, file) } }
+    v.cls("div", "actions") { v =>
+        v.tag("button") { v =>
+            v.attr("id", "run")
+            v.attr("data-tab", "${s.tab}")
+            v.attr("data-file", file)
+            if s.tab == 2 { v.attr("data-web", "") }
+            v.text("Run")
+        }
+        v.div(role: "status") { v => v.attr("id", "output") }
+        v.link(file) { v =>
+            v.attr("id", "file")
+            if file.is_empty() { v.attr("hidden", "") }
+            v.text(file)
+        }
+        v.link("./repl/#$hash") { v => v.attr("id", "edit"); v.text("Open in REPL") }
+    }
+    v.cls("div", "mode") { v =>
+        v.label() { v =>
+            v.tag("input") { v =>
+                v.attr("type", "checkbox")
+                v.attr("id", "prebuilt")
+                v.attr("autocomplete", "off")
+                v.on(web.CHANGE) { e => .Some(.Prebuilt(e.checked)) }
+            }
+            v.text("Use prebuilt Wasm")
+        }
+        v.span() { v =>
+            v.attr("id", "cost")
+            v.text(if s.prebuilt { "Built with run-blood/vite." } else { "First run downloads ~44 MiB." })
+        }
+        v.link("./docs/#ahead-of-time-builds") { v => v.text("Build guide") }
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("home", init, draw, on)
+}

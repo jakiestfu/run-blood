@@ -1,6 +1,5 @@
 import { showError } from "./display.js";
 import type { BloodRuntime } from "./index.js";
-import { fetchSource } from "./source.js";
 
 export function parseProps(json: string | null): Record<string, unknown> | undefined {
   if (json === null) return;
@@ -30,13 +29,13 @@ function attributes(element: HTMLElement) {
   return Object.keys(props).length ? props : undefined;
 }
 
-export function registerApp(runtime: BloodRuntime) {
+export function registerApp(runtime: BloodRuntime, failed: (root: HTMLElement, error: Error) => void) {
   if (customElements.get("blood-app")) return;
   customElements.define("blood-app", class extends HTMLElement {
     private controller?: AbortController;
     private readonly changes = new MutationObserver(records => {
       if (records.some(({ attributeName: key }) =>
-        key && (["src", "name", "props"].includes(key) || field(key)))) void this.render();
+        key && (["src", "name", "props", "data-load"].includes(key) || field(key)))) void this.render();
     });
 
     connectedCallback() {
@@ -66,17 +65,22 @@ export function registerApp(runtime: BloodRuntime) {
       }
       try {
         const url = new URL(src, this.baseURI);
-        const props = attributes(this);
-        const source = /\.wasm$/i.test(url.pathname) ? url : await fetchSource(url, src, signal);
-        const island = await runtime.mount(this, source, {
+        const load = this.dataset.load;
+        if (load !== undefined && load !== "visible") throw Error('Use data-load="visible" to defer an app.');
+        const element = this;
+        const island = await runtime.mount(this, url, {
           onProgress: phase => emit("blood:progress", phase),
-          signal, props, name: this.getAttribute("name") ?? undefined, filename: src, onError: fail
+          get props() { return attributes(element); },
+          load, signal, name: this.getAttribute("name") ?? undefined, filename: src, onError: fail
         });
         if (signal.aborted) return;
         signal.addEventListener("abort", () => emit("blood:unmount"), { once: true });
         emit("blood:mount", island);
       } catch (error) {
-        fail(error instanceof Error ? error : Error(String(error)));
+        if (signal.aborted) return;
+        const detail = error instanceof Error ? error : Error(String(error));
+        failed(this, detail);
+        fail(detail);
       }
     }
   });

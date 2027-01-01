@@ -1,0 +1,235 @@
+namespace editor
+
+@derive(Default, web.Wire)
+pub struct Props {}
+
+@derive(Default, std.Json)
+pub struct Project {
+    pub names: Vec<str> = []
+    pub tab: u64 = 0
+    pub example: str = "hello"
+    pub label: str = ""
+    pub mode: str = "run"
+    pub live: bool = true
+}
+
+@derive(std.Json)
+pub struct Progress { pub text: str, pub running: bool }
+
+@derive(Copy, Eq)
+pub enum Dialog { Closed, Add, Edit, Import }
+
+pub struct State { pub project: Project, pub status: str, pub dialog: Dialog, pub running: bool }
+pub enum Msg { Run, Open(str), Example(str), Mode(str), Live(bool), Tab(u64), Progress(str), Files(Dialog), Cancel }
+
+pub fn init(move _p: Props) -> State {
+    State { project: Project { names: ["main.blood"] }, status: "paused", dialog: .Closed, running: false }
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match move msg {
+        .Run => {
+            s.running = !s.running
+            cmds.broadcast("js:run", if s.running { "true" } else { "false" })
+        },
+        .Open(json) => {
+            let p = std.json.decode<Project>(json) ?? return
+            if p.tab < p.names.len() { s.project = move p }
+        },
+        .Example(id) => {
+            let web_app = id == "counter" || id == "score"
+            let name = if web_app { "${id}.blood" } else { "main.blood" }
+            let mode = if web_app { "web" } else if id == "tests" { "test" } else { "run" }
+            s.project = Project { names: [move name], example: move id, live: s.project.live, mode: move mode }
+        },
+        .Mode(value) => s.project.mode = move value,
+        .Live(checked) => s.project.live = checked,
+        .Tab(i) => s.project.tab = i,
+        .Progress(text) => {
+            let update = std.json.decode<Progress>(text) ?? return
+            s.running = update.running
+            s.status = move update.text
+        },
+        .Files(action) => {
+            s.dialog = action
+            if action != .Closed { cmds.show_modal(web.Id.root().child("files")) }
+        },
+        .Cancel => cmds.close_dialog(web.Id.root().child("files"))
+    }
+}
+
+fn controls(p: Project, mut v: web.View<Msg>) {
+    v.div(class: "controls flex items-center gap-2 max-md:order-last max-md:w-full md:border-l md:border-line md:pl-5") { v =>
+        v.select(class: "full-only min-w-0 max-md:flex-1", label: "Example") { v =>
+            v.attr("id", "example")
+            v.on_change() { move id => .Example(move id) }
+            v.option("hello", "Hello Blood", p.example == "hello")
+            v.option("counter", "Web counter", p.example == "counter")
+            v.option("score", "Web score", p.example == "score")
+            v.option("dice", "Dice & JSON", p.example == "dice")
+            v.option("collections", "JSON & collections", p.example == "collections")
+            v.option("strings", "Strings", p.example == "strings")
+            v.option("calendar", "Leap years", p.example == "calendar")
+            v.option("tests", "Unit tests", p.example == "tests")
+            v.option("error", "Type error", p.example == "error")
+            if !p.label.is_empty() {
+                v.tag("option") { v =>
+                    v.attr("value", "")
+                    v.attr("disabled", "")
+                    v.attr("selected", "")
+                    v.text(p.label)
+                }
+            }
+        }
+        v.select(label: "Mode") { v =>
+            v.attr("id", "mode")
+            v.on_change() { move mode => .Mode(move mode) }
+            v.option("run", "Program", p.mode == "run")
+            v.option("test", "Tests", p.mode == "test")
+            v.option("web", "Web", p.mode == "web")
+        }
+        v.label(class: "ml-1 flex cursor-pointer items-center gap-2 text-muted sm:ml-3") { v =>
+            v.el("input", key: if p.live { "live" } else { "paused" }) { v =>
+                v.attr("id", "live")
+                v.attr("type", "checkbox")
+                v.attr("role", "switch")
+                if p.live { v.attr("checked", "") }
+                v.on(web.CHANGE) { e => .Some(.Live(e.checked)) }
+            }
+            v.text("Live")
+        }
+    }
+}
+
+fn files(p: Project, mut v: web.View<Msg>) {
+    v.div(class: "pane-bar file-bar") { v =>
+        v.div(class: "flex min-w-0 gap-3 overflow-x-auto font-mono", label: "Project files") { v =>
+            v.attr("id", "tabs")
+            for i in 0u64..p.names.len() {
+                v.tag("button") { v =>
+                    let active = i == p.tab
+                    let role = if i == 0 { "Entry point" } else { "Library" }
+                    let action = if active { "File settings" } else { "Switch file" }
+                    v.attr("title", "$role · $action")
+                    v.aria(.Pressed(active))
+                    if active { v.attr("id", "filename") }
+                    if i == 0 && p.names.len() > 1 { v.attr("data-entry", "") }
+                    if active { v.on_click(.Files(.Edit)) } else { v.on_click(.Tab(i)) }
+                    v.text(p.names[i])
+                }
+            }
+        }
+        v.cls("button", "full-only") { v =>
+            v.on_click(.Files(.Add))
+            v.attr("id", "add"); v.aria(.Label("Add file")); v.attr("title", "Add a library file"); v.text("+")
+        }
+        v.cls("button", "full-only ml-auto") { v => v.attr("id", "open"); v.text("Open file") }
+        v.cls("button", "full-only") { v => v.on_click(.Files(.Import)); v.attr("id", "github"); v.text("Import") }
+        v.tag("input") { v =>
+            v.attr("id", "file"); v.attr("type", "file"); v.attr("accept", ".blood")
+            v.attr("multiple", ""); v.attr("hidden", "")
+        }
+    }
+}
+
+fn file_dialog(s: State, mut v: web.View<Msg>) {
+    v.el("dialog", key: "files", class: "m-auto w-96 max-w-[92vw] rounded-xl border border-line bg-panel p-5 text-stone-100 shadow-xl backdrop:bg-black/60") { v =>
+        v.on_close(.Files(.Closed))
+        if s.dialog != .Closed {
+            let edit = s.dialog == .Edit
+            let github = s.dialog == .Import
+            v.cls("form", "flex flex-col gap-4") { v =>
+                v.attr("data-action", if github { "github" } else if edit { "edit" } else { "add" })
+                v.label(class: "font-semibold") { v =>
+                    v.attr("for", "value")
+                    v.text(if github { "Import a GitHub file or Gist" } else if edit { "File settings" } else { "New file" })
+                }
+                v.cls("input", "rounded border border-line bg-canvas p-2 font-mono") { v =>
+                    v.attr("id", "value"); v.attr("required", ""); v.attr("autocomplete", "off")
+                    v.attr("type", if github { "url" } else { "text" })
+                    v.attr("placeholder", if github { "https://github.com/…" } else { "math.blood" })
+                    if edit { v.value(s.project.names[s.project.tab]) }
+                }
+                if !github && (!edit || s.project.tab != 0) {
+                    v.label(class: "flex items-center gap-2") { v =>
+                        v.tag("input") { v => v.attr("id", "entry"); v.attr("type", "checkbox") }
+                        v.text("Run this file as the entry point")
+                    }
+                }
+                v.p(role: "alert", class: "text-rose-300 empty:hidden") { v => v.attr("id", "form-error") }
+                v.div(class: "flex items-center gap-4") { v =>
+                    if edit && s.project.names.len() > 1 {
+                        v.cls("button", "text-rose-300") { v =>
+                            v.attr("type", "button"); v.attr("id", "remove"); v.text("Delete file")
+                        }
+                    }
+                    v.button("cancel", "Cancel", .Cancel, class: "ml-auto text-muted")
+                    v.cls("button", "rounded-md bg-crimson px-4 py-2 font-semibold") { v =>
+                        v.attr("type", "submit")
+                        v.text(if github { "Import" } else if edit { "Save" } else { "Add" })
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.broadcast("js:project") { move json => .Open(move json) }
+    sub.broadcast("js:progress") { move text => .Progress(move text) }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    v.header(class: "flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-3 sm:px-5 lg:gap-5") { v =>
+        v.h1(class: "full-only sm:mr-1") { v =>
+            v.link("../") { v =>
+                v.cls("img", "w-28 sm:w-34") { v => v.attr("src", "../run-blood.svg"); v.attr("alt", "Run Blood") }
+            }
+        }
+        controls(s.project, mut v)
+        v.div(class: "ml-auto flex items-center gap-3") { v =>
+            v.cls("button", "full-only rounded-md border border-line px-3 py-2 hover:bg-white/5") { v =>
+                v.attr("id", "share"); v.text("Share")
+            }
+            v.cls("button", "min-w-16 rounded-md border border-transparent bg-crimson px-4 py-2 font-semibold text-white capitalize hover:bg-rose-600 md:min-w-22") { v =>
+                v.on_click(.Run)
+                v.attr("id", "run"); v.attr("aria-keyshortcuts", "Control+Enter Meta+Enter")
+                v.attr("title", "Run or stop (Ctrl / Cmd + Enter)")
+                v.text(if s.running { "stop" } else { "run" })
+            }
+        }
+    }
+    v.div(class: "workspace grid min-h-0 flex-1") { v =>
+        v.section(class: "flex min-h-0 min-w-0 flex-col", label: "Editor") { v =>
+            files(s.project, mut v)
+            v.div(class: "editor relative flex-1 font-mono") { v =>
+                v.pre() { v => v.attr("id", "lines"); v.attr("aria-hidden", "true") }
+                v.pre() { v => v.attr("id", "syntax"); v.attr("aria-hidden", "true") }
+                v.el("textarea", label: "Blood source") { v =>
+                    v.attr("id", "source"); v.attr("wrap", "off"); v.attr("spellcheck", "false")
+                    v.attr("autocomplete", "off"); v.attr("autocorrect", "off"); v.attr("autocapitalize", "off")
+                }
+            }
+        }
+        v.div(role: "separator", label: "Resize editor", title: "Drag to resize or double-click to reset") { v =>
+            v.attr("tabindex", "0"); v.attr("aria-controls", "source")
+            v.attr("aria-valuemin", "20"); v.attr("aria-valuemax", "80")
+        }
+        v.section(class: "flex min-h-0 min-w-0 flex-col bg-[#0f0f11]", label: "Output") { v =>
+            v.div(class: "pane-bar") { v =>
+                v.h2() { v => v.text("Output") }
+                v.span(class: "ml-auto text-xs text-muted", role: "status") { v =>
+                    v.attr("id", "status"); v.text(s.status)
+                }
+            }
+            v.div(class: "flex-1 overflow-auto p-4 font-mono whitespace-pre-wrap wrap-anywhere md:p-6") { v =>
+                v.attr("id", "output"); v.attr("aria-live", "polite")
+            }
+        }
+    }
+    file_dialog(s, mut v)
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("editor", init, draw, on).listen(listen)
+}

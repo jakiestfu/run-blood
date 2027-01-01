@@ -6,62 +6,15 @@
   <meta name="theme-color" content="#151416">
   <title>REPL — Run Blood</title>
   <meta name="description" content="Write, run and share Blood programs, unit tests and Blood Web apps in your browser.">
-  <link rel="icon" href="../favicon.svg">
+  <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="./style.css">
-  <script defer src="./repl.js"></script>
-  <script type="module" src="../auto.js"></script>
-  <link rel="stylesheet" href="../search.css">
-  <script type="module" src="../search.js"></script>
+  <script type="module" src="/auto.js"></script>
+  <script type="module" src="./main.ts"></script>
 </head>
 <body class="bg-canvas font-sans text-sm text-stone-100 antialiased">
   <main class="flex h-dvh flex-col">
-    <header class="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-3 sm:px-5 lg:gap-5">
-      <h1 class="full-only sm:mr-1"><a href="../"><img src="../run-blood.svg" alt="Run Blood" class="w-28 sm:w-34"></a></h1>
-      <div class="controls flex items-center gap-2 max-md:order-last max-md:w-full md:border-l md:border-line md:pl-5">
-        <select id="example" class="full-only min-w-0 max-md:flex-1" aria-label="Example"></select>
-        <select id="mode" aria-label="Mode">
-          <option value="run">Program</option>
-          <option value="test">Tests</option>
-          <option value="web">Web</option>
-        </select>
-        <label class="ml-1 flex cursor-pointer items-center gap-2 text-muted sm:ml-3">
-          <input id="live" type="checkbox" role="switch" checked>Live
-        </label>
-      </div>
-      <div class="ml-auto flex items-center gap-3">
-        <button id="share" type="button" class="full-only flex items-center gap-2 rounded-md border border-line px-3 py-2 hover:bg-white/5">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-            <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.6 1.6M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.6-1.6"/>
-          </svg>Share
-        </button>
-        <button id="run" type="button" aria-keyshortcuts="Control+Enter Meta+Enter" title="Run or stop (Ctrl / Cmd + Enter)"
-          class="min-w-16 rounded-md border border-transparent bg-crimson px-4 py-2 font-semibold text-white capitalize hover:bg-rose-600 md:min-w-22">run</button>
-      </div>
-    </header>
-    <div class="workspace grid min-h-0 flex-1">
-      <section class="flex min-h-0 min-w-0 flex-col" aria-label="Editor">
-        <div class="pane-bar file-bar">
-          <div id="tabs" class="flex min-w-0 gap-3 overflow-x-auto font-mono" aria-label="Project files"></div>
-          <button id="add" type="button" class="full-only" aria-label="Add file" title="Add a library file">+</button>
-          <button id="open" class="full-only ml-auto" type="button" title="Open a local file or project">Open file</button>
-          <button id="github" class="full-only" type="button" title="Import from GitHub or Gist">Import</button>
-          <input type="file" id="file" accept=".blood" multiple hidden>
-        </div>
-        <div class="editor relative flex-1 font-mono">
-          <pre id="lines" aria-hidden="true"></pre>
-          <pre id="syntax" aria-hidden="true"></pre>
-          <textarea id="source" aria-label="Blood source" wrap="off" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
-        </div>
-      </section>
-      <div role="separator" tabindex="0" aria-label="Resize editor" aria-controls="source" aria-valuemin="20" aria-valuemax="80" aria-valuenow="55" title="Drag to resize or double-click to reset"></div>
-      <section class="flex min-h-0 min-w-0 flex-col bg-[#0f0f11]" aria-labelledby="output-title">
-        <div class="pane-bar">
-          <h2 id="output-title">Output</h2>
-          <span class="ml-auto text-xs text-muted" id="status" role="status"></span>
-        </div>
-        <div id="output" class="flex-1 overflow-auto p-4 font-mono whitespace-pre-wrap wrap-anywhere md:p-6" aria-live="polite"></div>
-      </section>
-    </div>
+    <div id="editor" class="contents"></div>
+    <script type="text/blood" src="./editor.blood" data-mount="#editor"></script>
     <footer class="flex items-center gap-3 border-t border-line bg-panel px-3 py-3 text-xs text-muted sm:gap-6 sm:px-5 sm:text-[13px]">
       <span class="hidden sm:inline">Blood <!-- BLOOD_VERSION --></span>
       <button id="download" class="full-only sm:ml-auto" type="button">Download</button>
@@ -73,19 +26,6 @@
       <a id="expand" class="ml-auto hidden" target="_blank" rel="noopener">Open REPL</a>
     </footer>
     <div role="status" id="notice" class="fixed bottom-14 left-1/2 w-max max-w-[95vw] -translate-x-1/2 rounded-md border border-line bg-panel px-4 py-2 text-center text-sm shadow-xl empty:hidden"></div>
-    <dialog class="m-auto w-96 max-w-[92vw] rounded-xl border border-line bg-panel p-5 text-stone-100 shadow-xl backdrop:bg-black/60">
-      <form class="flex flex-col gap-4">
-        <label for="value" class="font-semibold"></label>
-        <input id="value" required autocomplete="off" class="rounded border border-line bg-canvas p-2 font-mono">
-        <label id="entry-label" class="flex items-center gap-2"><input id="entry" type="checkbox">Run this file as the entry point</label>
-        <p id="form-error" role="alert" class="text-rose-300 empty:hidden"></p>
-        <div class="flex items-center gap-4">
-          <button id="remove" type="button" class="text-rose-300">Delete file</button>
-          <button id="cancel" type="button" class="ml-auto text-muted">Cancel</button>
-          <button type="submit" class="rounded-md bg-crimson px-4 py-2 font-semibold"></button>
-        </div>
-      </form>
-    </dialog>
     <dialog id="embed-options" aria-labelledby="embed-title" class="m-auto w-96 max-w-[92vw] rounded-xl border border-line bg-panel p-5 shadow-xl backdrop:bg-black/60">
       <form class="flex flex-col gap-4 text-stone-100">
         <h2 id="embed-title" class="text-lg font-semibold">Embed playground</h2>

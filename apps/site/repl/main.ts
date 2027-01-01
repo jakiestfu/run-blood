@@ -1,17 +1,36 @@
+import { pageIsland } from "../components/page.ts";
+import "../components/search.ts";
 import { isWebApp } from "../../../packages/run-blood/src/entry.js";
 import type { BloodError, BloodPhase } from "run-blood";
 import { showError, showTests } from "../../../packages/run-blood/src/display.js";
 import { checkFiles, chooseEntry, detectMode, githubFiles, sharedFiles, type FileSource } from "./project.ts";
-import { examples } from "./examples.ts";
+import { connectEditor } from "./browser.ts";
+import score from "../../../examples/web/score.blood?raw";
+
+declare const COUNTER_SOURCE: string;
+const sources = import.meta.glob<string>("./examples/*.blood", { query: "?raw", import: "default", eager: true });
+function exampleSource(id: string) {
+  if (id === "counter") return COUNTER_SOURCE;
+  if (id === "score") return score;
+  return sources["./examples/" + id + ".blood"]?.trimEnd();
+}
+
+// The editor owns the controls and tab selection. Source buffers stay in
+// the browser so typing does not copy a whole project through Wasm.
+const editor = await pageIsland("#editor", "the editor");
+function change(input: HTMLSelectElement, value: string) {
+  input.value = value;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+function progress(text: string) {
+  editor.send("progress", { text, running: Boolean(active) });
+}
 
 const source = document.querySelector("textarea")!;
-const syntax = document.querySelector("#syntax")!;
-const lines = document.querySelector("#lines")!;
 const example = document.querySelector<HTMLSelectElement>("#example")!;
 const mode = document.querySelector<HTMLSelectElement>("#mode")!;
-const live = document.querySelector<HTMLInputElement>("#live")!;
+const live = () => document.querySelector<HTMLInputElement>("#live")!;
 const output = document.querySelector<HTMLElement>("#output")!;
-const status = document.querySelector("#status")!;
 const notice = document.querySelector("#notice")!;
 const expand = document.querySelector<HTMLAnchorElement>("#expand")!;
 const query = new URLSearchParams(location.search);
@@ -21,85 +40,22 @@ source.readOnly = embedded && query.has("readonly");
 document.body.classList.toggle("readonly", source.readOnly);
 document.body.classList.toggle("embedded", embedded);
 
-const workspace = document.querySelector<HTMLElement>(".workspace")!;
-const divider = document.querySelector<HTMLElement>('[role="separator"]')!;
-const stacked = matchMedia(layout === "stacked" ? "all" : layout === "columns" ? "not all" : "(width < 48rem)");
-function resetSplit() {
-  workspace.classList.toggle("stacked", stacked.matches);
-  resize(55);
-}
-function resize(percent: number) {
-  const split = Math.max(20, Math.min(80, Math.round(percent)));
-  workspace.style.setProperty("--split", split + "%");
-  divider.setAttribute("aria-valuenow", String(split));
-  divider.setAttribute("aria-orientation", stacked.matches ? "horizontal" : "vertical");
-}
-resetSplit();
-stacked.addEventListener("change", resetSplit);
-divider.addEventListener("pointerdown", event => {
-  event.preventDefault();
-  divider.setPointerCapture(event.pointerId);
-});
-divider.addEventListener("pointermove", event => {
-  if (!divider.hasPointerCapture(event.pointerId)) return;
-  const box = workspace.getBoundingClientRect();
-  resize(100 * (stacked.matches ? (event.clientY - box.top) / box.height : (event.clientX - box.left) / box.width));
-});
-divider.addEventListener("dblclick", () => resize(55));
-divider.addEventListener("keydown", event => {
-  const [decrease, increase] = stacked.matches ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
-  if (event.key !== decrease && event.key !== increase) return;
-  event.preventDefault();
-  resize(Number(divider.getAttribute("aria-valuenow")) + (event.key === increase ? 5 : -5));
-});
-
-function syncScroll() {
-  syntax.scrollTo(source.scrollLeft, source.scrollTop);
-  lines.scrollTop = source.scrollTop;
-}
-
-const worker = new Worker("./highlight.js");
-let paintTimer: number;
-worker.onmessage = ({ data }: MessageEvent<{ text: string; tokens: {content: string; color: string}[][] }>) => {
-  if (data.text !== source.value) return;
-  const fragment = document.createDocumentFragment();
-  for (const line of data.tokens) {
-    for (const token of line) {
-      const span = document.createElement("span");
-      span.style.color = token.color;
-      span.textContent = token.content;
-      fragment.append(span);
-    }
-    fragment.append("\n");
-  }
-  syntax.replaceChildren(fragment);
-  syncScroll();
-};
-
-function highlight() {
-  const text = source.value;
-  lines.textContent = Array.from({ length: text.split("\n").length }, (_, i) => i + 1).join("\n");
-  syntax.textContent = text + "\n";
-  syncScroll();
-  clearTimeout(paintTimer);
-  if (text.length <= 65536) paintTimer = window.setTimeout(() => worker.postMessage(text), 65);
-}
-
-const runButton = document.querySelector<HTMLButtonElement>("#run")!;
-const tabs = document.querySelector("#tabs")!;
+const { highlight, syncScroll } = connectEditor(source, layout);
+const tabs = document.querySelector<HTMLElement>("#tabs")!;
 let files: FileSource[] = [["main.blood", ""]];
-let selected = 0;
+function selected() {
+  return Array.from(tabs.children).indexOf(tabs.querySelector("#filename")!);
+}
 const picker = document.querySelector<HTMLInputElement>("#file")!;
 let active: AbortController | undefined;
 let timer: number;
 let revision = 0;
 
-function stop() {
+function stop(status = "stopped") {
   clearTimeout(timer);
   active?.abort();
   active = undefined;
-  runButton.textContent = "run";
-  status.textContent = "stopped";
+  if (status) progress(status);
 }
 
 function showDiagnostic(error: unknown) {
@@ -113,7 +69,9 @@ function showDiagnostic(error: unknown) {
   output.replaceChildren(jump);
   jump.addEventListener("click", () => {
     const index = files.findIndex(([name]) => name === location.filename);
-    if (index >= 0 && index !== selected) selectFile(index);
+    if (index >= 0 && index !== selected()) {
+      tabs.querySelectorAll("button")[index].click();
+    }
     source.focus();
     source.setSelectionRange(location.start, location.end);
     const height = parseFloat(getComputedStyle(source).lineHeight);
@@ -123,19 +81,18 @@ function showDiagnostic(error: unknown) {
 }
 
 async function run() {
-  stop();
+  stop("");
   const controller = new AbortController();
   active = controller;
   const project = window.RunBlood.createProject(Object.fromEntries(files), files[0][0]);
   const options = {
     signal: controller.signal,
     onProgress(phase: BloodPhase) {
-      if (active === controller) status.textContent = phase + "…";
+      if (active === controller) progress(phase + "…");
     }
   };
   let interactive = false;
-  runButton.textContent = "stop";
-  status.textContent = "preparing…";
+  progress("preparing…");
   output.replaceChildren();
   output.classList.remove("blood-error");
   const start = performance.now();
@@ -145,14 +102,13 @@ async function run() {
         ...options,
         onError(error) {
           if (active !== controller) return;
-          stop();
-          status.textContent = "failed";
+          stop("failed");
           showDiagnostic(error);
         }
       });
       if (active === controller) {
         interactive = true;
-        status.textContent = "mounted";
+        progress("mounted");
       }
       return;
     }
@@ -164,81 +120,64 @@ async function run() {
     if (active === controller) showDiagnostic(error);
   } finally {
     if (active === controller && !interactive) {
-      status.textContent = output.classList.contains("blood-error") ? "failed" : `done · ${Math.round(performance.now() - start)} ms`;
       active = undefined;
-      runButton.textContent = "run";
+      progress(output.classList.contains("blood-error") ? "failed" : `done · ${Math.round(performance.now() - start)} ms`);
     }
   }
 }
 
 function changed() {
   revision++;
-  stop();
+  stop(live().checked ? "waiting…" : "paused");
   output.replaceChildren();
   output.classList.remove("blood-error");
-  status.textContent = live.checked ? "waiting…" : "paused";
   notice.textContent = "";
   if (embedded) expand.href = shareURL().href;
-  if (live.checked) timer = window.setTimeout(run, 450);
+  if (live().checked) timer = window.setTimeout(run, 450);
 }
 
-function selectFile(index: number) {
-  selected = index;
-  source.value = files[index][1];
+function displayFile() {
+  source.value = files[selected()][1];
   source.scrollTop = source.scrollLeft = 0;
-  tabs.replaceChildren(...files.map(([name], i) => {
-    const tab = document.createElement("button");
-    tab.textContent = name;
-    tab.setAttribute("aria-pressed", String(i === selected));
-    if (i === selected) tab.id = "filename";
-    if (!i && files.length > 1) tab.dataset.entry = "";
-    tab.title = (i ? "Library" : "Entry point") + " · " + (i === selected ? "File settings" : "Switch file");
-    tab.onclick = () => {
-      if (i !== selected) selectFile(i);
-      else if (!source.readOnly) fileDialog("edit");
-    };
-    return tab;
-  }));
-  tabs.children[index].scrollIntoView({ block: "nearest", inline: "nearest" });
+  tabs.querySelector("#filename")!.scrollIntoView({ block: "nearest", inline: "nearest" });
   highlight();
   if (embedded) expand.href = shareURL().href;
 }
 
-function loadExample() {
-  const item = examples[example.selectedIndex];
-  files = [[(item.web ? item.id : "main") + ".blood", item.source]];
-  mode.value = item.web ? "web" : item.tests ? "test" : "run";
-  selectFile(0);
+function projectChanged(tab: number, options: { mode?: string; label?: string; live?: boolean } = {}) {
+  const label = options.label ?? (example.value ? "" : example.selectedOptions[0].text);
+  editor.send("project", {
+    names: files.map(([name]) => name), tab, example: label ? "" : example.value,
+    label, mode: options.mode ?? mode.value, live: options.live ?? live().checked
+  });
+  displayFile();
   changed();
-  if (live.checked) void run();
+}
+
+function loadExample() {
+  files = [[tabs.querySelector("#filename")!.textContent, exampleSource(example.value)]];
+  displayFile();
+  changed();
+  if (live().checked) void run();
 }
 
 function review(project: FileSource[], label: string, selectedMode = detectMode(project[0]), index = 0) {
-  live.checked = false;
   files = project;
-  mode.value = selectedMode;
-  if (example.length > examples.length) example.remove(examples.length);
-  const custom = new Option(label);
-  custom.disabled = true;
-  example.add(custom);
-  example.selectedIndex = examples.length;
-  selectFile(files[index] ? index : 0);
-  changed();
+  projectChanged(files[index] ? index : 0, { label, mode: selectedMode, live: false });
   const origin = label === "Local file" ? "local file" : label === "GitHub" ? "GitHub import" : "shared source";
   output.textContent = `Review this ${origin}, then press run.`;
 }
 
 async function openProject(load: () => Promise<FileSource[]>, label: string) {
+  if (live().checked) live().click();
   const current = ++revision;
-  stop();
-  live.checked = false;
-  status.textContent = "opening…";
+  stop("opening…");
   try {
     const project = await load();
     if (current === revision) review(project, label);
   } catch (error) {
     if (current !== revision) return;
-    status.textContent = "paused";
+    progress("paused");
     notice.textContent = (error as Error).message;
   }
 }
@@ -252,63 +191,39 @@ function localFiles(list: FileList) {
   }, "Local file");
 }
 
-function fileDialog(action: "add" | "edit" | "github") {
-  const dialog = document.querySelector("dialog")!;
-  const form = dialog.querySelector("form")!;
-  const input = form.querySelector<HTMLInputElement>("#value")!;
-  const entry = form.querySelector<HTMLInputElement>("#entry")!;
-  const remove = form.querySelector<HTMLButtonElement>("#remove")!;
-  const error = form.querySelector("#form-error")!;
-  const edit = action === "edit";
-  const github = action === "github";
-  input.type = github ? "url" : "text";
-  input.value = edit ? files[selected][0] : "";
-  input.placeholder = github ? "https://github.com/…" : "math.blood";
-  form.querySelector("label")!.textContent = github ? "Import a GitHub file or Gist" : edit ? "File settings" : "New file";
-  form.querySelector('[type="submit"]')!.textContent = github ? "Import" : edit ? "Save" : "Add";
-  entry.checked = edit && !selected;
-  form.querySelector<HTMLElement>("#entry-label")!.hidden = github || entry.checked;
-  remove.hidden = !edit || files.length < 2;
-  error.textContent = "";
-  remove.onclick = () => {
-    if (!confirm("Delete " + files[selected][0] + " from the project?")) return;
-    files.splice(selected, 1);
-    if (!selected) mode.value = detectMode(files[0]);
-    dialog.close();
-    selectFile(0);
-    changed();
-  };
-  form.querySelector<HTMLButtonElement>("#cancel")!.onclick = () => dialog.close();
-  form.onsubmit = event => {
-    event.preventDefault();
-    if (github) {
-      dialog.close();
-      void openProject(() => githubFiles(input.value), "GitHub");
-      return;
-    }
-    const project = files.slice();
-    const value = input.value.trim();
-    const name = /\.blood$/i.test(value) ? value : value + ".blood";
-    const index = edit ? selected : files.length;
-    project[index] = [name, edit ? files[index][1] : ""];
-    try { checkFiles(project, true); }
-    catch (e) { error.textContent = (e as Error).message; return; }
-    if (entry.checked && index) {
-      project.unshift(...project.splice(index, 1));
-      mode.value = detectMode(project[0]);
-    }
-    files = project;
-    dialog.close();
-    selectFile(entry.checked ? 0 : index);
-    changed();
-    source.focus();
-  };
-  dialog.showModal();
-  input.select();
-}
+const fileDialog = document.querySelector<HTMLDialogElement>("#editor dialog")!;
+fileDialog.onclick = event => {
+  if ((event.target as Element).id !== "remove") return;
+  const index = selected();
+  if (!confirm("Delete " + files[index][0] + " from the project?")) return;
+  files.splice(index, 1);
+  fileDialog.close();
+  projectChanged(0, { mode: index ? mode.value : detectMode(files[0]) });
+};
+fileDialog.onsubmit = event => {
+  event.preventDefault();
+  const form = event.target as HTMLFormElement;
+  const action = form.dataset.action;
+  const value = form.querySelector<HTMLInputElement>("#value")!.value.trim();
+  if (action === "github") {
+    fileDialog.close();
+    void openProject(() => githubFiles(value), "GitHub");
+    return;
+  }
+  const project = files.slice();
+  const name = /\.blood$/i.test(value) ? value : value + ".blood";
+  const index = action === "edit" ? selected() : files.length;
+  project[index] = [name, files[index]?.[1] ?? ""];
+  try { checkFiles(project, true); }
+  catch (e) { form.querySelector("#form-error")!.textContent = (e as Error).message; return; }
+  const entry = form.querySelector<HTMLInputElement>("#entry")?.checked;
+  if (entry) project.unshift(...project.splice(index, 1));
+  files = project;
+  fileDialog.close();
+  projectChanged(entry ? 0 : index, { mode: entry ? detectMode(files[0]) : mode.value });
+  source.focus();
+};
 
-document.querySelector("#add")!.addEventListener("click", () => fileDialog("add"));
-document.querySelector("#github")!.addEventListener("click", () => fileDialog("github"));
 document.querySelector("#open")!.addEventListener("click", () => picker.click());
 picker.addEventListener("change", () => {
   if (picker.files) localFiles(picker.files);
@@ -323,19 +238,26 @@ source.addEventListener("drop", event => {
   localFiles(event.dataTransfer.files);
 });
 
-source.addEventListener("scroll", syncScroll);
 source.addEventListener("input", () => {
-  files[selected][1] = source.value;
-  if (!selected && mode.value === "run" && isWebApp(source.value)) mode.value = "web";
+  files[selected()][1] = source.value;
   highlight();
-  changed();
+  if (!selected() && mode.value === "run" && isWebApp(source.value)) change(mode, "web");
+  else changed();
 });
-live.addEventListener("change", changed);
-mode.addEventListener("change", changed);
-example.addEventListener("change", loadExample);
-runButton.addEventListener("click", () => {
-  if (active) stop();
-  else void run();
+// Blood Web handles the controls at the island root before events reach document.
+document.addEventListener("change", event => {
+  if (event.target === example) loadExample();
+  if (event.target === mode || (event.target as Element).id === "live") changed();
+});
+tabs.addEventListener("click", event => {
+  if (source.readOnly && (event.target as Element).id === "filename") event.stopPropagation();
+});
+document.addEventListener("click", event => {
+  if (tabs.contains(event.target as Node) && !fileDialog.open) displayFile();
+});
+editor.on<boolean>("run", running => {
+  if (running) void run();
+  else stop();
 });
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open]")) return;
@@ -361,16 +283,16 @@ async function copy(text: string, message: string) {
 function shareURL(embed = false) {
   const url = new URL(location.href);
   url.search = embed ? "?embed" : "";
-  const item = examples[example.selectedIndex];
-  if (item?.source === files[0][1] && files.length === 1 && mode.value === (item.web ? "web" : item.tests ? "test" : "run")) {
-    url.hash = "example=" + item.id;
+  if (example.value && exampleSource(example.value) === files[0][1] && files.length === 1 &&
+      mode.value === detectMode([example.value + ".blood", files[0][1]])) {
+    url.hash = "example=" + example.value;
   } else {
     const params = new URLSearchParams({ mode: mode.value });
     for (const [name, text] of files) {
       params.append("file", name);
       params.append("source", text);
     }
-    if (selected) params.set("tab", String(selected));
+    if (selected()) params.set("tab", String(selected()));
     url.hash = params.toString();
   }
   return url;
@@ -444,7 +366,7 @@ ${files[0][1]}
 document.querySelector("#download")!.addEventListener("click", () => {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([source.value], { type: "text/plain;charset=utf-8" }));
-  link.download = files[selected][0];
+  link.download = files[selected()][0];
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 });
@@ -459,21 +381,21 @@ function openLink() {
     return;
   }
   if (!params.has("source")) {
-    example.selectedIndex = Math.max(0, examples.findIndex(item => item.id === params.get("example")));
-    live.checked = !(embedded && query.has("paused"));
-    return loadExample();
+    const id = params.get("example") || "hello";
+    const shouldRun = !embedded || !query.has("paused");
+    if (live().checked !== shouldRun) live().click();
+    return change(example, exampleSource(id) ? id : "hello");
   }
-  const selected = params.get("mode");
+  const requestedMode = params.get("mode");
   try {
-    review(sharedFiles(params), "Shared code", selected === "web" || selected === "test" ? selected : "run",
+    review(sharedFiles(params), "Shared code", requestedMode === "web" || requestedMode === "test" ? requestedMode : "run",
       Number(params.get("tab")));
   } catch (error) {
     stop();
-    live.checked = false;
+    if (live().checked) live().click();
     notice.textContent = (error as Error).message;
   }
 }
 
-examples.forEach(item => example.add(new Option(item.name)));
 window.addEventListener("hashchange", openLink);
-window.addEventListener("DOMContentLoaded", openLink);
+openLink();

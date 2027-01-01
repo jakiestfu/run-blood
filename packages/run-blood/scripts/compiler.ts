@@ -12,7 +12,7 @@ export function compile(work: string, blood: string, sdk: string) {
   copyFileSync("compiler/script.blood", resolve(work, "compiler/check/script.blood"));
   copyFileSync("compiler/diagnostics.blood", resolve(work, "compiler/diag/script.blood"));
   copyFileSync("compiler/stdlib.blood", resolve(work, "compiler/drive/script_std.blood"));
-  copyFileSync("compiler/main.blood", resolve(work, "compiler/drive/script.blood"));
+  write("compiler/drive/script.blood", adapter("main.blood").replace("__PROPS_ADAPTER__", adapter("props.blood")));
   const linker = resolve(work, "link.sh");
   writeFileSync(linker, '#!/bin/sh\nexec "$WASM_LD" --allow-undefined --strip-all -z stack-size=16777216 --max-memory=805306368 "$@"\n', { mode: 0o755 });
   const env = {
@@ -26,8 +26,7 @@ export function compile(work: string, blood: string, sdk: string) {
   });
   execFileSync(blood, ["build", "sample.main", "--offline", "--dev", "--opt", "z",
     "--target", "wasm32-wasip1", "-o", "sample.wasm"], { cwd: work, stdio: "inherit", env });
-  // Only the compiled example opts into JSON props. Its original bw_call
-  // stays unchanged and Blood Web still owns the wire schema and encoding.
+  // The native CLI builds this example outside the browser compiler driver.
   write("counter/package.blood", read("counter/package.blood").replace('["bw_call"]', '["bw_call", "rb_props"]'));
   write("counter/counter.blood", read("counter/counter.blood")
     .replace("Default, web.Wire)", "Default, std.Json, web.Wire)") + "\n" + adapter("props.blood"));

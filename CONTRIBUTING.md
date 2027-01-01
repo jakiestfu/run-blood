@@ -9,8 +9,8 @@ For bugs, include a small Blood program and the browser version. Report
 
 ## Local checks
 
-Use Node 24 and pnpm 12.9.1 on Apple silicon with macOS 15+ or Linux on
-x64 or arm64. The [first build](docs/maintenance.md#building-the-toolchain)
+Use Node 24 and pnpm 12.31.0 on Apple silicon with macOS 15+ or Linux on
+x64 or arm64. Install `patch` if it is missing. The [first build](docs/maintenance.md#building-the-toolchain)
 downloads about 360 MiB of tools.
 
 ```sh
@@ -21,7 +21,9 @@ pnpm test:budgets
 ```
 
 `pnpm test` builds the site, checks types and runs the browser and standard
-library tests. To try a change in the Vite example, run `pnpm dev`.
+library tests. After building, run `pnpm --filter @run-blood/site dev` to work
+on the [site](apps/site/) or `pnpm --filter @run-blood/site preview` to serve
+the precompiled pages. The separate Vite example uses `pnpm dev`.
 
 ## Pull requests
 

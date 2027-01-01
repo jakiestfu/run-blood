@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blood Web messages</title>
+<div id="counter">Loading counter…</div>
+<button id="reset" disabled>Reset from JavaScript</button>
+<output aria-live="polite"></output>
+
+<script type="module">
+  import { mount } from "../../dist/index.js";
+
+  const reset = document.querySelector("#reset");
+  const output = document.querySelector("output");
+  const counter = await mount("#counter", new URL("./counter.blood", import.meta.url), {
+    props: { start: 10 }
+  });
+  counter.on("count", value => { output.value = "JavaScript received " + value; });
+  reset.onclick = () => counter.send("reset", 0);
+  reset.disabled = false;
+</script>

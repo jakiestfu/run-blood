@@ -6,17 +6,16 @@
   <meta name="theme-color" content="#0a0a0a">
   <title>Run Blood in the browser</title>
   <meta name="description" content="Write Blood in HTML. run-blood compiles it to WebAssembly in your browser and loads Blood Web for interactive apps.">
-  <link rel="icon" href="./favicon.svg">
+  <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="./style.css">
-  <script src="./site.js" defer></script>
-  <link rel="stylesheet" href="./search.css">
-  <script type="module" src="./search.js"></script>
+  <script type="module" src="/auto.js"></script>
+  <script type="module" src="./main.ts"></script>
 </head>
 <body>
   <!-- INK_FILTERS -->
   <main>
     <h1 aria-label="Run Blood">
-      <img src="./run-blood.svg" alt="Run Blood">
+      <img src="/run-blood.svg" alt="Run Blood">
     </h1>
 
     <p class="lead">
@@ -24,36 +23,9 @@
       run-blood is a thin layer over the official compiler and <a class="stamp" href="https://github.com/anomalyco/blood-web">Blood Web</a>.
     </p>
 
-    <section aria-label="Live example">
-      <div class="bar" role="group" aria-label="Choose an example">
-        <button aria-pressed="true">Inline</button>
-        <button aria-pressed="false">External file</button>
-        <button aria-pressed="false">Blood Web</button>
-        <button id="copy">Copy</button>
-      </div>
-      <pre><code><span id="loader"><span class="tag">&lt;script</span> type=<span class="string">"module"</span>
-  src=<span class="string">"https://unpkg.com/run-blood@latest/dist/auto.js"</span><span class="tag">&gt;&lt;/script&gt;</span>
-
-<span class="tag">&lt;body&gt;</span>
-</span><span data-snippet><span class="tag">&lt;script</span> type=<span class="string">"text/blood"</span><span class="tag">&gt;</span>
-  <b>namespace</b> math
-  <b>pub fn</b> main() -&gt; <span class="type">i64</span> { 6 * 7 }
-<span class="tag">&lt;/script&gt;</span></span><span hidden data-snippet><span class="tag">&lt;script</span> type=<span class="string">"text/blood"</span>
-  src=<span class="string">"https://jakiestfu.github.io/run-blood/main.blood"</span><span class="tag">&gt;&lt;/script&gt;</span></span><span hidden data-snippet><span class="tag">&lt;div</span> id=<span class="string">"app"</span><span class="tag">&gt;&lt;/div&gt;</span>
-<span class="tag">&lt;script</span> type=<span class="string">"text/blood"</span> data-mount=<span class="string">"#app"</span>
-  src=<span class="string">"https://jakiestfu.github.io/run-blood/score.blood"</span><span class="tag">&gt;&lt;/script&gt;</span></span></code></pre>
-      <div class="actions">
-        <button id="run">Run</button>
-        <div id="output" role="status"></div>
-        <a id="file" hidden></a>
-        <a id="edit" href="./repl/">Open in REPL</a>
-      </div>
-      <div class="mode">
-        <label><input type="checkbox" id="prebuilt" autocomplete="off"> Use prebuilt Wasm</label>
-        <span id="cost">First run downloads ~44 MiB.</span>
-        <a href="./docs/#ahead-of-time-builds">Build guide</a>
-      </div>
-    </section>
+    <noscript><p>Enable JavaScript to run examples, or <a href="./docs/">read the guide</a>.</p></noscript>
+    <section id="home" aria-label="Live example"></section>
+    <script type="text/blood" data-mount="#home" data-props='{{home}}' src="./home.blood"></script>
 
     <footer>
       <a href="./docs/">Docs</a>
@@ -61,6 +33,7 @@
       <a href="https://github.com/jakiestfu/run-blood">GitHub</a>
       <a href="https://www.npmjs.com/package/run-blood">npm</a>
       <span>unofficial · <a href="https://github.com/jakiestfu/run-blood/blob/main/LICENSE">MIT</a></span>
+      <a class="credit" href="https://github.com/jakiestfu/run-blood/tree/main/apps/site">Built with run-blood and Blood Web</a>
     </footer>
   </main>
 </body>

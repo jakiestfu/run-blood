@@ -57,9 +57,12 @@ Save the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples
 
 Click **+5** to change the score from 10 to 15. Blood Web handles events and updates the page.
 
-The CDN URL follows npm’s latest release. Pin [0.6.0](https://unpkg.com/run-blood@0.6.0/dist/auto.js)
-for repeatable deployments or [host the files yourself](#build-for-a-public-site).
-During 0.x the API and shared link format can change between releases.
+The CDN URL follows npm’s latest release. For repeatable deployments, replace
+`@latest` with the exact [version you tested](https://www.npmjs.com/package/run-blood)
+or [host the files yourself](#build-for-a-public-site).
+
+The [runnable examples](https://github.com/jakiestfu/run-blood/tree/main/examples)
+cover inline scripts, shared libraries, Blood Web messages and Vite imports.
 
 ## REPL and embeds
 
@@ -142,14 +145,14 @@ console.log(link.href);
 
 ## Load Blood files
 
-Use `src` for an [external program](https://github.com/jakiestfu/run-blood/tree/main/examples/files/). Add `data-library`
-to share a file with all programs and tests that follow it.
+Use `src` for an [external program](https://github.com/jakiestfu/run-blood/tree/main/examples/files/).
+Point the loader at the entry file. The call to `math.add` below loads
+`math.blood` automatically and the program prints **42**.
 
 ```html
 <script type="module"
   src="https://unpkg.com/run-blood@latest/dist/auto.js"></script>
 <body>
-  <script type="text/blood" data-library src="./math.blood"></script>
   <script type="text/blood" src="./main.blood"></script>
 </body>
 ```
@@ -168,10 +171,19 @@ namespace app
 pub fn main() -> i64 { math.add(20, 22) }
 ```
 
-Serve the files over HTTP or HTTPS. Relative paths use the document's
-base URL. Cross-origin sources need CORS permission. Files can extend
-the same namespace or call public functions across namespaces. Each
-entry runs in a fresh worker. Only declarations are shared.
+Serve the files over HTTP or HTTPS. Cross-origin sources need CORS permission.
+Blood uses namespaces, so there is no import statement to write.
+
+- A call to `tools.math.add` looks for `tools/math.blood` declaring `namespace tools.math`.
+- All dependencies use the entry file’s directory, including dependencies of other files.
+  Inline scripts use the page’s base URL.
+- Script tags, tests, `runFile()`, mounted source URLs and Vite use this convention.
+  For source strings, pass `{ baseURL: "./src/" }` to opt into fetching files.
+  Without a base URL, pasted code stays in memory.
+
+If a namespace spans files or uses a different filename, load those files
+before the entry with `<script type="text/blood" data-library src="./helpers.blood"></script>`
+or pass `libraries` in JavaScript. Each entry runs independently.
 
 ### Entry points
 
@@ -310,21 +322,20 @@ island handle in `event.detail` and `blood:error` on failure. Call
 ```ts
 import { mount } from "run-blood";
 
-const root = document.querySelector<HTMLElement>("#app")!;
-const response = await fetch("./score.blood");
-const island = await mount(root, await response.text(), { filename: "score.blood" });
+const island = await mount("#app", new URL("./score.blood", document.baseURI));
 // Later, when leaving the page
 island.unmount();
 ```
 
-Pass a `URL` object as the second argument for compiled Wasm. For source,
-pass text and optionally `libraries`. Both modes accept an `AbortSignal`
+Pass an element or selector for the container. A `URL` ending in `.blood` loads
+source. A Wasm URL loads a compiled app. A plain string is always Blood source.
+Use `libraries` to supply additional files. All three accept an `AbortSignal`
 as `signal` to unmount, and `onError` reports subsequent Wasm call errors.
 
 Compiled islands can also take `props`
 as a `Uint8Array` already encoded with Blood Web's wire format. Use
-`features: ["net", "host", "motion"]` to preload any of Blood Web's
-optional modules. Blood Web handles networking, timers, storage and
+`features: ["net", "motion"]` to preload both optional modules.
+The host is ready when the app mounts. Blood Web handles networking, timers, storage and
 animation. The dispatcher in your app must support the operations you use.
 
 If you extend the counter example, switch its `bw_call` export from
@@ -341,6 +352,63 @@ delivers a non-2xx response as `.Err(.Status(status, body))`. Handle that
 separately from a failed connection. The example saves successful responses
 with `Cmds.storage_set`, then reads them with `Cmds.storage_get` and
 `Subs.storage`. A missing key returns `.None`.
+
+### Wait for a mount
+
+`ready()` waits for the document’s first scan. It resolves after eager scripts
+finish, including any that reported `blood:error`. Use `whenMounted()` to get
+the handle for one existing container. It waits for a pending or future mount,
+returns the current handle if mounted, and rejects if that mount fails.
+A failed library load also rejects the wait for any dependent app.
+Pass `{ signal }` to cancel just your wait. For a retry, replace the failed
+script tag and any failed library tags, call `scan()` and wait for the new mount.
+
+```html
+<div id="score"></div>
+<script type="text/blood" src="./score.blood" data-mount="#score" data-load="visible"></script>
+```
+
+```ts
+import "run-blood/auto";
+import { ready, whenMounted } from "run-blood";
+
+await ready();
+const score = await whenMounted("#score");
+```
+
+`data-load="visible"` defers the app until its container intersects the viewport.
+Use it on `<blood-app>`, with `data-mount`, or pass `{ load: "visible" }` to `mount()`.
+Later scripts can run immediately. Removing the tag or container cancels
+a deferred mount. Without `IntersectionObserver` the app loads immediately.
+
+### Exchange messages
+
+Try the [counter example](https://github.com/jakiestfu/run-blood/tree/main/examples/messages).
+It starts with a JSON prop, reports each count to JavaScript, and accepts
+a reset message. The [REPL](https://github.com/jakiestfu/run-blood/tree/main/apps/site/repl)
+sends compiler progress into its Blood Web editor and listens for the Run button.
+
+```ts
+const editor = await window.RunBlood.whenMounted("#editor");
+const unsubscribe = editor.on<boolean>("run", running => console.log(running));
+editor.send("progress", { text: "compiling…", running: true });
+// Call unsubscribe() to stop listening, or editor.unmount() to release the app.
+```
+
+Inside Blood Web, attach subscriptions with `.listen(listen)` on your app.
+The editor decodes the supplied string with `std.json.decode<Progress>`.
+
+```blood
+fn listen(_s: State, mut sub: web.Subs<Msg>) {
+    sub.broadcast("js:progress") { move json => .Progress(move json) }
+}
+```
+
+From your update function, call `cmds.broadcast("js:run", "true")` to send a
+JSON boolean. Blood Web delivers commands on a microtask. The `js:` prefix
+scopes a topic to one mount. JavaScript omits the prefix and uses JSON values.
+A topic is shared by its subscribers, so use distinct names for each direction.
+Ordinary Blood Web topics still reach other apps on the page.
 
 ### Hydrating server-rendered HTML
 
@@ -386,12 +454,18 @@ app.addEventListener("blood:mount", () => console.log("Counter ready"));
 app.setAttribute("props", JSON.stringify({ start: 25, label: "Points" }));
 ```
 
-For your own island, derive `std.Json` and `web.Wire` on `Props`. Append
-[the prop adapter](https://github.com/jakiestfu/run-blood/blob/main/packages/run-blood/compiler/props.blood)
-from `run-blood/compiler/props.blood` in the same namespace as `Props`.
-The browser compiler includes `rb_props` automatically when present. For a
-CLI build, include `"rb_props"` alongside `"bw_call"` in `ffi.symbols` in
-`package.blood` and rebuild. Blood decodes the JSON and Blood Web writes its wire schema.
+For your own app, derive `std.Json` and `web.Wire` on `Props` in the entry file.
+
+```blood
+@derive(Default, std.Json, web.Wire)
+pub struct Props { pub start: i64 = 10i64 }
+```
+
+The browser, Node and Vite builds generate `rb_props` unless you supply it
+yourself. Blood decodes JSON and Blood Web encodes the wire bytes.
+If you build separately with the native Blood CLI, append
+[the adapter](https://github.com/jakiestfu/run-blood/blob/main/packages/run-blood/compiler/props.blood)
+in the same namespace and export `"rb_props"` alongside `"bw_call"` in `ffi.symbols`.
 The JSON input and encoded output each have a 64 KiB limit. Existing
 islands can still receive pre-encoded `Uint8Array` props through `mount`.
 
@@ -425,8 +499,8 @@ const result = await run(`
 console.log(result); // "42"
 ```
 
-Both `run` and `test` accept optional filenames and libraries. Pass the
-source text for each file. The names identify files in diagnostics.
+For an in-memory project, pass `libraries` to `run` and `test`. The names
+identify files in diagnostics. For files on a server, [use `runFile`](#preload-and-run-a-file).
 
 ```ts
 import { run, test } from "run-blood";
@@ -528,7 +602,7 @@ for (const { severity, message, location } of errors) {
 instead when you need details. An empty array means the check succeeded.
 Each diagnostic has severity `"error"`, a message and, when available, a
 location with one-based line and column and UTF-16 `start` and `end` offsets.
-Both methods accept `filename`, `libraries` and `signal`.
+Both methods accept `filename`, `baseURL`, `libraries` and `signal`.
 
 The checker includes unused definitions and library files. It never calls
 `main` or runs tests. Import or syntax errors can prevent subsequent type
@@ -544,9 +618,7 @@ The loader checks the compiler protocol before sending source to a worker.
 import { preload, runFile } from "https://unpkg.com/run-blood@latest/dist/index.js";
 
 await preload();
-const answer = await runFile("./main.blood", {
-  libraries: { "math.blood": "namespace math\npub fn add(a:i64,b:i64) -> i64 { a+b }" }
-});
+const answer = await runFile("./main.blood");
 console.log(answer);
 ```
 
@@ -709,15 +781,18 @@ This example writes the generated asset and prints its HTML tag.
 import { readFile, writeFile } from "node:fs/promises";
 import { precompile } from "run-blood/build";
 
-const source = await readFile("main.blood", "utf8");
-const { bytes, target, fileName } = await precompile(source, { filename: "main.blood" });
+const filename = import.meta.dirname + "/main.blood";
+const source = await readFile(filename, "utf8");
+const { bytes, target, fileName } = await precompile(source, { filename });
 await writeFile(fileName, bytes);
 const mode = target === "wasi" ? " data-wasi" : "";
 console.log(`<script type="text/blood"${mode} src="./${fileName}"></script>`);
 ```
 
-Include the matching automatic loader once. Pass `libraries` as a record of
-filenames and source strings. The optional `target` is `"wasi"` or `"web"`.
+Include the matching automatic loader once. An absolute `filename` enables
+automatic resolution within the entry file’s directory. Pass `onDependency`
+to track the files read during a build. For in-memory files, pass `libraries`
+as a record of filenames and source strings. The optional `target` is `"wasi"` or `"web"`.
 By default a conventional Blood Web app selects `"web"`. Commands run in a
 worker. Use `data-mount` for a custom island container.
 
@@ -730,7 +805,17 @@ npm install run-blood
 npm install -D vite-plugin-run-blood
 ```
 
-Import `run-blood/auto` in your browser entry. Enable the plugin in `vite.config.ts`.
+The [Vite example](https://github.com/jakiestfu/run-blood/tree/main/examples/vite)
+uses both HTML and a JavaScript import. Choose a production configuration
+in `vite.config.ts` based on when the page receives its source.
+
+| Input | Plugin | Production output |
+| --- | --- | --- |
+| Local scripts and `.blood` imports | `blood()` | Precompiled Wasm without compiler archives |
+| Source supplied at runtime, including `run()` and `check()` | `blood({ compiler: true })` | Precompiled assets plus the on-demand compiler |
+
+The dev server includes the compiler in either mode. Check the production
+build with `vite preview`.
 
 ```ts
 import { defineConfig } from "vite";
@@ -739,7 +824,7 @@ import blood from "run-blood/vite";
 export default defineConfig({ plugins: [blood()] });
 ```
 
-Keep ordinary script tags in the HTML entry.
+To scan script tags, put `import "run-blood/auto";` in `main.ts`.
 
 ```html
 <script type="module" src="./main.ts"></script>
@@ -756,19 +841,29 @@ and the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/
 in `app.blood`. Inline source also works. Files must be inside the Vite
 root. Relative paths start beside the HTML file. A leading slash starts at the root.
 
-During development the browser compiles source. During `vite build`, each
-program includes the preceding `data-library` scripts. The plugin removes
+During development the browser compiles source tags. Vite resolves local
+namespaces for `.blood` imports and during `vite build`. Each HTML program
+also includes any preceding `data-library` scripts. The plugin removes
 those library tags and replaces entries with content-hashed Wasm URLs.
 Invalid source fails the build with a diagnostic.
 
-With `run-blood/auto`, the production build leaves out both compiler
-archives, saving about 44 MiB in the output directory.
+You can also import a file from JavaScript. The default export is a Wasm
+`URL` for `mount()` or `runWasm()`. The dev server compiles it on first
+request. Production builds emit a content-hashed asset. Add `?raw` to
+import the source text instead.
 
-Use `blood({ compiler: true })` for pages that accept new source through
-`window.RunBlood`, load source through `<blood-app>` or use `vite-ignore` for
-browser tests and remote programs. Ignored scripts must be self-contained.
-Importing the full `run-blood` JavaScript API directly also brings in the
-compiler assets. Both archives load on demand.
+```ts
+/// <reference types="run-blood/client" />
+import { mount } from "run-blood";
+import score from "./app.blood";
+
+await mount("#app", score, { load: "visible" });
+```
+
+The production option applies to both `run-blood` and `run-blood/auto`.
+Use `compiler: true` for `<blood-app>` with source URLs and for `vite-ignore`
+on browser tests or remote programs. Ignored scripts must be self-contained.
+The default build saves about 44 MiB in compiler archives.
 
 ## Build for a public site
 
@@ -816,7 +911,7 @@ the session. Checks and tests use separate workers.
 - The automatic module loader, standalone script and `run-blood/auto` install
   their version's public API on the [browser global](#use-with-a-bundler) and scan the page
   once when the DOM is ready. Ordinary programs need a namespace and public `main`.
-- Tags run in order. By default each result appears as plain text in a
+- Eager tags run in order. A tag with `data-load="visible"` mounts independently. By default each result appears as plain text in a
   `<pre class="blood-output">` after its tag. Errors add the `blood-error`
   class. When the compiler provides a source range, the diagnostic includes
   the filename, line, column, highlighted source and caret. The optional
@@ -893,9 +988,13 @@ pnpm test
 The tests build both distributions, check TypeScript and run in Chromium.
 With Chrome installed, `PLAYWRIGHT_CHANNEL=chrome pnpm test` also works.
 Run `pnpm build:site` to build [the site](https://github.com/jakiestfu/run-blood/tree/main/apps/site) in `dist/site/`.
-For a working example of a precompiled Blood Web component, open **Search**.
-[The search component](https://github.com/jakiestfu/run-blood/blob/main/apps/site/search.blood)
-receives this guide’s section titles and API names as props. It runs without
-downloading the compiler.
+The [Vite configuration](https://github.com/jakiestfu/run-blood/blob/main/apps/site/vite.config.ts)
+uses `blood({ compiler: true })`. Vite precompiles the
+[REPL interface](https://github.com/jakiestfu/run-blood/blob/main/apps/site/repl/editor.blood)
+and [this guide’s navigation](https://github.com/jakiestfu/run-blood/blob/main/apps/site/components/navigation.blood).
+The REPL compiles your code in the browser. Open **Search** to try a
+[Blood Web component](https://github.com/jakiestfu/run-blood/blob/main/apps/site/components/search.blood)
+that loads on demand with the guide index as props.
+
 See [maintenance notes](https://github.com/jakiestfu/run-blood/blob/main/docs/maintenance.md) for the source layout,
 compiler revision and release checks.

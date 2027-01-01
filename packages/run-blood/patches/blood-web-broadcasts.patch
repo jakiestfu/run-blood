@@ -1,0 +1,49 @@
+--- a/js/blood-host.js
++++ b/js/blood-host.js
+@@ -543,5 +543,31 @@
+   return td.decode(eb.subarray(0, end));
+ }
+-function getBus() {
++/** Route one topic prefix between a mounted root and its JavaScript host.
++ * Open before mountIsland. Close after unmount to discard pending messages.
++ * Other topics continue to use the document bus.
++ */
++export function scopeBroadcasts(root, prefix) {
++  if (!prefix || buses.has(root)) throw new Error("Expected an unused root and topic prefix");
++  const bus = { prefix, listeners: new Set(), sticky: new Map() };
++  buses.set(root, bus);
++  return {
++    send(topic, data) { emitBus(bus, prefix + topic, data); },
++    on(topic, listener) {
++      const receive = (name, data) => { if (name === prefix + topic) listener(data); };
++      bus.listeners.add(receive);
++      return () => bus.listeners.delete(receive);
++    },
++    close() {
++      if (buses.get(root) !== bus) return;
++      buses.delete(root);
++      bus.listeners.clear();
++      bus.sticky.clear();
++    },
++  };
++}
++
++function getBus(root, topic) {
++  const scope = buses.get(root);
++  if (scope?.prefix && topic.startsWith(scope.prefix)) return scope;
+   const k = typeof document !== "undefined" ? document : globalThis;
+   let b = buses.get(k);
+@@ -1072,5 +1098,5 @@
+     } else if (kind === 13) { // HK_BROADCAST
+       const topic = r.str();
+-      const bus = getBus();
++      const bus = getBus(host.root, topic);
+       let delivered = false;
+       const fn = (t, d) => {
+@@ -1378,5 +1404,5 @@
+       case 20: { // HC_BROADCAST
+         const topic = r.str(), msg = r.str(), sticky = r.u8() === 1;
+-        const bus = getBus();
++        const bus = getBus(host.root, topic);
+         if (sticky) bus.sticky.set(topic, msg);
+         queueMicrotask(() => emitBus(bus, topic, msg));

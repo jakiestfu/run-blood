@@ -1,4 +1,4 @@
-@font-face { font-family: OpenMono; src: url("../openmono-kinky-400.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: OpenMono; src: url("/openmono-kinky-400.woff2") format("woff2"); font-display: swap; }
 :root {
   color-scheme: dark;
   --line: #343035;
@@ -21,11 +21,11 @@ header a:not([aria-current]), aside a { color: #b8b4bf; }
 header a:hover, aside a:hover { color: white; }
 main { display: grid; grid-template-columns: 235px minmax(0, 1fr); gap: 6%; align-items: start; }
 aside { position: sticky; top: 67px; padding: 48px 0; max-height: calc(100dvh - 67px); overflow: auto; }
-aside button { display: none; }
+aside #navigation button { display: none; }
 aside nav::before { content: "Documentation"; display: block; color: white; font-weight: 600; margin-bottom: 14px; }
 aside a { display: block; border-left: 1px solid var(--line); padding: 5px 14px; font-size: 14px; }
 aside .level-3 { padding-left: 30px; }
-aside .active { color: var(--accent); border-color: var(--accent); }
+aside [aria-current] { color: var(--accent); border-color: var(--accent); }
 article { min-width: 0; max-width: 760px; padding: 44px 0 28vh; overflow-wrap: anywhere; }
 h1, h2, h3 { line-height: 1.2; letter-spacing: -.035em; color: white; margin: 0; }
 h1 { font-size: clamp(36px, 4vw, 52px); }
@@ -59,11 +59,12 @@ td, th { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertic
   main { display: block; }
   header nav { height: 56px; gap: min(3vw, 14px); font-size: 13px; }
   aside { top: 57px; max-height: calc(100dvh - 57px); padding: 9px 0; background: #131214; border-bottom: 1px solid var(--line); }
-  aside button { display: flex; width: 100%; justify-content: space-between; }
-  aside button::after { content: "+"; color: var(--accent); }
-  aside button[aria-expanded=true]::after { content: "−"; }
-  aside button[aria-expanded=false] + nav, aside nav::before { display: none; }
+  aside #navigation button { display: flex; width: 100%; justify-content: space-between; }
+  aside #navigation button::after { content: "+"; color: var(--accent); }
+  aside #navigation button[aria-expanded=true]::after { content: "−"; }
+  aside #navigation button[aria-expanded=false] + nav, aside nav::before { display: none; }
   aside nav { padding-block: 10px; }
   article { padding-top: 26px; }
   pre code { font-size: 12px; }
 }
+@media (scripting: none) { aside { position: static; } }

@@ -1,11 +1,19 @@
 import type { CompileOptions, ExecutionOptions, RunOptions } from "./index.js";
 import { isWebApp } from "./entry.js";
-import { diagnostic, inputs, type Source } from "./input.js";
+import { fetchSource } from "./source.js";
+import { dependency, diagnostic, withImports, type Source } from "./input.js";
 import { lookup } from "./cache.js";
 
 declare const TOOLCHAIN_ID: string;
 declare const WORKER_SOURCE: string;
 declare const LINKER_SOURCE: string;
+function reader({ baseURL, signal }: RunOptions) {
+  if (!baseURL) return;
+  const base = new URL(baseURL, document.baseURI);
+  if (!/^https?:$/.test(base.protocol)) return;
+  return (path: string) => fetchSource(new URL(path, base), path, signal);
+}
+
 const scripts = { wasi: WORKER_SOURCE, linker: LINKER_SOURCE };
 type WorkerName = keyof typeof scripts;
 type Asset = () => Response | Promise<Response>;
@@ -157,7 +165,7 @@ export function toolchain(load: Asset, loadClang: Asset, { embedded = false } = 
     } catch (error) {
       if (!(error instanceof Error) || signal?.aborted) throw error;
       const { formatted, location, highlight } = diagnostic(error.message, files);
-      throw Object.assign(Error(formatted), { location, highlight });
+      throw Object.assign(Error(formatted, { cause: error }), { location, highlight });
     }
   }
 
@@ -173,13 +181,15 @@ export function toolchain(load: Asset, loadClang: Asset, { embedded = false } = 
     signal?.throwIfAborted();
     const web = options.target ? options.target === "web" : typeof source === "string" && isWebApp(source);
     const mode = web ? "web" : "run";
-    const { files, input } = inputs(mode, source, options);
-    return schedule(async () => {
+    const read = reader(options);
+    const result = await withImports(mode, source, options, read, ({ files, input }) => schedule(async () => {
       signal?.throwIfAborted();
       const cached = cache.get(input);
       if (cached) return cached.slice();
       const disk = await abortable(lookup(TOOLCHAIN_ID + input), signal);
       if (disk?.bytes) return remember(input, disk.bytes);
+      // Replay Blood’s lookup on reload, then key the next step on the freshly fetched source.
+      if (read && disk?.missing) return { missing: disk.missing };
       // Both tools are needed on a miss. Start Blood first and let LLVM
       // download and decompress while Blood compiles the source.
       if (!embedded && compiler && !clang) options.onProgress?.("downloading");
@@ -210,22 +220,28 @@ export function toolchain(load: Asset, loadClang: Asset, { embedded = false } = 
         return remember(input, bytes);
       } catch (error) {
         release();
+        if (read && error instanceof Error && error.cause instanceof Error) {
+          const missing = dependency(error.cause.message, files);
+          if (missing) {
+            await disk?.save?.(missing);
+            return { missing };
+          }
+        }
         throw error;
       }
-    }, signal);
+    }, signal));
+    return result.value;
   }
 
   async function inspect(mode: "test" | "check", source: string, options: RunOptions = {}) {
     options.signal?.throwIfAborted();
     const kind = mode === "check" && typeof source === "string" && isWebApp(source) ? "check-web" : mode;
-    const { files, input } = inputs(kind, source, options);
-    const value = await schedule(async () => {
+    return withImports(kind, source, options, reader(options), ({ files, input }) => schedule(async () => {
       const module = await preload(options);
       options.signal?.throwIfAborted();
       options.onProgress?.(mode === "test" ? "testing" : "checking");
       return request(module, input, files, options.signal);
-    }, options.signal);
-    return { files, value };
+    }, options.signal));
   }
   return { compile, inspect, preload, expectMore };
 }

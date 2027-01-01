@@ -21,7 +21,16 @@ async function openPage(t: TestContext, path: string) {
     if (file === "empty.html") return route.fulfill({ contentType: "text/html", body: "<!doctype html>" });
     return route.fulfill({ path: file.endsWith("/") ? file + "index.html" : file });
   });
+  // Exercise the copyable CDN examples against this checkout without network access.
+  await page.route("https://unpkg.com/run-blood@latest/dist/**", route => route.fulfill({
+    path: "dist/" + new URL(route.request().url()).pathname.split("/").pop(),
+    headers: { "access-control-allow-origin": "*" }
+  }));
   await page.goto("https://example.test/" + path);
+  if (path.startsWith("dist/site/")) {
+    await page.evaluate(() => window.RunBlood.ready());
+    await page.locator("[data-bw-hydrated]").first().waitFor({ state: "attached", timeout: 5000 });
+  }
   return page;
 }
 
@@ -53,7 +62,7 @@ test("homepage compiles on demand, links to the same source and can run prebuilt
     assert.equal(html.match(/text\/blood/g)?.length, 1);
     if (name === "Inline") {
       assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
-        .some(r => /\/(index\.js|.*\.gz)$/.test(r.name))), false);
+        .some(r => r.name.endsWith(".gz"))), false);
     }
     await page.click("#run");
     await page.waitForSelector("#run:enabled");
@@ -65,7 +74,9 @@ test("homepage compiles on demand, links to the same source and can run prebuilt
   assert.equal(await page.locator(".points").count(), 0);
   const assets = () => page.evaluate(() => performance.getEntriesByType("resource")
     .map(r => new URL(r.name).pathname).filter(path => /\.(gz|wasm)$/.test(path)));
-  assert.deepEqual((await assets()).sort(), ["/dist/site/clang.gz", "/dist/site/compiler.wasm.gz"]);
+  const [component, ...compiler] = await assets();
+  assert.match(component, /^\/dist\/site\/assets\/blood-[a-f0-9]+\.wasm$/);
+  assert.deepEqual(compiler.sort(), ["/dist/site/clang.gz", "/dist/site/compiler.wasm.gz"]);
   await page.check("#prebuilt");
   for (const [tab, text] of examples) {
     await page.getByRole("button", { name: tab, exact: true }).click();
@@ -73,7 +84,7 @@ test("homepage compiles on demand, links to the same source and can run prebuilt
     await page.waitForSelector("#run:enabled");
     assert.ok((await page.textContent("#output"))!.includes(text));
   }
-  assert.equal((await assets()).filter(path => path.endsWith(".wasm")).length, 3);
+  assert.equal((await assets()).filter(path => path.endsWith(".wasm") && path !== component).length, 3);
   await page.uncheck("#prebuilt");
   assert.equal(await page.locator(".points").count(), 0);
 });
@@ -83,7 +94,9 @@ test("docs search mounts precompiled Blood Web on demand and preserves REPL edit
     const page = await openPage(t, "dist/site/" + path);
     const downloads = () => page.evaluate(() => performance.getEntriesByType("resource")
       .map(r => new URL(r.name).pathname).filter(p => /\.(wasm|gz)$/.test(p)));
-    assert.deepEqual(await downloads(), []);
+    const [component] = await downloads();
+    assert.match(component, /^\/dist\/site\/assets\/blood-[a-f0-9]+\.wasm$/);
+    assert.deepEqual(await downloads(), [component]);
     await page.click("#find-docs");
     const input = page.locator("#docs-search input");
     const results = page.locator("#docs-search a");
@@ -93,7 +106,7 @@ test("docs search mounts precompiled Blood Web on demand and preserves REPL edit
     await results.first().waitFor();
     assert.deepEqual(await results.allTextContents(), ["Run a precompiled command"]);
     assert.equal(await results.first().getAttribute("href"), "https://example.test/dist/site/docs/#run-a-precompiled-command");
-    assert.match((await downloads()).join(","), /^\/dist\/site\/blood-[a-f0-9]+\.wasm$/);
+    assert.match((await downloads()).slice(1).join(","), /^\/dist\/site\/assets\/blood-[a-f0-9]+\.wasm$/);
     if (path.startsWith("repl")) {
       assert.equal(await results.first().getAttribute("target"), "_blank");
       await input.press("Escape");
@@ -105,6 +118,28 @@ test("docs search mounts precompiled Blood Web on demand and preserves REPL edit
       await page.waitForSelector("#run-a-precompiled-command");
     }
   }
+});
+
+test("the Blood Web editor manages project tabs and file dialogs without compiling shared source", async t => {
+  const page = await openPage(t, "dist/site/repl/#file=demo.blood&source=hello");
+  await page.click("#add");
+  await page.fill("#value", "lib");
+  await page.click("#editor dialog [type=submit]");
+  await page.fill("#source", "library");
+  await page.click("#filename");
+  assert.equal(await page.inputValue("#value"), "lib.blood");
+  await page.fill("#value", "math");
+  await page.check("#entry");
+  await page.click("#editor dialog [type=submit]");
+  assert.equal(await page.textContent("#tabs [data-entry]"), "math.blood");
+  await page.getByRole("button", { name: "demo.blood" }).click();
+  assert.equal(await page.inputValue("#source"), "hello");
+  await page.click("#filename");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.locator("#editor dialog").waitFor({ state: "hidden" });
+  assert.equal(await page.isChecked("#live"), false);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+    .some(r => r.name.endsWith(".gz"))), false);
 });
 
 test("highlighted guide code preserves every MDX example for copying and execution", async t => {
@@ -160,6 +195,7 @@ test("Vite compiles the example ahead of time and runs it without the toolchain"
   const page = await openPage(t, "examples/vite/dist/index.html");
   await page.waitForSelector(".blood-output:text('Hello from Blood!')");
   assert.deepEqual(await outputs(page, 1), ["Hello from Blood!"]);
+  await page.waitForSelector("#answer:text('42')");
   const command = page.locator("script[data-wasi]");
   assert.equal(await command.textContent(), "");
   assert.match((await command.getAttribute("src"))!, /blood-[a-f0-9]+\.wasm$/);
@@ -236,7 +272,7 @@ test("the compiled-in Blood library formats values and isolates captured output"
   assert.deepEqual(output, ["value -42\n", "value 17\n"]);
 });
 
-test("src resolves relative to the document and libraries are shared by programs and tests", async t => {
+test("programs and tests resolve local namespaces from script tags", async t => {
   const page = await openPage(t, "examples/files/index.html");
   assert.deepEqual(await outputs(page, 2), ["42", "PASS  checks.addition\n\n1 passed, 0 failed, 0 skipped"]);
   assert.equal(await page.locator(".blood-tests").count(), 1);
@@ -247,9 +283,44 @@ test("src resolves relative to the document and libraries are shared by programs
   assert.match(tests, /1 passed/);
   await page.route("**/math.blood", route => route.fulfill({ status: 503 }));
   await page.reload();
-  const failures = await outputs(page, 3);
-  assert.match(failures[0], /math\.blood.*HTTP 503/);
-  assert.ok(failures.slice(1).every(message => message.includes("Missing Blood library")));
+  const failures = await outputs(page, 2);
+  assert.match(failures[0], /main\.blood.*HTTP 404/);
+  assert.match(failures[1], /math\.blood.*HTTP 503/);
+});
+
+test("only file-backed sources resolve nested namespaces, including edits and checks", async t => {
+  const page = await openPage(t, "empty.html");
+  const requests: string[] = [];
+  let answer = 42;
+  await page.route("**/app/**", route => {
+    const file = new URL(route.request().url()).pathname;
+    requests.push(file);
+    const files: Record<string, string> = {
+      "/app/main.blood": "namespace app\n// café\npub fn main() -> i64 { tools.math.answer() }",
+      "/app/tools/math.blood": "namespace tools.math\npub fn answer() -> i64 { values.answer() }",
+      "/app/values.blood": `namespace values\npub fn answer() -> i64 { ${answer} }`
+    };
+    return route.fulfill({ body: files[file] ?? "namespace wrong" });
+  });
+  const run = () => page.evaluate(async () => (await import("/dist/index.js")).runFile("./app/main.blood"));
+  assert.equal(await run(), "42");
+  assert.deepEqual(requests, ["/app/main.blood", "/app/tools/math.blood", "/app/values.blood"]);
+  await page.reload();
+  const downloads: string[] = [];
+  page.on("request", request => { if (request.url().endsWith(".gz")) downloads.push(request.url()); });
+  assert.equal(await run(), "42");
+  assert.deepEqual(downloads, []);
+  answer = 43;
+  assert.equal(await run(), "43");
+  const checks = await page.evaluate(async () => {
+    const { check } = await import("/dist/index.js");
+    const source = "namespace app\npub fn main() -> i64 { tools.math.answer() }";
+    return [await check(source), await check(source, { baseURL: "./app/" })];
+  });
+  assert.deepEqual(checks, [false, true]);
+  await assert.rejects(page.evaluate(async () => (await import("/dist/index.js")).run(
+    "namespace app\npub fn main() -> i64 { unknown.value() }", { baseURL: "./app/" }
+  )), /unknown.blood must declare namespace unknown/);
 });
 
 test("diagnostics name the library, count Unicode and highlight the exact source range safely", async t => {
@@ -324,7 +395,7 @@ test("repl examples, editing, tests, sharing, HTML export and download", async t
   const page = await openPage(t, "dist/site/repl/index.html");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   const waitFor = async (part: string) => {
-    await page.waitForFunction(part => document.querySelector("#output")!.textContent.includes(part), part);
+    await page.waitForFunction(part => document.querySelector("#output")?.textContent.includes(part), part);
   };
   await waitFor("Hello from Blood!");
   for (const [label, expected] of [
@@ -707,13 +778,19 @@ test("plain tags auto-mount Web apps while strings, comments and main skip the r
   assert.equal(await webLoads(), 0);
   const { readFile } = await import("node:fs/promises");
   const score = await readFile("examples/web/score.blood", "utf8");
+  await page.route("https://example.test/ui/score.blood", r => r.fulfill({
+    body: score.replace("s.points += 5i64", "s.points += rules.step()")
+  }));
+  await page.route("https://example.test/ui/rules.blood", r => r.fulfill({
+    body: "namespace rules\npub fn step() -> i64 { 5 }"
+  }));
   await page.route("https://example.test/auto", r => r.fulfill({ contentType: "text/html", body: `<!doctype html>
     <script type="module" src="/dist/auto.js"></script><body>
     <script type="text/blood">${score}</script>
     <script type="text/blood" src="/dist/site/counter.blood"></script>
     <script type="text/blood" src="/dist/site/counter.wasm"></script>
     <div id="score"></div>
-    <script type="text/blood" data-mount="#score">${score}</script>` }));
+    <script type="text/blood" data-mount="#score" src="/ui/score.blood"></script>` }));
   await page.goto("https://example.test/auto");
   await page.waitForFunction(() => document.querySelectorAll("[data-bw-hydrated]").length === 4);
   await page.locator(".blood-output").first().getByText("+5").click();
@@ -725,16 +802,22 @@ test("the MDX guide uses run-blood on demand for examples, tests and the officia
   const page = await openPage(t, "dist/site/docs/index.html");
   const calls = () => page.evaluate(() => performance.getEntriesByType("resource")
     .filter(r => /compiler\.wasm\.gz|blood-web\.js/.test(r.name)).length);
-  assert.equal(await calls(), 0);
+  assert.equal(await calls(), 1);
   assert.equal(await page.locator('[data-mode="run"] a').first().evaluate((a: HTMLAnchorElement) =>
     new URLSearchParams(a.hash.slice(1)).get("file")), "main.blood");
   assert.equal(await page.locator("aside nav a").count(), await page.locator("article :is(h2,h3)").count());
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.click("aside button");
+  await page.click("aside a[href='#show-progress']");
+  await page.waitForSelector("aside button[aria-expanded=false]");
+  await page.waitForSelector("aside a[href='#show-progress'][aria-current]", { state: "attached" });
+  await page.setViewportSize({ width: 1200, height: 800 });
   const demo = (mode: string) => page.locator(`[data-mode="${mode}"]`);
   await demo("run").getByText("Run", {exact:true}).click();
   await demo("run").getByText("42", {exact:true}).waitFor();
   await demo("test").getByText("Run tests").click();
   await demo("test").getByText(/2 passed/).waitFor();
-  assert.equal(await calls(), 1);
+  assert.equal(await calls(), 2);
   await demo("web").getByText("Run", {exact:true}).click();
   await demo("web").getByRole("button", { name: "Increment" }).click();
   await demo("web").locator(".counter__val:text('1')").waitFor();
@@ -1337,11 +1420,10 @@ test("browser compilation caches executable bytes and invalidates edited depende
   assert.deepEqual(recovered, ["44", "45"]);
 });
 
-test("browser-built islands accept JSON through their own rb_props export", async t => {
+test("browser-built islands automatically encode derived JSON props", async t => {
   const page = await openPage(t, "empty.html");
   const score = await readFile("examples/web/score.blood", "utf8");
-  const encoder = await readFile("packages/run-blood/compiler/props.blood", "utf8");
-  const source = score.replace("Default, web.Wire", "Default, std.Json, web.Wire") + "\n" + encoder;
+  const source = score.replace("Default, web.Wire", "Default, std.Json, web.Wire");
   await page.evaluate(async source => {
     const { mount } = await import("/dist/index.js");
     await mount(document.body.appendChild(document.createElement("div")), source, { props: { start: 37 } });
@@ -1441,4 +1523,196 @@ test("hidden time pauses compiler deadlines without extending command deadlines"
   assert.equal((await results.jsonValue()).length, 1);
   await page.clock.fastForward(1100);
   assert.deepEqual(await results.jsonValue(), ["command Blood timed out.", "build main.blood: Blood timed out."]);
+});
+
+test("ready skips hidden islands, whenMounted follows visibility, cancellation and failure", async t => {
+  const page = await openPage(t, "empty.html");
+  await page.evaluate(async () => {
+    document.body.innerHTML = `
+      <div hidden id="later"></div><div hidden id="cancel"></div>
+      <script type="text/blood" data-load="visible" data-mount="#later" src="/dist/counter.wasm" data-props='{"start":7}'></script>
+      <script type="text/blood" data-load="visible" data-mount="#cancel" src="/cancel.blood"></script>
+      <script type="text/blood" data-wasi src="/dist/sample.wasm"></script>`;
+    const api = await import("/dist/index.js");
+    const mounted = api.whenMounted("#later");
+    await import("/dist/auto.js");
+    await window.RunBlood.ready();
+    if (!document.querySelector(".blood-output")?.textContent) throw Error("Eager command did not finish");
+    if (performance.getEntriesByType("resource").some(r => /counter.wasm|blood-web.js|cancel.blood/.test(r.name))) {
+      throw Error("Fetched a hidden app");
+    }
+    const cancelled = api.whenMounted("#cancel").then(() => "mounted", error => error.name);
+    document.querySelector("#cancel")!.remove();
+    if (await cancelled !== "AbortError") throw Error("Detached mount was not cancelled");
+    const later = document.querySelector<HTMLElement>("#later")!;
+    later.hidden = false;
+    const first = await mounted;
+    if (first !== await window.RunBlood.whenMounted(later) || !later.textContent?.includes("7")) throw Error("Mount mismatch");
+    first.unmount();
+    const controller = new AbortController();
+    const waiting = api.whenMounted(later, { signal: controller.signal }).then(() => "mounted", error => error.name);
+    controller.abort();
+    if (await waiting !== "AbortError") throw Error("Stale mount");
+    const failure = api.whenMounted(later).catch(e => e);
+    const error = await api.mount(later, new URL("/dist/counter.wasm", location.href), { props: { start: "bad" } }).catch(e => e);
+    if (!(error instanceof Error) || await failure !== error) throw Error("Expected the same mount failure");
+
+    const app = document.createElement("blood-app");
+    app.hidden = true;
+    app.dataset.load = "visible";
+    app.setAttribute("src", "/dist/counter.wasm");
+    document.body.append(app);
+    const pending = api.whenMounted(app).catch(error => error.name);
+    app.remove();
+    if (await pending !== "AbortError") throw Error("Detached element was not cancelled");
+    app.hidden = false;
+    document.body.append(app);
+    await api.whenMounted(app);
+    if (!app.querySelector(".counter")) throw Error("Reconnected element did not mount");
+  });
+});
+
+test("Blood Web messages stay with their mount and stop after unsubscribe or unmount", async t => {
+  const page = await openPage(t, "empty.html");
+  const html = await readFile("dist/site/repl/index.html", "utf8");
+  const events = await page.evaluate(async html => {
+    const { mount } = await import("/dist/index.js");
+    history.replaceState(null, "", "/dist/site/repl/");
+    const tag = new DOMParser().parseFromString(html, "text/html").querySelector('[data-mount="#editor"]')!;
+    const url = new URL(tag.getAttribute("src")!, document.baseURI);
+    const a = document.body.appendChild(document.createElement("div"));
+    const b = document.body.appendChild(document.createElement("div"));
+    const editor = await mount(a, url);
+    const other = await mount(b, url);
+    const events: unknown[] = [];
+    const off = editor.on("run", value => events.push(value));
+    other.on("run", () => events.push("crossed roots"));
+    editor.send("progress", { text: "checking", running: false });
+    events.push(a.querySelector("#status")!.textContent, b.querySelector("#status")!.textContent);
+    const click = () => a.querySelector<HTMLButtonElement>("#run")!.click();
+    click();
+    await Promise.resolve();
+    off();
+    click();
+    await Promise.resolve();
+    editor.on("run", () => events.push("stale"));
+    click();
+    editor.unmount();
+    await Promise.resolve();
+    try { editor.send("progress", {}); } catch (error) { events.push((error as Error).name); }
+    other.unmount();
+    return events;
+  }, html);
+  assert.deepEqual(events, ["checking", "paused", true, "AbortError"]);
+});
+
+test("the inline example runs from one HTML file", async t => {
+  const page = await openPage(t, "examples/inline/index.html");
+  assert.deepEqual(await outputs(page, 1), ["42"]);
+});
+
+test("the messages example accepts JSON props and exchanges values in both directions", async t => {
+  const page = await openPage(t, "examples/messages/index.html");
+  await page.getByRole("button", { name: "Count: 10" }).click();
+  await page.waitForSelector("output:text('JavaScript received 11')");
+  await page.click("#reset");
+  await page.waitForSelector("#counter button:text('Count: 0')");
+  assert.equal(await page.textContent("output"), "JavaScript received 0");
+});
+
+test("whenMounted rejects scanner failures before and after ready, then recovers on rescan", async t => {
+  const page = await openPage(t, "empty.html");
+  await page.route("**/missing.blood", route => route.fulfill({ status: 404 }));
+  await page.evaluate(async () => {
+    document.body.innerHTML = `
+      <script data-library type="text/blood" src="/missing.blood"></script>
+      <div id="counter"></div>
+      <script type="text/blood" data-mount="#counter" src="/dist/counter.wasm"></script>`;
+    const { whenMounted, ready, scan } = await import("/dist/index.js");
+    const errors: Error[] = [];
+    document.addEventListener("blood:error", event => errors.push(event.detail));
+    const wait = () => whenMounted("#counter", { signal: AbortSignal.timeout(2500) }).catch(error => error);
+    const early = wait();
+    await import("/dist/auto.js");
+    await ready();
+    if (!errors[1]?.message.includes("Missing Blood library") || await early !== errors[1] || await wait() !== errors[1]) {
+      throw Error("Waiters must receive the original scanner error");
+    }
+    document.querySelector("[data-library]")!.remove();
+    const tag = document.querySelector("script[data-mount]")!;
+    tag.replaceWith(tag.cloneNode(true));
+    await scan();
+    const island = await whenMounted("#counter");
+    island.unmount();
+    const element = document.createElement("blood-app");
+    const pending = whenMounted(element, { signal: AbortSignal.timeout(2500) }).catch(error => error);
+    element.setAttribute("src", "http://[");
+    document.body.append(element);
+    if (!(await pending instanceof TypeError)) throw Error("Invalid element URL did not reject");
+    element.setAttribute("src", "/dist/counter.wasm");
+    await Promise.resolve(); // The attribute observer starts the new mount.
+    await whenMounted(element);
+    if (!element.querySelector(".counter")) throw Error("Updated element did not recover");
+  });
+});
+
+test("page components can retry a failed download without blocking the guide or losing shared code", async t => {
+  for (const [path, root] of [["", "#home"], ["docs/", "#navigation"], ["repl/#file=main.blood&source=hello", "#editor"]]) {
+    const page = await openPage(t, "empty.html");
+    const errors: string[] = [];
+    page.on("pageerror", e => errors.push(e.message));
+    await page.route("**/assets/blood-*.wasm", route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.goto("https://example.test/dist/site/" + path);
+    const retry = page.getByRole("button", { name: "Retry" });
+    await retry.waitFor({ timeout: 5000 });
+    assert.equal(await page.locator(".blood-error").count(), 0);
+    if (root === "#navigation") {
+      const blocks = await page.locator("article pre").count();
+      assert.ok(blocks > 0);
+      assert.equal(await page.locator("article .code-bar button").count(), blocks);
+      await page.locator(".demo a").first().click({ trial: true });
+      assert.match((await page.locator(".demo a").first().getAttribute("href"))!, /source=/);
+    }
+    await retry.click();
+    await page.locator(root + "[data-bw-hydrated]").waitFor({ state: "attached", timeout: 5000 });
+    if (root === "#editor") {
+      assert.equal(await page.inputValue("#source"), "hello");
+      assert.equal(await page.isChecked("#live"), false);
+    }
+    if (root === "#home") await page.getByRole("button", { name: "Blood Web", exact: true }).click();
+    if (root === "#navigation") await page.locator("aside [aria-current]").waitFor({ state: "attached" });
+    assert.equal(await page.locator(".load-error").count(), 0);
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("ordinary Blood Web broadcasts still reach other roots on the document", async t => {
+  const page = await openPage(t, "empty.html");
+  const source = `namespace shared
+    @derive(Default, web.Wire)
+    pub struct Props {}
+    pub struct State { pub label: str }
+    pub enum Msg { Click, Update(str) }
+    fn init(move _p: Props) -> State { State { label: "Send" } }
+    fn listen(_s: State, mut sub: web.Subs<Msg>) {
+      sub.broadcast("shared") { move text => .Update(move text) }
+    }
+    fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+      match move msg {
+        .Click => cmds.broadcast("shared", "Received"),
+        .Update(text) => s.label = move text
+      }
+    }
+    fn draw(s: State, mut v: web.View<Msg>) { v.button("send", s.label, .Click) }
+    pub fn app() -> web.App<State, Msg, Props> {
+      web.App.from("shared", init, draw, on).listen(listen)
+    }`;
+  await page.evaluate(async source => {
+    const { mount } = await import("/dist/index.js");
+    document.body.innerHTML = '<div id="first"></div><div id="second"></div>';
+    await mount("#first", source);
+    await mount("#second", source);
+  }, source);
+  await page.click("#first button");
+  await page.waitForSelector("#second button:text('Received')", { timeout: 3000 });
 });

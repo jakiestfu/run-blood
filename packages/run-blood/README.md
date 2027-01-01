@@ -23,7 +23,9 @@ Use a script tag or call the JavaScript API. run-blood loads
 
 The page displays **42**. An uncached first run downloads about 44 MiB
 for Blood and LLVM. The browser can cache compiled Wasm across reloads.
-Use `src="./main.blood"` to load a file over HTTP or HTTPS.
+Use `src="./main.blood"` to load a file over HTTP or HTTPS. If the program
+calls `math.add`, run-blood automatically loads `math.blood` beside it.
+[See the two files](https://github.com/jakiestfu/run-blood/tree/main/examples/files).
 
 ## With npm
 
@@ -43,7 +45,9 @@ console.log(result); // "42"
 
 Use `check` for type checking, `test` for unit tests and `mount` for a
 [Blood Web app](https://jakiestfu.github.io/run-blood/docs/#blood-web).
-Only run trusted code.
+Use `ready()` to wait for the initial scan or `whenMounted("#app")` to
+get a specific island. Apps can [exchange JSON messages](https://jakiestfu.github.io/run-blood/docs/#exchange-messages)
+with JavaScript through `send()` and `on()`. Only run trusted code.
 
 Pass `{ onProgress: phase => console.log(phase) }` to `run` to follow the
 [compiler stages](https://jakiestfu.github.io/run-blood/docs/#show-progress).
@@ -54,9 +58,21 @@ Cached programs go straight to `running`.
 The core package includes [`run-blood/build`](https://jakiestfu.github.io/run-blood/docs/#build-with-node)
 for Node. Save the compiled Wasm with your site so visitors can skip the
 compiler download. For Vite, install [`vite-plugin-run-blood`](https://www.npmjs.com/package/vite-plugin-run-blood)
-as a dev dependency and import it from `run-blood/vite`.
+as a dev dependency and import it from `run-blood/vite`. With the plugin
+enabled you can also import an app directly.
 
-For repeatable deployments, pin [the CDN loader](https://unpkg.com/run-blood@0.6.0/dist/auto.js)
+```ts
+/// <reference types="run-blood/client" />
+import { mount } from "run-blood";
+import search from "./search.blood";
+
+await mount("#search", search, { load: "visible" });
+```
+
+The plugin omits the compiler archives in production. Use
+`blood({ compiler: true })` if the page also compiles new source.
+
+For repeatable deployments, pin the CDN loader to the exact version you tested
 or install an exact npm version. When self-hosting, deploy all runtime assets
 from the same build. Interfaces can change between 0.x releases.
 

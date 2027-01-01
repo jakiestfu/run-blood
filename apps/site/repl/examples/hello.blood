@@ -1,0 +1,10 @@
+namespace hello
+
+pub fn main() -> str {
+    let out = "Hello from Blood!\n"
+    for i in 1u64..6 {
+        out.push("◆ ".repeat(i))
+        out.push("\n")
+    }
+    out
+}

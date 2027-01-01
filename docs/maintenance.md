@@ -20,7 +20,7 @@ to `dist/` for examples, tests and Pages. Both directories are ignored.
 ## Building the toolchain
 
 Building the runtime from source requires Apple silicon (macOS 15+) or
-Linux (x64 or arm64), Node 24, pnpm 12.9.1 and tar. The first build downloads
+Linux (x64 or arm64), Node 24, pnpm 12.31.0 and tar. The first build downloads
 about 360 MiB of verified archives and can take several minutes. Consumers
 can [self-host the files from npm](../apps/site/docs/guide.mdx#build-for-a-public-site).
 
@@ -61,6 +61,13 @@ checks both precompiled output and on-demand compiler access.
 and its optional host, network and motion features. Its element guard rejects
 script tags in DOM creation calls. This check does not make untrusted UI safe.
 
+Blood Web keeps its broadcast functions private. The build uses `patch`
+with zero fuzz to apply [a proposed scoped API](../packages/run-blood/patches/blood-web-broadcasts.patch)
+in memory. Cached source stays unchanged. To review it in a Blood Web checkout,
+use `git apply --check <path-to-patch>`. When upstream exposes this API, use
+its module directly and delete the patch and build hook. Verify ordinary
+document broadcasts, scoped delivery, cleanup and remounts on each upgrade.
+
 The [mount adapter](../packages/run-blood/src/blood-web.ts) passes browser-built
 bytes through a temporary Blob URL. Both source and URL mounts use
 `loadWasmInstance` and `mountIsland`. When updating Blood Web, check the
@@ -93,7 +100,7 @@ reloads and clicks again. The default path must fetch both compiler archives
 on its first run. A reload reuses the stored program. With **Use prebuilt Wasm**
 selected, the page must fetch Wasm and skip both compiler archives.
 
-Boot measures navigation to the load event. Cold and warm starts measure
+Boot includes navigation, page load and the first Blood Web mount. Cold and warm starts measure
 click to output on the first and second run. Reload measures navigation
 through first output. Each run must return 42. The test checks the source
 against `apps/site/inline.blood` and compares the Wasm bytes with the Node build.
@@ -209,9 +216,16 @@ The runs used installed Chrome via `PLAYWRIGHT_CHANNEL=chrome` for Chromium.
 | Chrome 159 and Firefox 162 | Source programs, hydration, network and local storage passed |
 | Playwright WebKit 27.2 | Same checks passed |
 | Pixel 7 and iPhone 15 Playwright profiles | Same checks passed using touch input on desktop engines |
+| Safari 26.6.2 on macOS | Automatic local resolution, command output, hydration, clicks, fetch and storage passed |
+| Mobile Safari 17.2 in the iPhone 15 simulator | Same foreground checks passed |
+
+In the two Safari checks, the compiler reported about 279 MiB of Wasm linear
+memory for the command with a local library and 338 MiB for the Blood Web
+app. These figures exclude the linker, the browser and other allocations.
+They cannot establish peak memory use on a phone.
 
 WebKit and touch emulation do not establish physical-device performance.
-Test foreground and hidden-tab behavior on Safari and on physical phones
+Test hidden-tab behavior on Safari and both modes on physical phones
 before claiming coverage for those devices.
 
 ## Upstream compatibility
@@ -303,7 +317,7 @@ peer ranges. pnpm reports a workspace cycle because the plugin also imports
 Bump the version of each changed package in [the runtime](../packages/run-blood/package.json)
 or [the plugin](../packages/vite/package.json) and push to `main`. When changing
 minor versions during 0.x, update both together to keep peer ranges compatible.
-Update the guide and package READMEs before release.
+Update the guide, package READMEs and [changelog](../CHANGELOG.md) before release.
 
 1. The [build workflow](../.github/workflows/pages.yml) tests the
    runtime and both packed packages. It uploads `npm-packages` containing
@@ -326,8 +340,16 @@ separately with `pnpm build:vscode`.
 
 ## GitHub Pages
 
-`pnpm build:site` assembles the homepage, [REPL](../apps/site/repl/) and
-[MDX guide](../apps/site/docs/guide.mdx) in `dist/site/`. All three use the lightweight loader.
+`pnpm build:site` builds the runtime and runs [Vite](../apps/site/vite.config.ts)
+for the homepage, [REPL](../apps/site/repl/) and [MDX guide](../apps/site/docs/guide.mdx).
+Run `pnpm --filter @run-blood/site preview` to serve `dist/site/` locally.
+For development, run `pnpm --filter @run-blood/site dev` after `pnpm build`.
+The Vite plugin leaves the page components as Blood source in development.
+In production it precompiles each page’s Blood Web component and keeps
+browser compilation available for the interactive examples and editor.
+The [site architecture](../architecture.md#how-the-site-uses-both-paths) lists the components and their hosts.
+
+
 [apps/site/guide.ts](../apps/site/guide.ts) evaluates the repository's trusted MDX at build
 time with Preact and emits static HTML. Keep each `<Demo />` directly after
 the HTML block it runs. The browser uses run-blood to execute those examples.
@@ -335,14 +357,13 @@ Only trusted project files should be evaluated as MDX. Copied HTML points at the
 latest npm loader on UNPKG. Pages serves only the current build. Use a pinned npm
 version for stable CDN URLs.
 
-The same headings feed the table of contents and [docs search](../apps/site/search.blood).
-The build adds inline code terms to each section and precompiles the Blood Web
-component with the [JSON props adapter](../packages/run-blood/compiler/props.blood).
-[search.ts](../apps/site/search.ts) mounts it on demand and passes the index as props.
+The same headings feed the table of contents and [docs search](../apps/site/components/search.blood).
+The build adds inline code terms to each section. [search.ts](../apps/site/components/search.ts)
+imports the Blood Web component directly, mounts it when the dialog becomes
+visible and passes the index as props. The compiler supplies the JSON adapter.
 Keep section titles plain text so both lists pick them up.
 
-Tailwind scans only the REPL HTML and compiles the REPL
-stylesheet during `pnpm build:site`. The landing page has its own stylesheet.
+The Tailwind Vite plugin scans the REPL HTML and `editor.blood` for classes. The landing page has its own stylesheet.
 Neither Tailwind nor the site's CSS ships in the runtime package.
 
 The REPL handles `?embed` and the full editor in the same entry point.
@@ -362,7 +383,6 @@ Pushes to `main` also archive the runtime and deploy only the site directory. Se
 [workflow runs](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml).
 The README hero is a screenshot of the built page at 840 × 690 CSS
 pixels, captured at 2× after the fonts load and before pressing **Run**.
-The homepage loads the runtime on **Run** and compiles the displayed
-program by default. **Use prebuilt Wasm** loads the output of the Node build
+The homepage loads the runtime to mount the demo UI. **Run** compiles the displayed program by default. **Use prebuilt Wasm** loads the output of the Node build
 for the same example. Keep `main.blood` and `score.blood` at the site root
 for the source examples and copied HTML.

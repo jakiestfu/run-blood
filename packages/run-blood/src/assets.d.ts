@@ -18,3 +18,11 @@ declare module "blood-web/core" {
   export function preloadFeatures(features: string): Promise<unknown>;
   export function mountIsland(root: HTMLElement, runtime: Runtime, id: number, name: string, props?: Uint8Array): { unmount(): void };
 }
+
+declare module "blood-web/host" {
+  export function scopeBroadcasts(root: HTMLElement, prefix: string): {
+    send(topic: string, data: string): void;
+    on(topic: string, listener: (data: string) => void): () => void;
+    close(): void;
+  };
+}

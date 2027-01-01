@@ -15,17 +15,22 @@ export async function lookup(input: string, slot?: string) {
     const cache = await caches.open(slot ? "run-blood-objects-v1" : "run-blood-wasm-v1");
     const response = await cache.match(url);
     if (response?.headers.get("X-Input") === key) {
+      const missing = response.headers.get("X-Blood-Import");
+      if (!slot && missing) return { missing };
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.length <= limit && await digest(bytes) === response.headers.get("X-Wasm-SHA256")
           && (slot || WebAssembly.validate(bytes))) return { bytes };
     }
     return {
-      async save(bytes: Bytes) {
-        if (bytes.length > limit) return;
+      async save(value: Bytes | string) {
+        if (value.length > limit) return;
         try {
-          await cache.put(url, new Response(bytes, {
-            headers: { "Content-Type": "application/wasm", "X-Input": key, "X-Wasm-SHA256": await digest(bytes) }
-          }));
+          const entry = typeof value === "string"
+            ? new Response(null, { headers: { "X-Input": key, "X-Blood-Import": value } })
+            : new Response(value, {
+              headers: { "Content-Type": "application/wasm", "X-Input": key, "X-Wasm-SHA256": await digest(value) }
+            });
+          await cache.put(url, entry);
           if (slot) return;
           const keys = await cache.keys();
           await Promise.all(keys.slice(0, -16).map(key => cache.delete(key)));

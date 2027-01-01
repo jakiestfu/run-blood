@@ -15,6 +15,8 @@ export interface ExecutionOptions {
 export interface RunOptions extends ExecutionOptions {
   /** Display name for diagnostics. Defaults to main.blood. */
   filename?: string;
+  /** Resolve missing namespaces beside this URL. File and script entry points set it automatically. */
+  baseURL?: string | URL;
   /** Additional Blood files keyed by display name. */
   libraries?: Record<string, string>;
 }
@@ -52,10 +54,16 @@ export interface TestReport {
 }
 
 export interface BloodIsland {
+  /** Send JSON to a Blood Web subscription named js:<topic>. */
+  send(topic: string, data: unknown): void;
+  /** Listen for JSON broadcasts named js:<topic>. Returns an unsubscribe function. */
+  on<T = unknown>(topic: string, listener: (data: T) => void): () => void;
   unmount(): void;
 }
 
 export interface MountOptions extends RunOptions {
+  /** Defer fetching, compiling and mounting until the container intersects the viewport. */
+  load?: "visible";
   /** Override the app name reported by rb_name or inferred from the Wasm filename. */
   name?: string;
   /** Preload optional Blood Web features before mounting a compiled island. */
@@ -75,10 +83,14 @@ export interface BloodProject {
   test(options?: ExecutionOptions): Promise<TestReport>;
   check(options?: ExecutionOptions): Promise<boolean>;
   diagnostics(options?: ExecutionOptions): Promise<BloodDiagnostic[]>;
-  mount(root: HTMLElement, options?: Omit<MountOptions, "filename" | "libraries">): Promise<BloodIsland>;
+  mount(root: string | HTMLElement, options?: Omit<MountOptions, "filename" | "libraries">): Promise<BloodIsland>;
 }
 
 export interface BloodRuntime {
+  /** Wait for the initial document scan. Deferred mounts run independently. */
+  ready(): Promise<void>;
+  /** Wait for a current or future mount on an existing container. */
+  whenMounted(root: string | HTMLElement, options?: { signal?: AbortSignal }): Promise<BloodIsland>;
   /** Process new text/blood scripts once, in tree order. */
   scan(root?: ParentNode): Promise<void>;
   /** Pass the source through a caller-supplied formatter. */
@@ -101,8 +113,8 @@ export interface BloodRuntime {
   runFile(url: string | URL, options?: RunOptions): Promise<string>;
   /** Copy named sources into an editable project. Defaults to main.blood or the first file. */
   createProject(files?: Record<string, string>, entry?: string): BloodProject;
-  /** Compile Blood Web source or mount a trusted precompiled .wasm URL. */
-  mount(root: HTMLElement, source: string | URL, options?: MountOptions): Promise<BloodIsland>;
+  /** Mount Blood source text, a .blood URL or a trusted precompiled .wasm URL. */
+  mount(root: string | HTMLElement, source: string | URL, options?: MountOptions): Promise<BloodIsland>;
   /** Compile a WASI command or Blood Web island. Nearby builds reuse compiler work where supported. */
   compile(source: string, options?: CompileOptions): Promise<Uint8Array<ArrayBuffer>>;
   /** Run a program in an isolated browser worker. Rejects on diagnostics. */
@@ -122,7 +134,7 @@ const compiler = PREBUILT ? {
   () => fetch(new URL("./clang.gz", import.meta.url))
 );
 
-export const { compile, run, test, mount, check, diagnostics, runFile, preload, createProject, scan, format, highlight, runJSON, runWasm, runWasmJSON }: BloodRuntime = createRunner(
+export const { compile, run, test, mount, check, diagnostics, runFile, preload, createProject, ready, whenMounted, scan, format, highlight, runJSON, runWasm, runWasmJSON }: BloodRuntime = createRunner(
   compiler,
   () => import("./blood-web.js"),
   () => import("./highlight.js")

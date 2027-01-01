@@ -15,7 +15,7 @@ try {
   await writeFile(join(root, "package.json"), '{"private":true,"type":"module"}\n');
   execFileSync("pnpm", ["add", "--prefer-offline", "--ignore-scripts", "./run-blood.tgz", "./vite-plugin-run-blood.tgz", "vite@" + version],
     { cwd: root, stdio: "inherit" });
-  for (const file of ["index.html", "main.ts", "vite.config.ts"]) await copyFile("examples/vite/" + file, join(root, file));
+  for (const file of ["index.html", "main.ts", "answer.blood", "math.blood", "vite.config.ts"]) await copyFile("examples/vite/" + file, join(root, file));
   await build({ root, logLevel: "silent" });
   const archives = async () => (await readdir(join(root, "dist"), { recursive: true })).filter(f => f.endsWith(".gz"));
   assert.deepEqual(await archives(), []);
@@ -27,6 +27,7 @@ try {
     }));
     await page.goto("https://pack.test/index.html");
     await page.waitForSelector(".blood-output:text('Hello from Blood!')");
+    await page.waitForSelector("#answer:text('42')");
     assert.equal(await page.locator("script[data-wasi]").count(), 1);
     assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))), false);
     await assert.rejects(page.evaluate(() => window.RunBlood.preload()), /compiler: true/);
