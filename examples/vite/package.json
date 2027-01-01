@@ -10,6 +10,7 @@
     "run-blood": "workspace:*"
   },
   "devDependencies": {
-    "vite": "8.4.6"
+    "vite": "8.4.6",
+    "vite-plugin-run-blood": "workspace:*"
   }
 }

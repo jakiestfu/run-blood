@@ -1,4 +1,5 @@
 import { createRunner } from "./runtime.js";
+import { toolchain } from "./compiler.js";
 
 export type BloodFormatter = (source: string) => string | Promise<string>;
 
@@ -78,9 +79,9 @@ export interface BloodRuntime {
   /** Return Shiki HTML. The highlighter loads on first use. */
   highlight(source: string, language?: "blood" | "html"): Promise<string>;
   /** Run a trusted, precompiled Blood WASI command with text input. */
-  runWasm(module: WebAssembly.Module, options?: { stdin?: string; signal?: AbortSignal }): Promise<string>;
+  runWasm(module: WebAssembly.Module | URL, options?: { stdin?: string; signal?: AbortSignal }): Promise<string>;
   /** Send JSON to a WASI command on stdin and parse its JSON output. */
-  runWasmJSON(module: WebAssembly.Module, input: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
+  runWasmJSON(module: WebAssembly.Module | URL, input: unknown, options?: { signal?: AbortSignal }): Promise<unknown>;
   /** Parse a program's JSON output with the browser's JSON.parse. */
   runJSON(source: string, options?: RunOptions): Promise<unknown>;
   /** Load and compile the shared Blood compiler without starting a worker. */
@@ -103,9 +104,19 @@ export interface BloodRuntime {
   test(source: string, options?: RunOptions): Promise<TestReport>;
 }
 
-export const { compile, run, test, mount, check, diagnostics, runFile, preload, createProject, scan, format, highlight, runJSON, runWasm, runWasmJSON }: BloodRuntime = createRunner(
+declare const PREBUILT: boolean;
+async function unavailable(): Promise<never> {
+  throw Error("Browser compilation is disabled. Use blood({ compiler: true }) in your Vite config.");
+}
+const compiler = PREBUILT ? {
+  compile: unavailable, inspect: unavailable, preload: unavailable, expectMore() {}
+} : toolchain(
   () => fetch(new URL("./compiler.wasm.gz", import.meta.url)),
-  () => fetch(new URL("./clang.gz", import.meta.url)),
+  () => fetch(new URL("./clang.gz", import.meta.url))
+);
+
+export const { compile, run, test, mount, check, diagnostics, runFile, preload, createProject, scan, format, highlight, runJSON, runWasm, runWasmJSON }: BloodRuntime = createRunner(
+  compiler,
   () => import("./blood-web.js"),
   () => import("./highlight.js")
 );

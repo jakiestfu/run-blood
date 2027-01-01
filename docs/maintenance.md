@@ -6,7 +6,8 @@
 
 The root is private. [packages/run-blood](../packages/run-blood/) owns the
 npm manifest, TypeScript runtime, Blood adapters and build scripts. The
-[Vite example](../examples/vite/) consumes it through pnpm's workspace link.
+[Vite plugin](../packages/vite/) consumes the Node build entry. The
+[example](../examples/vite/) uses both packages through workspace links.
 [packages/shiki](../packages/shiki/) is a private adapter used by the MDX
 build and on-demand highlighter. It shares the HTML injection with [packages/vscode](../packages/vscode/).
 The REPL worker, guide and VSIX use the same pinned Blood grammar.
@@ -26,26 +27,28 @@ See [architecture.md](../architecture.md) for the execution pipeline and ownersh
 2. [compiler.ts](../packages/run-blood/scripts/compiler.ts) builds the browser compiler,
    a sample WASI command and the official counter. Only the compiled counter example
    receives the JSON prop adapter. The upstream counter source remains unchanged.
-3. The build stores library files in custom sections of the compiler module.
-   `run-blood.std` carries unmodified Blood standard library sources and
-   `run-blood.web` carries Web and motion. Each source package stops at nested
-   manifests and excludes tests. The loader requires `run-blood.live` before
-   using the compiler. Deploy the matching loader and assets together.
-4. [linker.ts](../packages/run-blood/scripts/linker.ts) bundles the pinned YoWASP
-   JavaScript launcher in a worker and packages its binary resources into
-   `clang.gz`. The build generates the byte offsets used by the worker.
-   YoWASP mounts a C/C++ sysroot even for LLVM IR. We give it an empty tar
-   because Blood supplies its own runtime and the linker uses `-nostdlib`.
-   This removes 29,634,560 bytes of upstream resources and reduces the gzip
-   download from 27,028,225 to 22,710,350 bytes. Recheck that assumption on
-   YoWASP upgrades.
+3. The compiler processes the unmodified pinned standard library once during
+   packaging. [The library adapter](../packages/run-blood/compiler/stdlib.blood)
+   writes Blood’s prepared library to the `run-blood.std` custom section.
+   `run-blood.web` contains Web and motion sources. Source collection stops at
+   nested manifests and excludes tests. The loader requires `run-blood.prepared`
+   before sending user code. Deploy matching loader and assets together.
+4. [linker.ts](../packages/run-blood/scripts/linker.ts) bundles YoWASP and
+   appends common WASI objects to `clang.gz`. Two different programs identify
+   identical LLVM units at the same positions. Generated offsets, input hashes
+   and object checksums travel in the loader. The archive grew by about 40 KiB.
+   The C/C++ sysroot stays empty because Blood supplies its runtime and links
+   with `-nostdlib`. Recheck this assumption on YoWASP upgrades.
 5. [build.ts](../packages/run-blood/scripts/build.ts) builds the module entries
    and the standalone script. The standalone file embeds both toolchain downloads
    and notices. No generated binaries or JavaScript belong in Git.
 
 Archives in `.cache/blood/` are named by checksum. The compiler and two example
 modules share a cache key derived from the pins, adapter sources and build scripts.
-Changes to these inputs trigger a fresh compiler build.
+Changes to these inputs trigger a fresh compiler build. The WASI host is also
+a build input because it runs library preparation. `node scripts/packed.ts`
+packs both npm packages, installs them in an isolated Vite app and
+checks both precompiled output and on-demand compiler access.
 
 ## Blood Web integration
 
@@ -64,7 +67,7 @@ bytes through a temporary Blob URL. Both source and URL mounts use
 
 - Update the source commit, release URLs, versions and verified archive
   digests together. Check the query and emission interfaces against upstream source
-  and review the Wasm imports in `src/wasi.worker.ts`.
+  and review the Wasm imports in [the shared host](../packages/run-blood/src/wasi.ts).
 - Update the version and approximate sizes in the README. Preserve the
   upstream MIT license, Unicode license and third-party notices.
 - Run `pnpm install --frozen-lockfile`, `pnpm test` and
@@ -85,9 +88,11 @@ context starts with empty site storage. Boot runs from navigation to the
 load event. The test clicks **Run** twice and checks that each click returns
 42. Timings end when the output is in the DOM and the button is enabled.
 The reload measurement starts at the next navigation and includes the first
-automatic test click and its output. It fails if either toolchain asset is
-requested again. Internet transfer time and display paint are outside these
-measurements. A real visitor has to press **Run** to start compilation.
+automatic click and its output. Both visits must load Wasm without either
+toolchain asset. A fresh document then times the module import and first
+source run. Both tools must load. The test compares the displayed source
+with `site/inline.blood` and the emitted Wasm with the Node-built file.
+It excludes internet latency and display paint. Visitors press **Run**.
 
 ## Compiler budgets
 
@@ -101,25 +106,31 @@ Exceeding a limit fails the build before the package can publish.
 
 | Measure | Local Chrome 159 | CI limit |
 | --- | ---: | ---: |
-| Loader module | 127.6 KiB | 144 KiB |
-| Blood compiler download | 10.9 MiB | 12 MiB |
-| Clang download | 21.7 MiB | 23 MiB |
-| First command | 6.18 s | 35 s |
-| Exact cache hit | 0.2 ms | 250 ms |
-| Restored after reload | 1.2 ms | 1 s |
-| Edit after a 450 ms pause | 291 ms | 6 s |
-| Edit after a 2 s pause | 267 ms | 6 s |
-| Edit after a 4 s pause | 259 ms | 6 s |
-| First scorekeeper build after commands | 11.56 s | 60 s |
-| Edited scorekeeper after reload | 6.89 s | 35 s |
-| First command compiler memory | 318.5 MiB | 384 MiB |
-| Edit session compiler memory | 455.3 MiB | 512 MiB |
-| Scorekeeper compiler memory | 456.4 MiB | 640 MiB |
+| Loader module | 132.2 KiB | 144 KiB |
+| Blood compiler with prepared std | 22.1 MiB | 23 MiB |
+| Clang with common objects | 21.7 MiB | 23 MiB |
+| First command | 3.76 s | 35 s |
+| Exact cache hit | 0.1 ms | 250 ms |
+| Restored after reload | 1.4 ms | 1 s |
+| Edit after a 450 ms pause | 303 ms | 6 s |
+| Edit after a 2 s pause | 276 ms | 6 s |
+| Edit after a 4 s pause | 274 ms | 6 s |
+| First scorekeeper build after commands | 12.25 s | 60 s |
+| Edited scorekeeper after reload | 6.40 s | 35 s |
+| First command compiler memory | 279.3 MiB | 384 MiB |
+| Edit session compiler memory | 344.1 MiB | 512 MiB |
+| Scorekeeper compiler memory | 390.2 MiB | 640 MiB |
 
 | Build | Start to LLVM IR | IR to Wasm |
 | --- | ---: | ---: |
-| First command | 4.44 s | 1.74 s |
-| First scorekeeper after commands | 5.15 s | 6.41 s |
+| First command | 3.32 s | 0.44 s |
+| First scorekeeper after commands | 4.60 s | 7.65 s |
+
+The compiler download limit rose from 12 to 23 MiB for the prepared library.
+The previous source-based build measured 6.18 s for the first command,
+259 ms for the four-second edit and 11.56 s for the first scorekeeper.
+The smaller command benefits most. Use ahead-of-time builds when the
+program is known before deployment.
 
 Timings cover `compile()` through executable bytes. The second table splits
 that time at the Blood worker's reply. **Start to LLVM IR**
@@ -210,8 +221,8 @@ Each distinct pair gets a clean runner. The baseline uses
 [the production pins](../packages/run-blood/upstream.json). When both
 versions change, two diagnostic jobs try one change at a time. Their
 failures help identify coupling and do not block a passing combined update.
-Each job builds the site, runs the browser suite and installs a packed
-tarball in an isolated Vite example. Check the run summary for exact
+Each job builds the site, runs the browser suite and installs both packed
+tarballs in an isolated Vite example. Check the run summary for exact
 revisions, the declared compiler, digests and failed steps.
 
 A passing baseline and candidate with a matching toolchain produce the
@@ -254,7 +265,7 @@ toolchain assets. Never include both loaders on the same page.
 
 ### npm setup
 
-The npm package is `run-blood`. The GitHub project is `jakiestfu/run-blood`.
+The npm packages are `run-blood` and `vite-plugin-run-blood`. The GitHub project is `jakiestfu/run-blood`.
 
 The [Publish to npm workflow](../.github/workflows/publish.yml) uses
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
@@ -263,23 +274,30 @@ use the [npm CLI](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
 
 ```sh
 npm trust github run-blood --repo jakiestfu/run-blood --file publish.yml --allow-publish
+npm trust github vite-plugin-run-blood --repo jakiestfu/run-blood --file publish.yml --allow-publish
 ```
 
 Never put an npm token in Git. The workflow requests a short-lived identity
 from GitHub Actions. Keep the workflow filename and repository in sync with
 the trusted publisher on npm.
 
+The optional peer dependency keeps Vite out of runtime-only installs.
+The `run-blood/vite` entry re-exports the plugin. Both packages use compatible
+peer ranges. pnpm reports a workspace cycle because the plugin also imports
+`run-blood/build`. The root build compiles the runtime first.
+
 ### Stable releases
 
-Bump `version` in [packages/run-blood/package.json](../packages/run-blood/package.json)
-and push to `main` to release. Update version-specific notes in the
-[guide](../site/docs/guide.mdx), [GitHub README](../README.md) and
-[npm README](../packages/run-blood/README.md) in the same commit.
+Bump the version of each changed package in [the runtime](../packages/run-blood/package.json)
+or [the plugin](../packages/vite/package.json) and push to `main`. When changing
+minor versions during 0.x, update both together to keep peer ranges compatible.
+Update the guide and package READMEs before release.
 
 1. [Build and deploy Run Blood](../.github/workflows/pages.yml) tests the
-   runtime and uploads `npm-package` containing `package.tgz`.
+   runtime and both packed packages. It uploads `npm-packages` containing
+   `run-blood.tgz` and `vite-plugin-run-blood.tgz` from the isolated Vite test.
 2. After a successful push build on the current `main` commit, [Publish to
-   npm](../.github/workflows/publish.yml) checks that commit's package version.
+   npm](../.github/workflows/publish.yml) checks each package independently.
    Existing versions, prereleases and versions older than npm's `latest` are
    skipped. Registry errors fail the job.
 3. For a new stable version, the publisher downloads the archive from that
@@ -289,8 +307,8 @@ and push to `main` to release. Update version-specific notes in the
 
 ### Optional GitHub releases
 
-Use the `npm-package` artifact from the successful push build for the
-same commit. Rename `package.tgz` to `run-blood-X.Y.Z.tgz` and attach it to
+The optional release trigger covers the runtime only. Use the `npm-packages` artifact from the successful push build for the
+same commit. Rename `run-blood.tgz` to `run-blood-X.Y.Z.tgz` and attach it to
 the matching `vX.Y.Z` release. The [VS Code extension](../packages/vscode/)
 has its own manifest and can be packaged separately using `pnpm build:vscode`.
 
@@ -331,6 +349,7 @@ the runtime and deploys only the site directory. See the
 [workflow runs](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml).
 The README hero is a screenshot of the built page at 840 × 690 CSS
 pixels, captured at 2× after the fonts load and before pressing **Run**.
-The homepage loads the runtime only after a visitor presses **Run**. Its
-examples use the local build when run and the npm CDN when copied. Keep
-`main.blood` and `score.blood` at the site root for the external examples.
+The homepage loads the runtime on **Run**. It executes content-hashed
+Wasm built from `site/inline.blood`, `site/main.blood` and
+`examples/web/score.blood`. Copied examples use source and the npm CDN.
+Keep `main.blood` and `score.blood` at the site root for those examples.

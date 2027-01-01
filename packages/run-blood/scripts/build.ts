@@ -1,7 +1,7 @@
 import { buildLinker } from "./linker.ts";
 import { createHash } from "node:crypto";
 import { buildWeb } from "./web.ts";
-import { copyFile, readFile } from "node:fs/promises";
+import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { build, type BuildOptions } from "esbuild";
 import { bloodLanguages } from "@run-blood/shiki";
 import { ensureEngine, extractSource, notices } from "./engine.ts";
@@ -26,7 +26,7 @@ const options: BuildOptions = {
   minify: true,
   define: {
     WORKER_SOURCE: JSON.stringify(wasi), LINKER_SOURCE: JSON.stringify(linker),
-    TOOLCHAIN_ID: JSON.stringify(toolchain)
+    TOOLCHAIN_ID: JSON.stringify(toolchain), PREBUILT: "false"
   },
   bundle: true,
   banner: { js: "/*!\n" + license + "*/" },
@@ -34,6 +34,15 @@ const options: BuildOptions = {
   loader: { ".gz": "binary" }
 };
 await build({ ...options, entryPoints: ["src/index.ts"], format: "esm", outdir: "dist", external: ["./blood-web.js", "./highlight.js"] });
+// Strip the compiler and its asset URLs before Vite inspects the automatic loader.
+await build({
+  ...options, entryPoints: ["src/auto.ts"], format: "esm", outfile: "dist/prebuilt.js",
+  external: ["./blood-web.js", "./highlight.js"],
+  define: { ...options.define, PREBUILT: "true", LINKER_SOURCE: '""' }
+});
+for (const ext of ["js", "d.ts"]) {
+  await writeFile("dist/vite." + ext, 'export { default } from "vite-plugin-run-blood";\n');
+}
 // Keep the auto entry on the same module cache as an explicit import of run.
 await build({
   ...options, entryPoints: ["src/auto.ts"], format: "esm", outdir: "dist",

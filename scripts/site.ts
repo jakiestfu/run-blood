@@ -1,3 +1,4 @@
+import { precompile } from "../packages/run-blood/dist/build.js";
 import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build, type BuildOptions } from "esbuild";
 import { extractSource, webRoot } from "../packages/run-blood/scripts/engine.ts";
@@ -28,6 +29,14 @@ await copyFile("site/main.blood", output + "/main.blood");
 await copyFile("examples/web/score.blood", output + "/score.blood");
 await copyFile("dist/notices/BLOOD-WEB-LICENSE.txt", output + "/BLOOD-WEB-LICENSE.txt");
 await copyFile("site/style.css", output + "/style.css");
+// Keep the editable sources and copied examples intact. The homepage runs their Wasm.
+const programs: string[] = [];
+for (const filename of ["site/inline.blood", "site/main.blood", "examples/web/score.blood"]) {
+  const { bytes, fileName } = await precompile(await readFile(filename, "utf8"), { filename });
+  await writeFile(output + "/" + fileName, bytes);
+  programs.push(fileName);
+}
+
 const builder = await readFile(assets + "/site/builder/main.blood", "utf8");
 const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
 if (!filters) throw Error("Upstream ink filters missing");
@@ -55,7 +64,7 @@ for (const [path, script] of [["", "site"], ["repl/", "repl"], ["docs/", "docs"]
       SCORE_SOURCE: JSON.stringify(await readFile("examples/web/score.blood", "utf8"))
     }
   } : script === "site" ? {
-    define: { FILE_SOURCE: JSON.stringify(await readFile("site/main.blood", "utf8")) }
+    define: { PROGRAMS: JSON.stringify(programs), FILE_SOURCE: JSON.stringify(await readFile("site/main.blood", "utf8")) }
   } : {};
   await build({ ...webExample, entryPoints: ["site/" + path + "main.ts"], bundle: true, outfile: output + "/" + path + script + ".js" });
 }

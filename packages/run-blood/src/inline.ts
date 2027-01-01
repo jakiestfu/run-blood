@@ -61,6 +61,15 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void) {
         const compiled = url && /\.wasm$/i.test(url.pathname);
         const textOnly = library || testing || tag.hasAttribute("data-output");
         const props = parseProps(tag.getAttribute("data-props"));
+        if (tag.hasAttribute("data-wasi")) {
+          if (!compiled || mount || props || library || testing) throw Error("Expected a .wasm command for data-wasi.");
+          target = outputFor(tag);
+          const result = await runtime.runWasm(url);
+          target.classList.remove("blood-error");
+          target.textContent = result;
+          emit("blood:result", result);
+          continue;
+        }
         if ((mount || props || compiled) && textOnly) {
           throw Error("A Blood Web app cannot be a library, test or text output.");
         }

@@ -1,0 +1,57 @@
+namespace blood.drive
+
+fn script_std() -> blood.PkgMeta {
+    blood.PkgMeta {
+        id: blood.PackageId.of_root("std"), trust: .Std, allow_ffi: false, is_root: true,
+        is_external: false, caps: blood.Cap.Unsafe.bit(), test_caps: blood.Cap.Unsafe.bit(),
+        root: "std", entry: "",
+    }
+}
+
+fn script_std_id() -> blood_core.ContentDigest { blood_core.digest("run-blood.std", [1u8]) }
+
+/// Run once when packaging the compiler. Use Blood's own immutable library store.
+fn script_prepare(source: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, NotFound } {
+    let files = source.split("\u{0}")
+    let ops: Vec<blood.ingest.DeltaOp> = []
+    let i = 0u64
+    while i + 1 < files.len() {
+        ops.push(.Upsert { unit: blood.ingest.SourceUnit { path: files[i].clone(), batch: "std", text: files[i+1].clone() } })
+        i += 2
+    }
+    let meta = script_std()
+    let delta = blood.ingest.IngestDelta { pkgs: [meta.clone()], ops }
+    std.sys.Fs.make_dir_all("/lib")?
+    let .Ok(store) = qv2_open_writer("/seed", blood.query.K2_WRITER, "library") else { fail NotFound {} }
+    let packages = Map.new<blood.PackageId, str>()
+    packages.insert(meta.id, "std")
+    let methods = blood.query.MethodIndex {}
+    let sites = ImportSites {}
+    let defs: Vec<V2Decl> = []
+    let edits = import_query_batch(mut store, QueryStd {}, delta, .WhenClean, [], 1, packages, mut defs, mut sites, mut methods, .None) ?? fail NotFound {}
+    let _ = blood.query.ingest_k2(mut store, move edits) ?? fail NotFound {}
+    let raw = std_names(mut store, "/lib", defs, methods, sites) ?? fail NotFound {}
+    let table = blood_core.unpacked_within<StdNames>(raw, 64 * 1024 * 1024) ?? fail NotFound {}
+    // The query store provides the catalog. Omit the CLI's second copy and source maps.
+    table.summary.inline_catalog = []
+    let names = blood_core.packed(table)
+    store.save_genesis("/lib", script_std_id(), blood.query.LIBRARY_WRITER, blood_core.digest(STD_NAMES_DOMAIN, names)) ?? fail NotFound {}
+    blood_core.packed((names, std.sys.Fs.read("/lib/genesis.k2")?, std.sys.Fs.read("/lib/backing.pack")?))
+}
+
+/// Mount the pinned library once per worker. Only application and Web files change.
+fn script_restore(frame: [u8]) -> StdNames needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, NotFound } {
+    let (names, manifest, backing) = blood_core.unpacked_within<(Vec<u8>, Vec<u8>, Vec<u8>)>(frame, 64 * 1024 * 1024) ?? fail NotFound {}
+    std.sys.Fs.make_dir_all("/lib")?
+    std.sys.Fs.make_dir_all("/cache")?
+    std.sys.Fs.write("/lib/genesis.k2", manifest)?
+    std.sys.Fs.write("/lib/backing.pack", backing)?
+    let prefix = blood.store_v2.StdGenesis.open_lazy("/lib", script_std_id(), blood.query.LIBRARY_WRITER) ?? fail NotFound {}
+    if prefix.catalog() != blood_core.digest(STD_NAMES_DOMAIN, names) { fail NotFound {} }
+    let cuts = blood.store_v2.Cuts {}
+    blood.store_v2.initialize("/store", blood.query.IMAGE_WRITER, blood.query.IMAGE_BRANCH, mut cuts) ?? fail NotFound {}
+    let owner = blood.store_v2.recover_tip("/store") ?? fail NotFound {}
+    let _ = blood.query.ingest_mounted(mut owner, [], .Some(move prefix)) ?? fail NotFound {}
+    owner.publish(mut cuts) ?? fail NotFound {}
+    blood_core.unpacked_within<StdNames>(names, 64 * 1024 * 1024) ?? fail NotFound {}
+}

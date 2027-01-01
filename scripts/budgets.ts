@@ -7,7 +7,7 @@ const measurements: [string, number, number][] = [];
 const phases: string[] = [];
 for (const [asset, limit] of Object.entries({
   "index.js": 144 * 1024,
-  "compiler.wasm.gz": 12 * MiB,
+  "compiler.wasm.gz": 23 * MiB,
   "clang.gz": 23 * MiB
 })) {
   measurements.push([asset + " (bytes)", (await stat("dist/" + asset)).size, limit]);

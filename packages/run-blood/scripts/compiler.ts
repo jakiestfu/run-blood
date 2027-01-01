@@ -11,6 +11,7 @@ export function compile(work: string, blood: string, sdk: string) {
   write("web/package.blood", 'Package { name: "web", src: ".", caps: [], deps: [Dep { name: "motion" }] }\n');
   copyFileSync("compiler/workspace.blood", resolve(work, "compiler/check/script.blood"));
   copyFileSync("compiler/diagnostics.blood", resolve(work, "compiler/diag/script.blood"));
+  copyFileSync("compiler/stdlib.blood", resolve(work, "compiler/drive/script_std.blood"));
   copyFileSync("compiler/main.blood", resolve(work, "compiler/drive/script.blood"));
   const linker = resolve(work, "link.sh");
   writeFileSync(linker, '#!/bin/sh\nexec "$WASM_LD" --allow-undefined --strip-all -z stack-size=16777216 --max-memory=805306368 "$@"\n', { mode: 0o755 });

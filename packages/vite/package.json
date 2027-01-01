@@ -1,0 +1,39 @@
+{
+  "name": "vite-plugin-run-blood",
+  "version": "0.5.0",
+  "description": "Compile text/blood scripts to WebAssembly during a Vite build.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jakiestfu/run-blood.git",
+    "directory": "packages/vite"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "pnpm build"
+  },
+  "dependencies": {
+    "parse5": "^8.0.0"
+  },
+  "peerDependencies": {
+    "run-blood": "workspace:^",
+    "vite": "^8.0.0"
+  },
+  "devDependencies": {
+    "run-blood": "workspace:*",
+    "vite": "8.4.6"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

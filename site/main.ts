@@ -1,6 +1,7 @@
 import type { BloodRuntime } from "../packages/run-blood/src/index.js";
 
 declare const FILE_SOURCE: string;
+declare const PROGRAMS: string[];
 const tabs = document.querySelectorAll<HTMLButtonElement>(".bar [aria-pressed]");
 const snippets = document.querySelectorAll<HTMLElement>("code [data-snippet]");
 const loader = document.querySelector("#loader")!;
@@ -50,15 +51,12 @@ function select(index: number) {
     try {
       const runtime: BloodRuntime = await import(new URL("./index.js", document.baseURI).href);
       signal.throwIfAborted();
+      const url = new URL(PROGRAMS[index], document.baseURI);
       if (web) {
-        const response = await fetch(name, { signal });
-        if (!response.ok) throw Error("Could not load " + name);
-        const source = await response.text();
-        signal.throwIfAborted();
         output.replaceChildren();
-        await runtime.mount(output, source, { signal });
+        await runtime.mount(output, url, { signal });
       } else {
-        const result = name ? await runtime.runFile(name, { signal }) : await runtime.run(tag.text, { signal });
+        const result = await runtime.runWasm(url, { signal });
         if (!signal.aborted) output.textContent = result;
       }
     } catch (error) {

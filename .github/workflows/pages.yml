@@ -28,19 +28,21 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .cache/blood
-          key: ${{ runner.os }}-${{ runner.arch }}-blood-${{ hashFiles('packages/run-blood/upstream.json', 'packages/run-blood/scripts/upstream.ts', 'packages/run-blood/scripts/compiler.ts', 'packages/run-blood/scripts/engine.ts', 'packages/run-blood/compiler/**', 'examples/wasm/**') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-blood-${{ hashFiles('packages/run-blood/upstream.json', 'packages/run-blood/scripts/upstream.ts', 'packages/run-blood/scripts/compiler.ts', 'packages/run-blood/scripts/engine.ts', 'packages/run-blood/compiler/**', 'packages/run-blood/src/wasi.ts', 'examples/wasm/**') }}
       - run: pnpm exec playwright install chromium --only-shell
       - run: pnpm test
       - run: pnpm test:budgets
       - run: pnpm benchmark
-      - name: Pack the tested runtime for npm
+      - name: Test both npm archives in an isolated Vite project
         if: github.event_name == 'push'
-        run: pnpm --filter run-blood pack --out "$RUNNER_TEMP/package.tgz"
+        run: node scripts/packed.ts
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:
-          name: npm-package
-          path: ${{ runner.temp }}/package.tgz
+          name: npm-packages
+          path: |
+            ${{ runner.temp }}/run-blood.tgz
+            ${{ runner.temp }}/vite-plugin-run-blood.tgz
           if-no-files-found: error
           compression-level: 0
           overwrite: true

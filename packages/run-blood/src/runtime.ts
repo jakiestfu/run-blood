@@ -1,5 +1,6 @@
 import type { BloodDiagnostic, BloodProject, BloodRuntime, MountOptions, TestReport } from "./index.js";
-import { abortable, diagnostic, execute, toolchain } from "./compiler.js";
+import { abortable, execute, type toolchain } from "./compiler.js";
+import { diagnostic } from "./input.js";
 import { createScanner } from "./inline.js";
 import { fetchSource } from "./source.js";
 
@@ -16,12 +17,10 @@ function report(value: string): TestReport {
 }
 
 export function createRunner(
-  load: () => Response | Promise<Response>,
-  loadClang: () => Response | Promise<Response>,
+  compiler: ReturnType<typeof toolchain>,
   loadWeb: () => Promise<typeof import("./blood-web.js")>,
   loadHighlight: () => Promise<typeof import("./highlight.js")>
 ): BloodRuntime {
-  const compiler = toolchain(load, loadClang);
   const runtime: BloodRuntime = {
     compile: compiler.compile,
     scan: root => scan(root),
@@ -35,6 +34,11 @@ export function createRunner(
     async runWasm(module, { stdin = "", signal } = {}) {
       signal?.throwIfAborted();
       if (new TextEncoder().encode(stdin).length > 262144) throw Error("Input exceeds 256 KiB.");
+      if (module instanceof URL) {
+        const response = await fetch(module, { signal });
+        if (!response.ok) throw Error(`Could not fetch ${module} (HTTP ${response.status}).`);
+        module = await WebAssembly.compile(await response.arrayBuffer());
+      }
       return execute(module, stdin, signal);
     },
     async runWasmJSON(module, input, options) {

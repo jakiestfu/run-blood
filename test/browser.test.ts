@@ -62,6 +62,7 @@ test("homepage examples load on demand and link to the matching REPL source", as
   assert.equal(await page.textContent(".points"), "Score: 15");
   await page.getByRole("button", { name: "Inline" }).click();
   assert.equal(await page.locator(".points").count(), 0);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))), false);
 });
 
 test("highlighted guide code preserves every MDX example for copying and execution", async t => {
@@ -107,10 +108,14 @@ test("ESM is inert, validates before loading, retries a failed fetch and shares 
   assert.equal(requests, 2);
 });
 
-test("the Vite example resolves the separate compiler in a production build", async t => {
+test("Vite compiles the example ahead of time and runs it without the toolchain", async t => {
   await build({ root: "examples/vite", base: "./", logLevel: "silent" });
   const page = await openPage(t, "examples/vite/dist/index.html");
   assert.deepEqual(await outputs(page, 1), ["Hello from Blood!"]);
+  const command = page.locator("script[data-wasi]");
+  assert.equal(await command.textContent(), "");
+  assert.match((await command.getAttribute("src"))!, /blood-[a-f0-9]+\.wasm$/);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))), false);
 });
 
 test("standalone embeds the compiler and exposes RunBlood", async t => {
@@ -1171,10 +1176,21 @@ test("a cache miss starts both downloads and retries an early LLVM failure", asy
 
 test("reloads reuse only intact matching binaries and tolerate blocked storage", async t => {
   const page = await openPage(t, "empty.html");
+  // A string command has both packaged and application-specific LLVM units.
+  await page.evaluate(() => {
+    window.Worker = class extends Worker {
+      constructor(url: URL | string, options?: WorkerOptions) {
+        super(url, options);
+        this.addEventListener("message", ({ data }) => {
+          if (data.compilerBytes) document.body.dataset.units = String(JSON.parse(data.value).length);
+        });
+      }
+    };
+  });
   const run = (value = 42) => page.evaluate(async n => {
     const { run } = await import("/dist/index.js");
-    return run("namespace demo\npub fn main() -> i64 { lib.value() }", {
-      libraries: { "lib.blood": "namespace lib\npub fn value() -> i64 { " + n + " }" }
+    return run("namespace demo\npub fn main() -> str { lib.value() }", {
+      libraries: { "lib.blood": `namespace lib\npub fn value() -> str { "${n}" }` }
     });
   }, value);
   assert.equal(await run(), "42");
@@ -1191,7 +1207,8 @@ test("reloads reuse only intact matching binaries and tolerate blocked storage",
     }));
     return keys.length;
   });
-  assert.ok(slots > 2);
+  assert.ok(slots > 2, "need distinct objects to test corruption and reuse");
+  assert.ok(slots < Number(await page.getAttribute("body", "data-units")), "packaged objects skip disk writes");
   await page.reload();
   const downloads: string[] = [];
   page.on("request", req => { if (req.url().endsWith(".gz")) downloads.push(req.url()); });

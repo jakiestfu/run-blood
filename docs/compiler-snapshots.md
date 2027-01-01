@@ -1,42 +1,48 @@
-# Why the compiler builds a live index
+# Preparing the standard library
 
-The [compiler worker](../packages/run-blood/src/wasi.worker.ts) receives
-standard-library source bundled with the compiler. For a single build,
-Blood imports those files with the application. For a batch or burst of
-edits, the [workspace adapter](../packages/run-blood/compiler/workspace.blood)
-asks Blood to index the library once and retain its declarations, methods
-and runtime roots. Only the pinned standard library gets standard-library
-privileges. User code and Blood Web remain separate packages.
+The [package build](../packages/run-blood/scripts/engine.ts) runs the pinned
+Blood compiler on the upstream standard library. Blood writes an immutable
+query store and a lookup table for names, methods and runtime roots.
+[The adapter](../packages/run-blood/compiler/stdlib.blood) uses Blood’s own
+serialization, drops the duplicate inline catalog and omits CLI source maps.
+The store and table travel together inside the compiler module. Only the
+pinned standard library receives standard-library privileges.
 
-We considered sending a prebuilt library snapshot. Blood's packed files
-and sealed store both exceeded the [12 MiB compiler budget](maintenance.md#compiler-budgets).
-The live index gave nearly the same repeat edit time as the sealed store
-without a separate download or a persistent compiler store.
+The browser and Node open that store with Blood’s lazy reader. Loading the
+index avoids parsing the full library on the first request. The compressed
+module still downloads in full. Subsequent edits can keep the store live in
+the [same worker](../architecture.md#automatic-incremental-compilation).
+Application code and the Web and motion packages remain separate.
 
-## Comparison behind the decision
+## Costs
 
-Three rounds in Chrome 159 on macOS arm64 used local assets, Blood 0.0.30
-and Blood Web 8c85c3e7. Each round rotated the variants and opened a fresh
-browser context for each. The command changed from `6 * 7` to `6 * 8` to
-start a session, then to `6 * 9` to reuse it. A separate fresh context
-compiled the [scorekeeper](../examples/web/score.blood). The table shows
-median time from `compile()` to executable bytes, excluding internet transfer.
-Other tests ran concurrently. These figures compare prototypes. See the
-[README](../README.md#performance) for the release measurements.
+| Measurement | 0.4.0 | Workspace preview |
+| --- | ---: | ---: |
+| Compressed compiler | 10.9 MiB | 22.1 MiB |
+| Compressed LLVM | 21.7 MiB | 21.7 MiB |
+| First command to LLVM IR | 4.44 s | 3.32 s |
+| LLVM IR to executable | 1.74 s | 0.44 s |
+| First command compiler memory | 318.5 MiB | 279.3 MiB |
+| Edit session compiler memory | 455.3 MiB | 344.1 MiB |
 
-| Library | Compiler gzip | Cold command | Start session | Next edit | Cold scorekeeper |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Source with per-file projections | 10.99 MiB | 6.56 s | 4.33 s | 705 ms | 13.22 s |
-| Packed files | 21.76 MiB | 5.38 s | 2.81 s | 673 ms | 12.00 s |
-| Sealed store | 22.86 MiB | 4.84 s | 2.31 s | 273 ms | 11.46 s |
-| Live index | 10.95 MiB | 6.52 s | 4.35 s | 276 ms | 13.06 s |
+These are [compiler budget runs](maintenance.md#compiler-budgets) on local
+Chrome 159 with Blood 0.0.30. They include both the library change and the
+common object optimization. They exclude network latency. The untrimmed
+snapshot prototype measured 22.86 MiB compressed. Even after trimming,
+the new compiler costs about 11 MiB more per uncached download. Slow
+connections can erase the local time savings.
 
-The first three used the same experimental compiler binary. The live index
-used a separate build with the ordinary loader. Repeat edits took 61% less
-time than the source baseline. Compiler linear memory after the third
-command rose from 438 to 457 MiB. The first build changed little.
+## Common LLVM objects
 
-All variants produced byte-identical Wasm for the commands and scorekeeper.
-Each also matched [100 selected examples](stdlib.md) and five native commands.
-The index stays inside one worker. See [session lifetime](../architecture.md#automatic-incremental-compilation)
-for when the runtime discards it.
+The [linker build](../packages/run-blood/scripts/linker.ts) asks Blood to
+emit IR for two different commands. It keeps only exact matches at the same
+position, compiles those units with the normal YoWASP flags and appends the
+objects to the existing LLVM archive. They add about 40 KiB compressed.
+The linker checks each input and object digest before use. It never caches
+an application’s output or initial state.
+
+The benefit depends on the program. In the prototype, another arithmetic
+command shared 24 of 26 units. The scorekeeper shared only one of 41 with
+the counter. The build therefore packages command objects only. For a fixed
+UI, [build ahead of time](../packages/vite/) to skip both large downloads
+and the full compilation cost.

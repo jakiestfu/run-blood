@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { chromium } from "playwright";
+import { build } from "vite";
+import blood from "../packages/vite/dist/index.js";
+
+test("a Vite build tracks local libraries and emits working WASI and Web assets", async t => {
+  const root = await mkdtemp("examples/vite/test-");
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "src"));
+  await copyFile("examples/web/score.blood", join(root, "src/app.blood"));
+  const library = join(root, "src/lib.blood");
+  const render = (n: number) => writeFile(library, `namespace lib\npub fn value() -> i64 { ${n} }`);
+  const pageFile = join(root, "index.html");
+  const html = `<!doctype html>
+    <script type="module">import "run-blood/auto"</script>
+    <body>
+    <div id="app"></div><output id="result"></output>
+    <script type="text/blood" data-mount="#app" src="./src/app.blood"></script>
+    <script data-library type="text/blood" src="/src/lib.blood"></script>
+    <script type="text/blood" data-output="#result">namespace demo
+      pub fn main() -> i64 { lib.value() }</script>`;
+  const bundle = () => build({ root, base: "/nested/", plugins: [blood()], configFile: false, logLevel: "silent" });
+  await writeFile(pageFile, html);
+  await render(42);
+  await bundle();
+  assert.deepEqual((await readdir(join(root, "dist/assets"))).filter(file => file.endsWith(".gz")), []);
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const requests: string[] = [];
+  await page.route("https://vite.test/nested/**", route => {
+    const path = new URL(route.request().url()).pathname.slice("/nested/".length);
+    requests.push(path);
+    return route.fulfill({ path: join(root, "dist", path) });
+  });
+  await page.goto("https://vite.test/nested/index.html");
+  await page.waitForSelector("#result:text('42')");
+  await page.getByRole("button", { name: "+5" }).click();
+  await page.waitForSelector(".points:text('Score: 15')");
+  assert.equal(requests.filter(p => p.endsWith(".wasm")).length, 2);
+  assert.equal(requests.some(p => /\.(gz|blood)$/.test(p)), false);
+  const before = await page.locator("[data-wasi]").getAttribute("src");
+  assert.equal(await page.locator("script[data-library]").count(), 0);
+  await render(43);
+  await bundle();
+  await page.reload();
+  await page.waitForSelector("#result:text('43')");
+  assert.notEqual(await page.locator("[data-wasi]").getAttribute("src"), before);
+  await writeFile(library, 'namespace lib\npub fn value() -> i64 { "wrong" }');
+  await assert.rejects(bundle(), /lib\.blood.*type_mismatch/s);
+  await writeFile(pageFile, '<script type="text/blood" src="../private.txt"></script>');
+  await assert.rejects(bundle(), /local .blood file/);
+  await writeFile(pageFile, '<script type="text/blood" data-mount="#app" data-library></script>');
+  await assert.rejects(bundle(), /cannot be a library/);
+});

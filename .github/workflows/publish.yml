@@ -39,9 +39,14 @@ jobs:
       (github.event_name == 'release' && !github.event.release.prerelease)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(github.event_name == 'workflow_run' && '["run-blood","vite-plugin-run-blood"]' || '["run-blood"]') }}
     env:
       TAG: ${{ inputs.tag || github.event.release.tag_name }}
-      PACKAGE_NAME: run-blood
+      PACKAGE_NAME: ${{ matrix.package }}
+      PACKAGE_DIR: ${{ matrix.package == 'run-blood' && 'run-blood' || 'vite' }}
     steps:
       - uses: actions/setup-node@v7
         with:
@@ -61,27 +66,33 @@ jobs:
             [[ "$(gh release view "$TAG" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" == false ]]
             ref="$TAG"
           fi
-          gh api "repos/$GH_REPO/contents/packages/run-blood/package.json?ref=$ref" -H 'Accept: application/vnd.github.raw+json' > manifest.json
+          gh api "repos/$GH_REPO/contents/packages/$PACKAGE_DIR/package.json?ref=$ref" -H 'Accept: application/vnd.github.raw+json' > manifest.json
           if [[ -n "$BUILD_ID" ]]; then
             version=$(jq -er 'select(.name == env.PACKAGE_NAME) | .version' manifest.json)
             if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "Skipping non-stable version $version"
               exit 0
             fi
-            curl -fsS --retry 3 "https://registry.npmjs.org/$PACKAGE_NAME" -o registry.json
-            latest=$(jq -er 'select(.versions | type == "object") | .["dist-tags"].latest' registry.json)
-            [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            if jq -e --arg v "$version" '.versions | has($v)' registry.json >/dev/null; then
-              echo "$PACKAGE_NAME@$version is already published. Skipping." | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-            # Never move the latest tag backwards on a rollback.
-            if [[ "$(printf '%s\n' "$latest" "$version" | sort -V | tail -1)" != "$version" ]]; then
-              echo "Skipping $version because npm latest is $latest"
-              exit 0
+            status=$(curl -sS --retry 3 -w '%{http_code}' "https://registry.npmjs.org/$PACKAGE_NAME" -o registry.json)
+            if [[ "$status" == 200 ]]; then
+              latest=$(jq -er 'select(.versions | type == "object") | .["dist-tags"].latest' registry.json)
+              [[ "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+              if jq -e --arg v "$version" '.versions | has($v)' registry.json >/dev/null; then
+                echo "$PACKAGE_NAME@$version is already published. Skipping." | tee -a "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              # Never move the latest tag backwards on a rollback.
+              if [[ "$(printf '%s\n' "$latest" "$version" | sort -V | tail -1)" != "$version" ]]; then
+                echo "Skipping $version because npm latest is $latest"
+                exit 0
+              fi
+            elif [[ "$status" != 404 ]]; then
+              echo "::error::Registry returned HTTP $status for $PACKAGE_NAME"
+              exit 1
             fi
             export TAG="v$version"
-            gh run download "$BUILD_ID" --name npm-package
+            gh run download "$BUILD_ID" --name npm-packages
+            mv "$PACKAGE_NAME.tgz" package.tgz
           else
             gh release download "$TAG" --pattern "$PACKAGE_NAME-${TAG#v}.tgz" --output package.tgz
           fi

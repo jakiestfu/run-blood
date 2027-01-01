@@ -19,13 +19,16 @@ and [Blood Web](https://github.com/anomalyco/blood-web). It loads your files, ru
 official compiler locally and hands interactive components to Blood Web.
 
 **For examples and playgrounds**, put Blood source directly in HTML.
-**For deployed apps**, mount trusted, precompiled WebAssembly so visitors can skip the compiler download.
+**For deployed apps**, [compile ahead of time](#build-ahead-of-time) with Vite
+or Node. Visitors download the app’s Wasm and skip the compiler and LLVM.
 
 ## Features
 
 - Run inline `text/blood` scripts, load `.blood` files with `src` and share libraries.
 - Mount Blood Web apps from source or precompiled Wasm. The renderer loads on demand.
-- Index the standard library once per live session and reuse it across script tags, API calls and REPL edits.
+- Build the same scripts ahead of time with [Vite](packages/vite/) or [Node](site/docs/guide.mdx#build-with-node).
+- Start from a prepared standard library and reuse common LLVM objects on the first command build.
+- Reuse a live compiler across script tags, API calls and REPL edits on browsers with JSPI.
 - [Cache compiled programs and LLVM objects](#performance) across reloads.
 - Check code, run tests, get file and line diagnostics or cancel a run through the TypeScript API.
 - Edit multiple files in the [REPL](https://jakiestfu.github.io/run-blood/repl/), embed it or share a working example by URL.
@@ -39,23 +42,28 @@ official compiler locally and hands interactive components to Blood Web.
 <!-- benchmark -->
 Three fresh browser sessions with local assets · Chromium 159 · macOS arm64
 
-| Homepage benchmark | Median | Measured interval |
+| Browser benchmark | Median | Measured interval |
 | --- | ---: | --- |
-| Page boot | **23.2 ms** | Navigation to page load with Run ready |
-| Cold start | **6.17 s** | First click on Run through output, including compilation |
-| Warm start | **7.3 ms** | Second click through output, reusing compiled Wasm |
-| Reload | **45.9 ms** | Page reload through output, restoring Wasm from storage |
+| Page boot | **34.5 ms** | Navigation to page load with Run ready |
+| Prebuilt cold start | **22.7 ms** | First click on Run through output, including Wasm loading |
+| Warm start | **7.0 ms** | Second click through output |
+| Reload | **37.1 ms** | Page reload through first output |
+| Source cold start | **3.59 s** | First run of the same source with an empty compiler cache |
 <!-- end benchmark -->
 
-The [benchmark](scripts/benchmark.ts) runs the inline `6 * 7` example in the
-current build. Timings exclude internet latency. On a miss the loader fetches
-Blood (11 MiB) and LLVM (22 MiB) in parallel. An exact cache hit skips both
-downloads. Precompiled apps skip both even on the first visit.
+The [benchmark](scripts/benchmark.ts) runs the same `6 * 7` example both ways
+and checks that Node and the browser emit identical bytes. The homepage loads
+a **26 KiB Wasm command**. The REPL compiles editable source locally.
 
-In the [edit benchmark](docs/maintenance.md#compiler-budgets), changing a
-number after a four-second pause took **259 ms** to compile. The compiler
-reused its [live standard-library index](docs/compiler-snapshots.md) and
-the linker reused unchanged LLVM objects.
+The [compiler benchmark](docs/maintenance.md#compiler-budgets) isolates the
+build step. The first command went from **6.18 s to 3.76 s** on this machine.
+The [prepared library](docs/compiler-snapshots.md) brings the combined Blood
+and LLVM download from 33 MiB to 44 MiB. Timings exclude internet transfer.
+A slower connection can outweigh the compilation savings.
+
+Editing one number after four seconds idle took **274 ms**. Compiling the
+Blood Web scorekeeper from source still took **12.25 s** after the command
+builds. The homepage prebuilds all three examples.
 
 [CI results](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml) ·
 [Methodology](docs/maintenance.md#homepage-benchmarks) ·
@@ -109,22 +117,51 @@ With the same loader, use a `.wasm` URL to skip compilation. This [counter](http
 <blood-app src="https://jakiestfu.github.io/run-blood/counter.wasm" start="10"></blood-app>
 ```
 
-The CDN examples follow npm’s latest release. Pin [0.4.0](https://unpkg.com/run-blood@0.4.0/dist/auto.js) for a repeatable deployment.
+The CDN examples follow npm’s latest release. Pin [0.5.0](https://unpkg.com/run-blood@0.5.0/dist/auto.js) for a repeatable deployment.
 During 0.x, interfaces and shared links can change between releases.
 For bundlers, install `run-blood` and import `run-blood/auto` or use the [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api).
 
+## Build ahead of time
+
+Keep the same `text/blood` tags. The [Vite plugin](packages/vite/) leaves
+development builds alone and replaces local programs with content-hashed
+Wasm URLs during `vite build`. The [Node API](site/docs/guide.mdx#build-with-node)
+works with other site generators. Neither requires an installed Blood CLI.
+
+In a Vite 8 project, install the runtime and the optional build plugin.
+
+```sh
+npm install run-blood
+npm install -D vite-plugin-run-blood
+```
+
+Import `run-blood/auto` in your browser entry. Enable the plugin in `vite.config.ts`.
+
+```ts
+import { defineConfig } from "vite";
+import blood from "run-blood/vite";
+
+export default defineConfig({ plugins: [blood()] });
+```
+
+The default production loader omits about **44 MiB** of compiler assets.
+Use `blood({ compiler: true })` to run new source via `window.RunBlood` in
+production. See the [example](examples/vite/) and [build guide](site/docs/guide.mdx#build-with-vite).
+
 ## How it works
 
-Run Blood compiles source to WebAssembly locally. Prebuilt modules skip compilation.
+Node and the browser share one compilation pipeline. Both produce Wasm for the same browser hosts.
 
 ```mermaid
 flowchart TD
-    Source["Inline or external Blood"] --> Loader["Run Blood"]
-    Loader -->|Cache miss| Compiler["Blood compiler and std"]
-    Compiler --> LLVM["Clang and LLD in a worker"]
+    Source["Inline or external Blood"] -->|Ahead of time| Build["Vite or Node"]
+    Source -->|In the browser| Loader["Run Blood"]
+    Build --> Compiler["Blood compiler and prepared std"]
+    Loader -->|Cache miss| Compiler
+    Compiler --> LLVM["Reuse matching objects, compile and link with LLVM"]
     LLVM --> Wasm["WebAssembly"]
-    Loader -->|Memory or storage hit| Wasm
-    Built["Precompiled Wasm"] --> Wasm
+    Loader -->|Cache hit| Wasm
+    Built["Precompiled .wasm URL"] --> Wasm
     Wasm --> Command["WASI · text and JSON"]
     Wasm --> App["Blood Web · DOM and events"]
 ```
@@ -133,13 +170,15 @@ See [architecture.md](architecture.md) for the full pipeline, responsibilities a
 
 ## Feature matrix
 
-Checked items describe Run Blood 0.4.0. [Compatibility checks](https://github.com/jakiestfu/run-blood/actions/workflows/compat.yml)
+Checked items describe the workspace build. [Compatibility checks](https://github.com/jakiestfu/run-blood/actions/workflows/compat.yml)
 compare the [pinned versions](packages/run-blood/upstream.json) with new Blood
 releases and Blood Web revisions. The two projects are versioned independently.
 
 ### Browser integration
 
 - [x] Script tags, external files, shared libraries, dynamic scans and output events
+- [x] Ahead-of-time builds for commands and Blood Web with Vite or Node
+- [x] Prepared standard library and bundled common LLVM objects
 - [x] Automatic Blood Web detection and on-demand loading
 - [x] [Incremental builds](architecture.md#automatic-incremental-compilation) with a live standard-library index on browsers with JSPI
 - [x] Persistent Wasm and LLVM object caches, including on browsers without JSPI
@@ -189,6 +228,12 @@ releases and Blood Web revisions. The two projects are versioned independently.
 
 Yes. Blood checks your source and generates LLVM IR.
 Clang and LLD turn it into WebAssembly. Blood's VM handles unit tests only.
+
+**Do I need a build step?**
+
+Only if you want ahead-of-time compilation. The CDN loader still runs
+source directly. Use a production build for known programs and the browser
+compiler when visitors write the code.
 
 **Why does the first example return `i64`?**
 

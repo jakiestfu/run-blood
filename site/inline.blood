@@ -1,0 +1,2 @@
+namespace math
+pub fn main() -> i64 { 6 * 7 }

@@ -5,7 +5,8 @@ checks and runs your code. [Blood Web](https://github.com/anomalyco/blood-web)
 renders interactive views. Run Blood loads both from HTML or JavaScript, with
 no local toolchain required.
 
-Use it to try a snippet, embed an example or mount a compiled island.
+Run editable code from source. For a fixed program or app, [compile ahead of time](#ahead-of-time-builds)
+so visitors only need the loader, the app’s Wasm and any UI renderer.
 For full application builds and native verification, use the upstream tools.
 
 ## Getting started
@@ -50,7 +51,7 @@ Save the [scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples
 
 Click **+5** to change the score from 10 to 15. Blood Web handles events and updates the page.
 
-**Which build am I using?** `@latest` follows npm. Pin [0.4.0](https://unpkg.com/run-blood@0.4.0/dist/auto.js)
+**Which build am I using?** `@latest` follows npm. Pin [0.5.0](https://unpkg.com/run-blood@0.5.0/dist/auto.js)
 for repeatable deployments. During 0.x the public API, shared link format
 and compiler protocol may change between releases.
 
@@ -279,7 +280,7 @@ Paste this into an HTML page to load the official example from source.
 <Demo mode="web" />
 
 The automatic loader recognizes `fn app() -> web.App<…>` in inline and external
-source and compiled islands by their `.wasm` URL. They load Blood Web
+source and compiled islands by their `.wasm` URL. The `data-wasi` attribute marks a compiled command instead. They load Blood Web
 on demand and create a container beside the tag. A `main` function takes
 priority for plain source. Tests and libraries skip automatic app detection.
 
@@ -414,7 +415,85 @@ to your browser entry point.
 import "run-blood/auto";
 ```
 
-### JavaScript API
+## Ahead-of-time builds
+
+Use a build for source you control. The result is ordinary Wasm, with the
+same command output, events and Blood Web renderer as a browser build.
+Run Blood never executes the app during compilation. Rebuild after editing
+the entry or any of its libraries.
+
+### Build with Vite
+
+In a Vite 8 project, install the runtime and the optional build plugin.
+
+```sh
+npm install run-blood
+npm install -D vite-plugin-run-blood
+```
+
+Import `run-blood/auto` in your browser entry. Enable the plugin in `vite.config.ts`.
+
+```ts
+import { defineConfig } from "vite";
+import blood from "run-blood/vite";
+
+export default defineConfig({ plugins: [blood()] });
+```
+
+Keep ordinary script tags in the HTML entry.
+
+```html
+<script type="module" src="./main.ts"></script>
+<body>
+  <output id="answer"></output>
+  <script type="text/blood" src="./math.blood" data-output="#answer"></script>
+  <div id="app"></div>
+  <script type="text/blood" src="./app.blood" data-mount="#app"></script>
+</body>
+```
+
+Use the [inline example](#getting-started) as `math.blood` and the
+[scorekeeper](https://github.com/jakiestfu/run-blood/blob/main/examples/web/score.blood)
+as `app.blood`. Inline source works too. Local files must be inside the Vite
+root. Relative paths start beside the HTML file. A leading slash starts at the root.
+
+During development the browser compiles source. During `vite build`, each
+program includes the preceding `data-library` scripts. The plugin removes
+those library tags and replaces entries with content-hashed Wasm URLs.
+Invalid source fails the build with a diagnostic.
+
+With `run-blood/auto`, the production build leaves out both compiler
+archives, saving about 44 MiB in the output directory. Development still
+compiles source in the browser.
+
+Use `blood({ compiler: true })` for pages that accept new source through
+`window.RunBlood`, load source through `<blood-app>` or use `vite-ignore` for
+browser tests and remote programs. Ignored scripts must be self-contained.
+Importing the full `run-blood` JavaScript API directly also brings in the
+compiler assets. Both archives load on demand.
+
+### Build with Node
+
+Use the same compiler directly in a static site generator or Node build.
+This example writes the generated asset and prints its HTML tag.
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { precompile } from "run-blood/build";
+
+const source = await readFile("main.blood", "utf8");
+const { bytes, target, fileName } = await precompile(source, { filename: "main.blood" });
+await writeFile(fileName, bytes);
+const mode = target === "wasi" ? " data-wasi" : "";
+console.log(`<script type="text/blood"${mode} src="./${fileName}"></script>`);
+```
+
+Include the matching automatic loader once. Pass `libraries` as a record of
+filenames and source strings. The optional `target` is `"wasi"` or `"web"`.
+By default a conventional Blood Web app selects `"web"`. Commands run in a
+worker. Use `data-mount` for a custom island container.
+
+## JavaScript API
 
 For a button or editor, import the programmatic API. This entry leaves
 the DOM and globals alone.
@@ -474,7 +553,9 @@ of at most 1 MiB each across reloads. Changing the compiler or linker
 invalidates the matching keys. Each run starts with fresh state. If storage
 is disabled or full, the in-memory cache still works.
 
-After an edit, Blood processes the new source. Clang can reuse saved objects for
+On the first command build, the linker checks for precompiled LLVM objects
+bundled with Clang. Only exact matches can skip compilation. This works even
+with an empty browser cache. After an edit, Blood processes the new source. Clang can reuse saved objects for
 unchanged parts of the program, even after a reload. The linker stores at most
 64 objects per target, each up to 256 KiB. Compiled files can contain string
 literals. Other scripts on the same origin can read this site data. To clear
@@ -617,7 +698,7 @@ strings to preserve precision.
 
 ### Run a precompiled command
 
-Use Blood's CLI to build a trusted `wasm32-wasip1` command ahead of time.
+Use [the Node build](#build-with-node) or Blood's CLI to build a trusted `wasm32-wasip1` command ahead of time.
 This lets the browser skip compilation. The [sample](https://github.com/jakiestfu/run-blood/tree/main/examples/wasm)
 uses `std.json.decode`, `Map` and `Set`. Build `sample.main` with
 `blood build sample.main --target wasm32-wasip1 -o sample.wasm` in a
@@ -642,7 +723,8 @@ emit one JSON value without extra logging. Check the result's shape before
 using it. Use `runJSON` when you have Blood source that returns JSON.
 
 `runWasm(module, { stdin, signal })` starts a fresh worker without loading
-the compiler. It accepts a `WebAssembly.Module` with a WASI Preview 1
+the compiler. Both command APIs also accept a
+`URL` and fetch the module for you. Supply a `WebAssembly.Module` with a WASI Preview 1
 `_start` entry point. Only standard I/O and exit are supported. Input
 defaults to empty. Output combines stdout and stderr as text. A nonzero
 exit rejects. Input and output each have a 256 KiB limit. The worker
@@ -687,13 +769,13 @@ Use `<script type="module" src="./auto.js"></script>`. Keep the filenames
 intact. Serve modules with a JavaScript MIME type and permit cross-origin
 requests when hosting assets on a different origin.
 
-The first source build loads about 11 MiB for Blood and its package sources
-and 22 MiB for LLVM, compressed. The loader
+A first source build loads about 22 MiB for Blood with its
+prepared standard library and 22 MiB for LLVM, compressed. The loader
 requests both together on a cache miss, even if compilation later reports
 an error. Checks, tests and `preload()` only need Blood. A page that exclusively uses prebuilt modules skips both.
 
 For **standalone use**, upload `dist/blood.js` and use
-`<script defer src="./blood.js"></script>`. This single file (about 44 MiB) includes the compiler, linker, standard
+`<script defer src="./blood.js"></script>`. This single file (about 59 MiB) includes the compiler, linker, standard
 library and notices. It makes no additional compiler requests. For Blood Web,
 also upload **`dist/blood-web.js`** alongside it (about 77 KiB). For syntax
 highlighting, include **`dist/highlight.js`** (about 459 KiB). Serve the files
@@ -721,8 +803,9 @@ Reusing a running Blood compiler requires WebAssembly JavaScript Promise
 Integration (JSPI). Other browsers can still reuse saved LLVM objects and
 finished programs. No extra script, attribute or server configuration is needed. The reusable workers use
 additional memory and close after five seconds of inactivity.
-Blood indexes the standard library once per reusable worker. Edits share the
-index, while each build receives the current application and library files.
+The package build prepares the standard library once. Each compiler worker
+opens the saved index and reads library data as needed. Edits reuse the live
+index and receive the current application and library files.
 Changing targets, cancelling a build or encountering a compiler error closes
 the session. Checks and tests use separate workers.
 
@@ -744,11 +827,11 @@ the session. Checks and tests use separate workers.
 
 ## Browser standard library
 
-Run Blood 0.4.0 uses Blood 0.0.30.
+The workspace pins Blood 0.0.30.
 
 The [coverage table](https://github.com/jakiestfu/run-blood/blob/main/docs/stdlib.md)
 compares 100 native examples with CLI-built and browser-built Wasm.
-The compiler includes Blood's standard library sources. The host determines
+The build prepares the standard library from Blood's pinned sources. The host determines
 which operations can run.
 Try [JSON and collections](https://jakiestfu.github.io/run-blood/repl/#example=collections)
 to decode a list of orders, count each item and sort the menu in the browser.

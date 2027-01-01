@@ -15,9 +15,19 @@ on demand to mount interactive views.
 
 - Run inline Blood, external files and shared libraries from HTML or JavaScript.
 - Mount Blood Web apps from source or precompiled Wasm.
+- Build ahead of time with [Vite](https://github.com/jakiestfu/run-blood/tree/main/packages/vite) or Node.
+- Open a prepared standard library and reuse bundled LLVM objects on the first command build.
 - Load Blood and LLVM in parallel and reuse compiled programs and unchanged LLVM objects across reloads.
 - Check source, collect diagnostics, run tests and cancel work.
 - [Compile incrementally](https://github.com/jakiestfu/run-blood/blob/main/architecture.md#automatic-incremental-compilation) across script tags, API calls and REPL edits with a live standard-library index on browsers with JSPI.
+
+## Build ahead of time
+
+Use `run-blood/build` from Node 24, or install `vite-plugin-run-blood` as
+a dev dependency and import it from `run-blood/vite`. Vite replaces local
+source tags with Wasm and omits the compiler assets from the automatic
+loader. [Build examples](https://jakiestfu.github.io/run-blood/docs/#ahead-of-time-builds)
+cover both options.
 
 ## Install
 
@@ -89,7 +99,7 @@ The loader detects conventional Blood Web apps and
 compiled `.wasm` islands. Use `data-mount="#app"` to target an existing element.
 The loader exposes `window.RunBlood`. See [Blood Web support](https://jakiestfu.github.io/run-blood/docs/#blood-web) for trusted island requirements.
 
-For repeatable deployments, pin [the CDN loader](https://unpkg.com/run-blood@0.4.0/dist/auto.js)
+For repeatable deployments, pin [the CDN loader](https://unpkg.com/run-blood@0.5.0/dist/auto.js)
 or install an exact npm version. When self-hosting, deploy all runtime assets
 from the same build. Interfaces can change between 0.x releases.
 

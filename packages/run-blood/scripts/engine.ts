@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { gzipSync } from "node:zlib";
+import { wasi } from "../src/wasi.ts";
 import { compile } from "./compiler.ts";
 import { archiveURL, pinned } from "./upstream.ts";
 
@@ -102,8 +103,7 @@ async function sources(root: string, name: string): Promise<string[]> {
 }
 
 // Wasm custom sections keep the compiler and its versioned inputs inseparable.
-function section(name: string, files: string[] = []) {
-  const data = Buffer.from(files.join("\0"));
+function section(name: string, data: Uint8Array) {
   let size = 1 + name.length + data.length;
   const header = [0];
   while (size >= 128) {
@@ -122,10 +122,13 @@ async function buildEngine(directory: string) {
     console.log("Building the Blood browser compiler…");
     compile(work, blood, tools);
     const std = await sources(join(work, "std"), "std");
-    const wasm = Buffer.concat([await readFile(join(work, "compiler.wasm")),
-      section("run-blood.live"), section("run-blood.std", std),
-      section("run-blood.web", [...await sources(join(work, "pkg/motion"), "motion"),
-        ...await sources(join(work, "web"), "web")])]);
+    const binary = await readFile(join(work, "compiler.wasm"));
+    const library = await wasi({
+      module: await WebAssembly.compile(binary), source: "\0" + std.join("\0"), prepare: true
+    });
+    const web = [...await sources(join(work, "pkg/motion"), "motion"), ...await sources(join(work, "web"), "web")];
+    const wasm = Buffer.concat([binary, section("run-blood.prepared", Buffer.alloc(0)), section("run-blood.std", library),
+      section("run-blood.web", Buffer.from(web.join("\0")))]);
     if (!WebAssembly.validate(wasm)) throw Error("Invalid Blood compiler");
     await mkdir(directory, { recursive: true });
     for (const file of notices) await copyFile(join(work, file), join(directory, file));
@@ -147,7 +150,7 @@ export async function ensureEngine() {
   const directory = join(cache, await digest("upstream.json", "scripts/upstream.ts", "scripts/engine.ts", "scripts/compiler.ts",
     "../../examples/wasm/main.blood", "../../examples/wasm/package.blood",
     "compiler/props.blood", "compiler/main.blood", "compiler/diagnostics.blood",
-    "compiler/workspace.blood"));
+    "compiler/stdlib.blood", "compiler/workspace.blood", "src/wasi.ts"));
   const asset = join(directory, "compiler.wasm.gz");
   const stamp = join(directory, "sha256");
   const counter = join(directory, "counter.wasm");

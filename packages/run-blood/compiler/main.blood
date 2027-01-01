@@ -67,7 +67,7 @@ pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
 }
 
 /// NUL separates mode, entry file and libraries. Only built-ins have std privileges.
-priv fn script_run(mut lib: Option<StdNames>, incremental: bool, input: str) -> str needs { std.sys.Fs, std.sys.Process } {
+priv fn script_run(lib: StdNames, incremental: bool, input: str) -> str needs { std.sys.Fs, std.sys.Process } {
     let chunks = input.split("\u{0}\u{0}")
     if chunks.len() != 2 { return "!Invalid compiler request." }
     let library: Vec<(str, str)> = []
@@ -117,7 +117,7 @@ priv fn script_run(mut lib: Option<StdNames>, incremental: bool, input: str) -> 
                 sources.push(source.clone())
             }
         }
-        blood.check.script_workspace(mut lib, incremental, library, sources, entries, testing, web)?
+        blood.check.script_workspace(lib, incremental, library, sources, entries, testing, web)?
     } catch {
         blood.Rejected { diags } => {
             if parts[0].starts_with("check") { return "+[\"Duplicate declaration or invalid program.\"]" }
@@ -135,17 +135,26 @@ pub fn script_main() -> u8 {
     provide { std.sys.SystemStdio } {
         provide { std.sim.SimDisk } {
             provide { std.sys.SimFs, std.sys.Process.Test } {
-                let lib: Option<StdNames> = .None
                 try {
+                    // The first stdin frame is always supplied by the toolchain, never by the application.
+                    let frame = std.sys.Stdio.read_all_bytes(64 * 1024 * 1024)?
+                    if frame.len() == 0 { return 1u8 }
+                    if frame.byte(0) == 0u8 {
+                        let text = frame.to_str() ?? return 1u8
+                        let archive = script_prepare(text[1..].clone()) ?? return 1u8
+                        std.sys.Stdio.write_out(archive.view_of())?
+                        return 0u8
+                    }
+                    let lib = script_restore(frame.view_of()) ?? return 1u8
                     loop {
                         let bytes = std.sys.Stdio.read_all_bytes(33554432)?
                         if bytes.len() == 0 { break }
                         let input = bytes.to_str() ?? ""
                         let incremental = input.starts_with("+")
                         let result = if incremental {
-                            script_run(mut lib, true, input[1..].clone())
+                            script_run(lib, true, input[1..].clone())
                         } else {
-                            script_run(mut lib, false, input)
+                            script_run(lib, false, input)
                         }
                         std.sys.Stdio.write_out(result)?
                         if !incremental { break }

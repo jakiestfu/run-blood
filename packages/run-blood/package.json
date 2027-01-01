@@ -1,6 +1,6 @@
 {
   "name": "run-blood",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "The easiest way to run Blood in the browser.",
   "homepage": "https://jakiestfu.github.io/run-blood/",
   "bugs": "https://github.com/jakiestfu/run-blood/issues",
@@ -23,12 +23,22 @@
     },
     "./auto": {
       "types": "./dist/auto.d.ts",
+      "run-blood-prebuilt": "./dist/prebuilt.js",
       "default": "./dist/auto.js"
     },
-    "./compiler.wasm.gz": "./dist/compiler.wasm.gz"
+    "./compiler.wasm.gz": "./dist/compiler.wasm.gz",
+    "./build": {
+      "types": "./dist/build.d.ts",
+      "node": "./dist/build.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "node": "./dist/vite.js"
+    }
   },
   "sideEffects": [
-    "./dist/auto.js"
+    "./dist/auto.js",
+    "./dist/prebuilt.js"
   ],
   "files": [
     "compiler/props.blood",
@@ -40,7 +50,12 @@
     "dist/auto.d.ts",
     "dist/compiler.wasm.gz",
     "dist/clang.gz",
-    "dist/notices"
+    "dist/notices",
+    "dist/build.d.ts",
+    "dist/build.js",
+    "dist/vite.d.ts",
+    "dist/vite.js",
+    "dist/prebuilt.js"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/build.ts",
@@ -59,5 +74,13 @@
     "webassembly",
     "browser",
     "repl"
-  ]
+  ],
+  "peerDependencies": {
+    "vite-plugin-run-blood": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "vite-plugin-run-blood": {
+      "optional": true
+    }
+  }
 }
