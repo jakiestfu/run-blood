@@ -5,8 +5,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "paths": {
-      "/dist/*.js": ["./src/*.ts"],
-      "run-blood/auto": ["./src/auto.ts"]
+      "/dist/*.js": ["./packages/run-blood/src/*.ts"],
+      "run-blood/auto": ["./packages/run-blood/src/auto.ts"]
     },
     "strict": true,
     "noEmit": true,
@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["src", "scripts", "site", "test", "examples/vite/main.ts"]
+  "include": ["packages/run-blood/src", "packages/run-blood/scripts", "scripts", "site", "test", "examples/vite/main.ts"]
 }

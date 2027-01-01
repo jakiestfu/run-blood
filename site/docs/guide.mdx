@@ -395,7 +395,12 @@ The evaluator includes a subset of Blood 0.0.28.
 
 ## Development
 
+The pnpm workspace is private. The publishable runtime and its compiler
+adapters live in [packages/run-blood](https://github.com/jakiestfu/run-blood/tree/main/packages/run-blood).
+Run these commands from the repository root.
+
 ```sh
+pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 pnpm test
 ```

@@ -1,6 +1,17 @@
 # Maintaining Run Blood
 
-[User guide](https://jakiestfu.github.io/run-blood/docs/) · [Feature checklist](../README.md#feature-matrix)
+[User guide](https://jakiestfu.github.io/run-blood/docs/) · [Feature checklist](../README.md#feature-matrix) · [Syntax highlighting research](highlighting.md)
+
+## Workspace
+
+The root is private. [packages/run-blood](../packages/run-blood/) owns the
+npm manifest, TypeScript runtime, Blood adapters and build scripts. The
+[Vite example](../examples/vite/) consumes it through pnpm's workspace link.
+The [site](../site/), browser tests and deployment tooling stay at the root.
+
+Run commands from the workspace root. `pnpm --filter run-blood build` writes
+to `packages/run-blood/dist/`. The root `pnpm build` also copies that output
+to `dist/` for examples, tests and Pages. Both directories are ignored.
 
 ## Building the evaluator
 
@@ -8,26 +19,26 @@
 The first build needs network access, a few GiB of scratch space and a
 supported build host. The resulting Wasm is independent of that host.
 
-1. [scripts/engine.ts](../scripts/engine.ts) pins Blood
+1. [scripts/engine.ts](../packages/run-blood/scripts/engine.ts) pins Blood
    [0.0.28](https://github.com/anomalyco/blood/tree/c3b7430d145ebedb7248e0b92a86780d14c8c211)
    and WASI SDK 35. It verifies the SHA-256 of each downloaded archive before
    extracting it. The native compiler and SDK run in a temporary workspace
    outside the checkout. No global Blood installation is required.
-2. [scripts/compiler.ts](../scripts/compiler.ts) exposes the upstream compiler's
+2. [scripts/compiler.ts](../packages/run-blood/scripts/compiler.ts) exposes the upstream compiler's
    in-memory workspace, linker and diagnostic helpers in that workspace.
    These are internal APIs normally compiled only for Blood's own tests.
    It builds a small library from Anomaly's VM fixtures and `std` sources
-   plus our decimal formatting, console and [library helpers](../compiler/library.blood).
-3. [compiler/main.blood](../compiler/main.blood) reads a NUL-separated mode,
-   entry file and optional libraries. [compiler/workspace.blood](../compiler/workspace.blood)
+   plus our decimal formatting, console and [library helpers](../packages/run-blood/compiler/library.blood).
+3. [compiler/main.blood](../packages/run-blood/compiler/main.blood) reads a NUL-separated mode,
+   entry file and optional libraries. [compiler/workspace.blood](../packages/run-blood/compiler/workspace.blood)
    places all user files in the same unprivileged package, then checks and
    links the requested program or test roots. Programs using Stdio run with
    an in-memory provider. The evaluator allows two million steps per entry
    or test. The worker forwards a successful `+` payload (text or a JSON array
-   of alternating test names and verdicts) or an error. [src/runtime.ts](../src/runtime.ts)
+   of alternating test names and verdicts) or an error. [src/runtime.ts](../packages/run-blood/src/runtime.ts)
    maps `@` diagnostics from file indices and UTF-8 byte spans to named source
    excerpts. Errors without spans use `!`.
-4. [scripts/build.ts](../scripts/build.ts) bundles the TypeScript worker and
+4. [scripts/build.ts](../packages/run-blood/scripts/build.ts) bundles the TypeScript worker and
    browser entries. It embeds the verified upstream notices and compressed
    evaluator in `dist/blood.js`. The npm tarball uses the separate asset and
    notices instead. No compiler or generated JavaScript belongs in Git.
@@ -38,22 +49,22 @@ the engine. Moving the cache aside forces a fresh download and rebuild.
 
 ## Blood Web integration
 
-[scripts/engine.ts](../scripts/engine.ts) verifies and extracts the pinned
+[scripts/engine.ts](../packages/run-blood/scripts/engine.ts) verifies and extracts the pinned
 [Blood Web revision](https://github.com/anomalyco/blood-web/tree/e0bcb2ca9cf91076653179434d17bd2b7ecc718e)
 into the ignored cache. A single offline workspace builds the evaluator
 and the upstream counter against the same Blood standard library, motion
 package and Web sources. Both Wasm files are cached together. Only the
-site includes the counter and its original source. [scripts/web.ts](../scripts/web.ts)
+site includes the counter and its original source. [scripts/web.ts](../packages/run-blood/scripts/web.ts)
 bundles the upstream browser core, its license, selected View methods and
 our preview adapter in the optional `blood-web.js` module.
 
 - Compiled islands go through Blood Web's `loadWasmInstance` and
   `mountIsland`. They execute on the page and must be trusted.
-- For source previews, [the adapter](../src/blood-web.ts) omits recognized
+- For source previews, [the adapter](../packages/run-blood/src/blood-web.ts) omits recognized
   native derive attributes and the `bw_call` wrapper, then appends
-  [the step function](../compiler/step.blood). It calls the app's own
-  initialization, event and draw functions. [ViewCore](../compiler/preview.blood)
-  records a limited list of view operations. [The evaluator](../compiler/evaluate.blood)
+  [the step function](../packages/run-blood/compiler/step.blood). It calls the app's own
+  initialization, event and draw functions. [ViewCore](../packages/run-blood/compiler/preview.blood)
+  records a limited list of view operations. [The evaluator](../packages/run-blood/compiler/evaluate.blood)
   checks elements and attributes before passing them to Blood Web's
   `web.OpBuffer` encoder. The browser core applies the resulting patch
   and delegates events. An update redraws the whole preview and restores
@@ -77,7 +88,7 @@ in the REPL to check that edits execute locally.
 - Update the version and approximate sizes in the README. Preserve the
   upstream MIT license, Unicode license and third-party notices.
 - Run `pnpm install --frozen-lockfile`, `pnpm test` and
-  `pnpm pack --pack-destination dist`. Install the tarball in a clean app.
+  `pnpm --filter run-blood pack --pack-destination "$PWD/dist"`. Install the tarball in a clean app.
   Check that it contains one compressed evaluator and no standalone bundle.
   The standalone example must load from a separate origin without a Wasm
   request.
@@ -115,14 +126,14 @@ the trusted publisher on npm.
 
 ### Stable releases
 
-Update the package version and check the release notes in the [MDX guide](../site/docs/guide.mdx).
+Update the version in [the package manifest](../packages/run-blood/package.json) and check the release notes in the [MDX guide](../site/docs/guide.mdx).
 Run the build and tests above on the release commit. Upload exactly one
 package archive with each stable release.
 
 ```sh
-version=$(node -p 'require("./package.json").version')
-archive="./dist/run-blood-$version.tgz"
-pnpm pack --out "$archive"
+version=$(node -p 'require("./packages/run-blood/package.json").version')
+archive="$PWD/dist/run-blood-$version.tgz"
+pnpm --filter run-blood pack --out "$archive"
 npm publish "$archive" --dry-run --access public
 gh release create "v$version" "$archive" --target "$(git rev-parse HEAD)" --generate-notes
 gh workflow run pages.yml --ref main

@@ -207,11 +207,23 @@ importers:
     dependencies:
       run-blood:
         specifier: workspace:*
-        version: link:../..
+        version: link:../../packages/run-blood
     devDependencies:
       vite:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)
+
+  packages/run-blood:
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
 
 packages:
 

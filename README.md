@@ -101,4 +101,4 @@ The REPL stores a snapshot in the URL fragment. Anyone with the link
 can read it. Custom snippets open paused for review. No account or code
 hosting service is required.
 
-[Read the guide](https://jakiestfu.github.io/run-blood/docs/) · [Maintenance](docs/maintenance.md) · [MIT license](LICENSE) · [Upstream notices](https://github.com/anomalyco/blood/blob/v0.0.28/THIRD-PARTY-NOTICES.md)
+[Read the guide](https://jakiestfu.github.io/run-blood/docs/) · [Package source](packages/run-blood/) · [Maintenance](docs/maintenance.md) · [MIT license](LICENSE) · [Upstream notices](https://github.com/anomalyco/blood/blob/v0.0.28/THIRD-PARTY-NOTICES.md)

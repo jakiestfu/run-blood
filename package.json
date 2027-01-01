@@ -1,52 +1,15 @@
 {
-  "name": "run-blood",
-  "version": "0.1.2",
-  "description": "The easiest way to run Blood in the browser.",
-  "homepage": "https://jakiestfu.github.io/run-blood/",
-  "bugs": "https://github.com/jakiestfu/run-blood/issues",
-  "publishConfig": {
-    "access": "public"
-  },
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/jakiestfu/run-blood.git"
-  },
+  "name": "run-blood-workspace",
+  "private": true,
   "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./auto": {
-      "types": "./dist/auto.d.ts",
-      "default": "./dist/auto.js"
-    },
-    "./compiler.wasm.gz": "./dist/compiler.wasm.gz"
-  },
-  "sideEffects": [
-    "./dist/auto.js"
-  ],
-  "files": [
-    "dist/index.js",
-    "dist/blood-web.js",
-    "dist/index.d.ts",
-    "dist/auto.js",
-    "dist/auto.d.ts",
-    "dist/compiler.wasm.gz",
-    "dist/notices"
-  ],
+  "packageManager": "pnpm@12.9.1",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/build.ts",
+    "build": "pnpm --filter run-blood build && node scripts/stage.ts",
     "build:site": "pnpm build && node scripts/site.ts && tailwindcss -i site/repl/style.css -o dist/site/repl/style.css --minify",
     "dev": "pnpm build && pnpm --filter run-blood-example dev",
     "typecheck": "tsc --noEmit",
-    "test": "pnpm build:site && pnpm typecheck && node --test test/*.test.ts",
-    "prepack": "npm run build"
+    "test": "pnpm build:site && pnpm typecheck && node --test test/*.test.ts"
   },
-  "packageManager": "pnpm@12.9.1",
   "devDependencies": {
     "@mdx-js/mdx": "^3.2.0",
     "@tailwindcss/cli": "^4.3.5",
@@ -60,11 +23,5 @@
     "tailwindcss": "^4.3.5",
     "typescript": "7.1.2",
     "vite": "8.4.6"
-  },
-  "keywords": [
-    "blood",
-    "webassembly",
-    "browser",
-    "repl"
-  ]
+  }
 }

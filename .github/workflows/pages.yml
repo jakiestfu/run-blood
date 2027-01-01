@@ -28,7 +28,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .cache/blood
-          key: ${{ runner.os }}-${{ runner.arch }}-blood-${{ hashFiles('scripts/compiler.ts', 'scripts/engine.ts', 'compiler/**') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-blood-${{ hashFiles('packages/run-blood/scripts/compiler.ts', 'packages/run-blood/scripts/engine.ts', 'packages/run-blood/compiler/**') }}
       - run: pnpm build:site
       - run: pnpm exec playwright install chromium --only-shell
       - run: pnpm test

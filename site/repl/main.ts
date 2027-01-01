@@ -1,6 +1,6 @@
-import { isWebApp } from "../../src/entry.js";
-import type { BloodError } from "../../src/index.js";
-import { showError, showTests } from "../../src/display.js";
+import { isWebApp } from "../../packages/run-blood/src/entry.js";
+import type { BloodError } from "../../packages/run-blood/src/index.js";
+import { showError, showTests } from "../../packages/run-blood/src/display.js";
 import { examples } from "./examples.ts";
 
 const source = document.querySelector("textarea")!;

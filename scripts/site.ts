@@ -1,6 +1,6 @@
 import { copyFile, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
-import { extractSource, webRoot } from "./engine.ts";
+import { extractSource, webRoot } from "../packages/run-blood/scripts/engine.ts";
 import { guide } from "./docs.ts";
 
 const output = "dist/site";

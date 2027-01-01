@@ -25,10 +25,10 @@ const platforms = {
     "657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce",
     "9f80f1cf1a9fcbcd205a9ac1f0a73b3e979b1f21a91838969429a4fd6401c76d"]
 };
-const cache = resolve(".cache/blood");
+const cache = resolve(import.meta.dirname, "../../../.cache/blood");
 // Last Blood Web revision targeting the same compiler.
 const webRevision = "e0bcb2ca9cf91076653179434d17bd2b7ecc718e";
-export const webRoot = resolve(".cache/web", webRevision);
+export const webRoot = resolve(import.meta.dirname, "../../../.cache/web", webRevision);
 const bloodNotices = ["LICENSE", "THIRD-PARTY-NOTICES.md", "UNICODE-LICENSE.txt"];
 export const notices = [...bloodNotices, "BLOOD-WEB-LICENSE.txt"];
 

@@ -1,5 +1,5 @@
-import { showError, showTests } from "../../src/display.js";
-import type { BloodIsland } from "../../src/index.js";
+import { showError, showTests } from "../../packages/run-blood/src/display.js";
+import type { BloodIsland } from "../../packages/run-blood/src/index.js";
 
 const menu = document.querySelector<HTMLButtonElement>("aside button")!;
 menu.onclick = () => menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
