@@ -111,6 +111,7 @@ test("ESM is inert, validates before loading, retries a failed fetch and shares 
 test("Vite compiles the example ahead of time and runs it without the toolchain", async t => {
   await build({ root: "examples/vite", base: "./", logLevel: "silent" });
   const page = await openPage(t, "examples/vite/dist/index.html");
+  await page.waitForSelector(".blood-output:text('Hello from Blood!')");
   assert.deepEqual(await outputs(page, 1), ["Hello from Blood!"]);
   const command = page.locator("script[data-wasi]");
   assert.equal(await command.textContent(), "");
