@@ -612,13 +612,12 @@ test("scans serialize new scripts, reuse preceding libraries and leave siblings 
   assert.deepEqual(result, [["42"], ["42", "ok"], "7"]);
 });
 
-test("highlight loads Shiki on demand, escapes HTML and leaves formatting to a provider", async t => {
+test("highlight loads Shiki on demand and escapes HTML", async t => {
   const page = await openPage(t, "empty.html");
   const result = await page.evaluate(async () => {
-    const { format, highlight } = await import("/dist/index.js");
+    const { highlight } = await import("/dist/index.js");
     const source = 'namespace demo\npub fn main() -> str { "<img src=x>" }';
     const assets = () => performance.getEntriesByType("resource").map(r => new URL(r.name).pathname);
-    const formatted = await format(source, async code => code + "\n");
     const before = assets();
     const checks = [];
     for (const lang of ["blood", "html"] as const) {
@@ -629,18 +628,17 @@ test("highlight loads Shiki on demand, escapes HTML and leaves formatting to a p
       checks.push(block.textContent === code && !block.querySelector("script,img") &&
         [...block.querySelectorAll("span")].some(span => span.textContent?.trim() === "fn"));
     }
-    return { checks, formatted: formatted === source + "\n", before, after: assets() };
+    return { checks, before, after: assets() };
   });
-  assert.ok(result.formatted);
   assert.deepEqual(result.checks, [true, true]);
   assert.ok(!result.before.includes("/dist/highlight.js"));
   assert.deepEqual(result.after.filter(p => /highlight|compiler|blood-web/.test(p)), ["/dist/highlight.js"]);
 });
 
-test("upstream parameterized cases, text, vectors and structured JS results", async t => {
+test("upstream parameterized cases, text, vectors and JSON output", async t => {
   const page = await openPage(t, "empty.html");
   const result = await page.evaluate(async () => {
-    const { test, runJSON, createProject } = await import("/dist/index.js");
+    const { test, createProject } = await import("/dist/index.js");
     const report = await test(`namespace demo
       test "multiple seeds"(seed: u64) { assert seed == 0 }
       test "inputs"(seed: u64, x: u64) { assert x == x }
@@ -662,33 +660,32 @@ test("upstream parameterized cases, text, vectors and structured JS results", as
         std.json.encode(result)
       }`;
     return {
-      report, parsed: await createProject({ "main.blood": source }).runJSON(),
-      invalid: await runJSON('namespace demo\npub fn main() -> str { "abc" }').catch(e => e.name),
+      report, output: await createProject({ "main.blood": source }).run(),
       property: await test('namespace demo\nprop "p"(n: u64) { assert n == n }').catch(e => e.message)
     };
   });
   assert.equal(result.report.passed, 2);
   assert.equal(result.report.failed, 1);
   assert.match(result.report.tests[0].detail, /1 != 0/);
-  assert.deepEqual(result.parsed, [2, 1, 3]);
-  assert.equal(result.invalid, "SyntaxError");
+  assert.deepEqual(JSON.parse(result.output), [2, 1, 3]);
   assert.match(result.property, /Property tests/);
 });
 
-test("runWasm sends raw standard input and returns the command output verbatim", async t => {
+test("runWasm reuses a compiled command with text input and output without loading the compiler", async t => {
   const page = await openPage(t, "empty.html");
   const result = await page.evaluate(async () => {
     const { runWasm } = await import("/dist/index.js");
-    const response = await fetch("/dist/sample.wasm");
-    const module = await WebAssembly.compile(await response.arrayBuffer());
-    const stdin = '["Ada","Bob","Ada"]';
+    const module = await WebAssembly.compileStreaming(fetch("/dist/sample.wasm"));
     return [
-      await runWasm(module, { stdin }),
+      await runWasm(module, { stdin: JSON.stringify(["Ada", "Bob", "Ada"]) }),
+      await runWasm(module, { stdin: JSON.stringify(["💧"]) }),
+      await runWasm(module, { stdin: "3" }).catch(e => e.message),
       await runWasm(module, { signal: AbortSignal.abort() }).catch(e => e.name),
-      await runWasm(module, { stdin: "x".repeat(262145) }).catch(e => e.message)
+      await runWasm(module, { stdin: "x".repeat(262145) }).catch(e => e.message),
+      performance.getEntriesByType("resource").some(r => r.name.includes("compiler.wasm"))
     ];
   });
-  assert.deepEqual(result, ["[2,2]", "AbortError", "Input exceeds 256 KiB."]);
+  assert.deepEqual(result, ["[2,2]", "[1,0]", "Program exit code 1", "AbortError", "Input exceeds 256 KiB.", false]);
 });
 
 test("blood-app upgrades, applies typed props and cleans up across edits and reconnections", async t => {
@@ -786,23 +783,6 @@ test("a disconnected blood-app cancels a pending source load and mounts again on
   await page.getByRole("button", { name: "Increment" }).click();
   await page.waitForSelector(".counter__val:text('1')");
   assert.equal(await page.locator("body").getAttribute("data-failed"), null);
-});
-
-test("runWasmJSON uses native Blood JSON, maps and sets in a reusable compiled command", async t => {
-  const page = await openPage(t, "empty.html");
-  const result = await page.evaluate(async () => {
-    const { runWasmJSON } = await import("/dist/index.js");
-    const module = await WebAssembly.compileStreaming(fetch("/dist/site/sample.wasm"));
-    return [
-      await runWasmJSON(module, ["Ada", "Lin", "Ada"]),
-      await runWasmJSON(module, ["💧"]),
-      await runWasmJSON(module, 3).catch(e => e.message),
-      await runWasmJSON(module, undefined).catch(e => e.message),
-      await runWasmJSON(module, [], { signal: AbortSignal.abort() }).catch(e => e.name),
-      performance.getEntriesByType("resource").some(r => r.name.includes("compiler.wasm"))
-    ];
-  });
-  assert.deepEqual(result, [[2, 2], [1, 0], "Program exit code 1", "Expected JSON input.", "AbortError", false]);
 });
 
 test("script entry generation preserves user functions across files", async t => {

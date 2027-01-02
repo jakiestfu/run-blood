@@ -45,7 +45,7 @@ main {
 h1, p, pre { margin: 0; }
 h1 { display: flex; height: var(--bs-cap); gap: calc(var(--bs-cap) * .20); }
 h1 img { height: 100%; width: auto; }
-a, button { color: inherit; text-decoration: none; }
+a { color: inherit; text-decoration: none; }
 a:hover, button:hover { color: #fff; }
 .stamp {
   position: relative;
@@ -69,7 +69,7 @@ a:hover, button:hover { color: #fff; }
 }
 .stamp:nth-of-type(2)::before { filter: url(#bs-stamp-ink-2); }
 .stamp:nth-of-type(3)::before { filter: url(#bs-stamp-ink-3); }
-a.stamp:hover::before { background: #f23652; }
+.stamp:is(:hover, :focus-visible)::before { background: #f23652; }
 footer, .bar, .actions {
   display: flex;
   gap: 2ch;
@@ -121,7 +121,6 @@ button { background: none; font: inherit; border: 0; padding: 0; cursor: pointer
 .actions a { padding-block: .6em; }
 .actions a:hover { text-decoration: underline; }
 footer { flex-wrap: wrap; gap: .5em 2ch; font-size: .875em; }
-footer span { color: #968e91; }
 .credit { margin-left: auto; color: #ff7286; }
 .credit:hover, .credit:focus-visible { color: white; text-decoration: underline; }
 ::selection { background: #dc1f3a; color: #0a0a0a; }
@@ -139,7 +138,7 @@ footer span { color: #968e91; }
   blood-repl { --editor-size: 12px; }
 }
 @media (max-width: 370px) {
-  .bar { column-gap: .7em; padding-left: 8px; }
+  .bar, .actions { column-gap: .7em; padding-inline: 8px; }
   .bar .run-button { font-size: 13px; }
   footer { font-size: 12px; }
 }

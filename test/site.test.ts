@@ -79,10 +79,10 @@ test("homepage file tabs show real editable source and copy only the active file
   await page.waitForSelector("#output:text('54')");
   await page.click("#restore");
   assert.equal(await source.inputValue(), initial);
-  assert.match(await page.innerText("#cost"), /Build for production/);
+  assert.match(await page.innerText("#cost"), /Build with Vite or Node/);
   const url = page.url();
   for (const [example, name, file] of [
-    ["External file", "main.blood", "apps/site/main.blood"],
+    ["External file", "main.blood", "apps/site/home/examples/main.blood"],
     ["Blood Web", "score.blood", "examples/web/score.blood"]
   ]) {
     await page.getByRole("button", { name: example, exact: true }).click();
@@ -216,9 +216,9 @@ test("docs search mounts precompiled Blood Web on demand and preserves REPL edit
     const results = page.locator("#docs-search a");
     await input.fill("no matching search");
     await page.waitForSelector("#docs-search p");
-    await input.fill("  RunWasmJSON  ");
+    await input.fill("  RunWasm  ");
     await results.first().waitFor();
-    assert.deepEqual(await results.allTextContents(), ["Run a precompiled command"]);
+    assert.equal(await results.first().textContent(), "Run a precompiled command");
     assert.equal(await results.first().getAttribute("href"), "https://example.test/dist/site/docs/#run-a-precompiled-command");
     assert.match((await downloads()).slice(1).join(","), /^\/dist\/site\/assets\/blood-[a-f0-9]+\.wasm$/);
     if (path.startsWith("repl")) {

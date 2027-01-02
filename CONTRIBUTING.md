@@ -22,8 +22,18 @@ pnpm test:budgets
 
 `pnpm test` builds the site, checks types and runs the browser and standard
 library tests. After building, run `pnpm --filter @run-blood/site dev` to work
-on the [site](apps/site/) or `pnpm --filter @run-blood/site preview` to serve
-the precompiled pages. The separate Vite example uses `pnpm dev`.
+on the [site](apps/site/). The separate Vite example uses `pnpm dev`.
+
+## Documentation
+
+Edit the [MDX guide](apps/site/docs/guide.mdx) for browser integration. Link
+to [Blood](https://github.com/anomalyco/blood/tree/dev/docs/guide) and
+[Blood Web](https://github.com/anomalyco/blood-web/tree/dev/examples/docs/content)
+for language and framework behavior. Keep compiler internals in
+[architecture.md](architecture.md) and release steps in [maintenance](docs/maintenance.md).
+
+Run `pnpm test:site` for the guide, REPL and homepage. To preview the
+production build, run `pnpm --filter @run-blood/site preview` afterwards.
 
 ## Pull requests
 

@@ -5,7 +5,7 @@ It registers Blood's TextMate grammar as `blood` and extends Shiki's HTML
 grammar to recognize `<script type="text/blood">`. It leaves Shiki's
 default HTML registration unchanged for other users.
 
-The [MDX build](../../apps/site/guide.ts) passes in the grammar from the pinned
+The [MDX build](../../apps/site/docs/guide.ts) passes in the grammar from the pinned
 Blood source archive. After `pnpm build:site`, try this from the workspace
 root with Node 24 in module mode.
 

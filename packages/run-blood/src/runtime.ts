@@ -37,12 +37,6 @@ export function createRunner(
     ready: () => initial ??= ready(),
     compile: compiler.compile,
     scan: root => scan(root),
-    async format(source, formatter) {
-      if (typeof formatter !== "function") throw TypeError("Provide a Blood formatter function.");
-      const output = await formatter(source);
-      if (typeof output !== "string") throw TypeError("Expected the formatter to return Blood source.");
-      return output;
-    },
     async highlight(source, language) { return (await loadHighlight()).highlight(source, language); },
     async runWasm(module, { stdin = "", signal, onProgress } = {}) {
       signal?.throwIfAborted();
@@ -56,13 +50,6 @@ export function createRunner(
       onProgress?.("running");
       return execute(module, stdin, signal);
     },
-    async runWasmJSON(module, input, options) {
-      options?.signal?.throwIfAborted();
-      const stdin = JSON.stringify(input);
-      if (stdin === undefined) throw TypeError("Expected JSON input.");
-      return JSON.parse(await runtime.runWasm(module, { ...options, stdin }));
-    },
-    async runJSON(source, options) { return JSON.parse(await runtime.run(source, options)); },
     async preload(options) { await compiler.preload(options); },
     async run(source, options) {
       const bytes = await compiler.compile(source, { ...options, target: "wasi" });
@@ -99,7 +86,6 @@ export function createRunner(
         files,
         entry: entry ?? (files.has("main.blood") ? "main.blood" : files.keys().next().value ?? "main.blood"),
         async run(options) { return runtime.run(...snapshot(options)); },
-        async runJSON(options) { return runtime.runJSON(...snapshot(options)); },
         async test(options) { return runtime.test(...snapshot(options)); },
         async check(options) { return runtime.check(...snapshot(options)); },
         async diagnostics(options) { return runtime.diagnostics(...snapshot(options)); },

@@ -3,9 +3,12 @@
 [![npm version](https://img.shields.io/npm/v/run-blood?style=flat-square&color=dc1f3a)](https://www.npmjs.com/package/run-blood)
 [![MIT license](https://img.shields.io/github/license/jakiestfu/run-blood?style=flat-square&color=dc1f3a)](https://github.com/jakiestfu/run-blood/blob/main/LICENSE)
 
-Compile [Blood](https://github.com/anomalyco/blood) to WebAssembly in the browser.
-Use a script tag or call the JavaScript API. run-blood loads
+**The easiest way to run Blood in the browser.**
+
+Use a script tag or call the JavaScript API. run-blood loads the official
+[Blood](https://github.com/anomalyco/blood) compiler in your browser and
 [Blood Web](https://github.com/anomalyco/blood-web) for interactive apps.
+For faster startup, [compile ahead of time](#faster-startup-for-fixed-programs) with Node or Vite.
 
 [Documentation](https://jakiestfu.github.io/run-blood/docs/) · [REPL](https://jakiestfu.github.io/run-blood/repl/) · [Examples](https://github.com/jakiestfu/run-blood/tree/main/examples)
 
@@ -69,8 +72,9 @@ import search from "./search.blood";
 await mount("#search", search, { load: "visible" });
 ```
 
-The plugin omits the compiler archives in production. Use
-`blood({ compiler: true })` if the page also compiles new source.
+The plugin omits the compiler archives for fixed programs in production.
+Use `blood({ compiler: true })` if the page also compiles new source.
+Importing `run-blood/repl` includes the archives so readers can edit programs.
 
 ## Embed the REPL
 

@@ -1,12 +1,13 @@
-import { scrollTabs } from "../../packages/run-blood/src/tabs.js";
-import { pageIsland } from "./components/page.ts";
-import "./components/search.ts";
-import inline from "./inline.blood?raw";
-import main from "./main.blood?raw";
-import score from "../../examples/web/score.blood?raw";
-import inlineProgram from "./inline.blood";
-import fileProgram from "./main.blood";
-import scoreProgram from "../../examples/web/score.blood";
+import { scrollTabs } from "../../../packages/run-blood/src/tabs.js";
+import { pageIsland } from "../components/page.ts";
+import "../components/search.ts";
+import inline from "./examples/inline.blood?raw";
+import main from "./examples/main.blood?raw";
+import score from "../../../examples/web/score.blood?raw";
+import inlineProgram from "./examples/inline.blood";
+import fileProgram from "./examples/main.blood";
+import scoreProgram from "../../../examples/web/score.blood";
+
 const examples = [
   { file: "", text: inline, wasm: inlineProgram },
   { file: "main.blood", text: main, wasm: fileProgram },
@@ -35,11 +36,14 @@ const buffers = [...originals];
 let index = 0;
 let copyTimer: number;
 
-const home = document.querySelector<HTMLElement>("#home")!;
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.querySelector<T>("#" + id)!;
+const home = element("home");
+const cost = element("cost");
+const buildLabel = cost.textContent;
 const modified = () => buffers[index] !== originals[index];
 await customElements.whenDefined("blood-repl");
 const repl = document.querySelector("blood-repl")!;
+
 function program() {
   if (index !== 0) return buffers[index];
   if (!modified()) return inline.trim();
@@ -51,7 +55,7 @@ function program() {
 
 function updateLinks() {
   const dirty = modified();
-  element("cost").textContent = dirty ? "First run downloads ~44 MiB" : "Build for production";
+  cost.textContent = dirty ? "First run downloads ~44 MiB" : buildLabel;
   element("restore").hidden = !dirty;
   const { file } = examples[index];
   const hash = index === 2 && !dirty ? "example=score" : new URLSearchParams({

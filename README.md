@@ -14,13 +14,26 @@
 
 </div>
 
-Put [Blood](https://github.com/anomalyco/blood) in a `<script type="text/blood">` tag.
-run-blood loads the official compiler and LLVM in the browser, compiles
-your code to WebAssembly (Wasm) and runs it on the page.
-[Blood Web](https://github.com/anomalyco/blood-web) handles the DOM and events for interactive apps.
+Put [Blood](https://github.com/anomalyco/blood) in a script tag and open the page.
+run-blood loads the official compiler, resolves local files and runs the resulting
+WebAssembly in your browser. [Blood Web](https://github.com/anomalyco/blood-web)
+handles rendering and events for interactive apps.
 
-[Try the homepage editor](https://jakiestfu.github.io/run-blood/). Choose **Blood Web**,
-open `score.blood` and change the starting score. Press **Run** to try your edit.
+[Try the scorekeeper](https://jakiestfu.github.io/run-blood/repl/#example=score).
+Click **+5**, change the starting score in `score.blood`, then press **Run**.
+
+<p align="center">
+  <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="The homepage editor showing score.blood and a running Blood Web scorekeeper."></a>
+</p>
+
+## Features
+
+- **Run existing files.** Use inline code or `src`. [Local namespaces](examples/files/) resolve automatically.
+- **Mount a [Blood Web app](examples/web/).** Pass props from HTML or [exchange messages](examples/messages/) with JavaScript.
+- **Edit and share.** [Open the REPL](https://jakiestfu.github.io/run-blood/repl/), share a project by URL or [embed the editor](https://jakiestfu.github.io/run-blood/docs/#embed-the-editor) with `<blood-repl>`.
+- **Check your code.** Get compiler diagnostics with source locations and run unit tests from [JavaScript](https://jakiestfu.github.io/run-blood/docs/#javascript-api).
+- **Reuse compiler work.** [Incremental compilation](architecture.md#automatic-incremental-compilation) speeds up edits. Cached programs can run again after a reload.
+- **Skip the compiler download in production.** [Build ahead of time](#build-ahead-of-time) with Node or Vite.
 
 ## Getting started
 
@@ -36,37 +49,26 @@ Save this as `index.html` and open it in a browser. The page displays **42**.
 </body>
 ```
 
-The first run downloads about **44 MiB** of compiler files. The browser
-can reuse compiled programs across reloads. To skip that download for a
-fixed program, [build it ahead of time](#build-ahead-of-time).
-
-Use `@latest` to try the current release. Pin the exact version you tested for deployment. Only run code you trust.
+The first run downloads about **44 MiB** of compiler files. Compilation happens
+locally. Only run trusted code and pin the version you tested before deploying.
 
 ### External files and Blood Web
 
-Keep the loader and point the script at a file served over HTTP or HTTPS.
+Keep the loader above. To run a file, serve the page and `main.blood` over HTTP or HTTPS.
 
 ```html
 <script type="text/blood" src="./main.blood"></script>
 ```
 
-Save this as `main.blood` beside the page.
+If `main.blood` calls `math.add`, run-blood loads `math.blood` beside it.
+[See both files](examples/files/).
 
-```blood
-namespace demo
-pub fn main() -> str { "Hello from main.blood" }
-```
-
-For a [multi-file program](examples/files/), call `math.add(20, 22)` from
-`main.blood`. run-blood finds `namespace math` in `./math.blood` automatically.
-Nested namespaces follow the same convention. `tools.math` maps to `./tools/math.blood`.
-
-For an interactive example, save the [scorekeeper](examples/web/score.blood) as
-`app.blood` and use these tags instead. Click **+5** to change the score from 10 to 15.
+To put an interactive app in a specific container, save the
+[scorekeeper](examples/web/score.blood) beside the page and use these tags.
 
 ```html
 <div id="app"></div>
-<script type="text/blood" src="./app.blood" data-mount="#app"></script>
+<script type="text/blood" src="./score.blood" data-mount="#app"></script>
 ```
 
 ### JavaScript
@@ -81,38 +83,18 @@ const result = await run("namespace math\npub fn main() -> i64 { 6 * 7 }");
 console.log(result); // "42"
 ```
 
-## Features
-
-- Run inline scripts or point `src` at a Blood file.
-- [Load local namespaces automatically](https://jakiestfu.github.io/run-blood/docs/#load-blood-files) in the browser and Vite.
-- [Show progress](https://jakiestfu.github.io/run-blood/docs/#show-progress) from the first compiler download through execution.
-- Mount Blood Web apps with JSON props, immediately or [when visible](https://jakiestfu.github.io/run-blood/docs/#wait-for-a-mount).
-- [Exchange messages](https://jakiestfu.github.io/run-blood/docs/#exchange-messages) between JavaScript and a mounted app.
-- Check types, run tests and get diagnostics with filenames and line numbers.
-- Reuse compiled programs across reloads and [unchanged work between edits](architecture.md#automatic-incremental-compilation).
-- Edit and share projects in the [REPL](https://jakiestfu.github.io/run-blood/repl/). Embed the same editor with [`<blood-repl>`](packages/run-blood/README.md#embed-the-repl) from `run-blood/repl`.
-- Precompile commands and apps with the core package or the optional Vite plugin.
-
-<p align="center">
-  <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="The homepage editor showing the Blood Web scorekeeper and its file tabs."></a>
-</p>
-
 ## Build ahead of time
 
-If you know the program at deploy time, compile it once for **faster startup**.
-Visitors skip the compiler download. Both paths run the same WebAssembly.
+For a fixed program, compile once and serve the resulting Wasm. Visitors skip
+the compiler download and get [a faster first run](#performance).
 
-- **Node** · [`precompile` from `run-blood/build`](https://jakiestfu.github.io/run-blood/docs/#build-with-node)
-  is part of the core package. Save the returned bytes as a `.wasm` file and load it from HTML.
-- **Vite** · Install [`vite-plugin-run-blood`](packages/vite/) and import it from
-  `run-blood/vite`. [Production builds](examples/vite/) replace local script tags with Wasm URLs.
-  Or [import a `.blood` file](examples/vite/main.ts) and pass its URL to `mount` or `runWasm`.
-  Use `blood({ compiler: true })` when production code also compiles source in the browser.
+- In [Node](https://jakiestfu.github.io/run-blood/docs/#build-with-node), import `precompile` from `run-blood/build`. It comes with the core package.
+- [Vite](packages/vite/) uses the optional `vite-plugin-run-blood` package. Import the plugin from `run-blood/vite` to compile local script tags and [`.blood` imports](examples/vite/) during production builds.
 
-The [site](apps/site/) uses both paths. [Vite](apps/site/vite.config.ts) precompiles the
-[homepage](apps/site/home.blood), [docs navigation](apps/site/components/navigation.blood)
-and [REPL editor](apps/site/repl/editor.blood) with `run-blood/vite`. The editor uses
-run-blood in the browser to compile the code you write.
+The [project site](apps/site/) uses both approaches. Vite precompiles the
+[homepage controls](apps/site/home/toolbar.blood), [docs navigation](apps/site/components/navigation.blood)
+and [REPL interface](apps/site/repl/editor.blood). When you edit a program,
+run-blood compiles your changes in the browser.
 
 ## Performance
 
@@ -136,8 +118,9 @@ the CDN example took **41 seconds** to display its first result.
 
 ## How it works
 
-run-blood is a thin, unofficial layer that loads source, coordinates the
-compiler and provides the browser interfaces for compiled programs.
+run-blood is a thin layer between Blood and the browser. Blood checks your
+code and generates LLVM IR. LLVM produces WebAssembly. run-blood loads
+the program and gives it access to standard streams or the Blood Web runtime.
 
 ```mermaid
 flowchart TD
@@ -147,7 +130,7 @@ flowchart TD
     Source -->|Optional build| Node["Node or Vite"]
     Node --> Compiler
     Compiler --> Wasm
-    Wasm --> Command["WASI worker · text and JSON"]
+    Wasm --> Command["WASI worker · standard streams"]
     Wasm --> App["Blood Web · DOM and events"]
 ```
 
@@ -161,18 +144,13 @@ releases and Blood Web revisions. The two projects are versioned independently.
 
 ### Browser integration
 
-- [x] Script tags, external files, dynamic scans, progress and output events
-- [x] Automatic local namespace resolution, including nested dependencies and explicit libraries
-- [x] Ahead-of-time builds for commands and Blood Web with Vite or Node
-- [x] Prepared standard library and bundled common LLVM objects
-- [x] Automatic Blood Web detection and on-demand loading
-- [x] [Incremental builds](architecture.md#automatic-incremental-compilation) with a live standard-library index on browsers with JSPI
-- [x] Persistent Wasm and LLVM object caches, including on browsers without JSPI
-- [x] TypeScript API for compilation, checking, diagnostics, cancellation, testing and editable projects
-- [x] [REPL and embeds](https://jakiestfu.github.io/run-blood/docs/#repl-and-embeds) with file tabs, diagnostic jumps, shareable URLs and HTML export
-- [x] Native [`<blood-repl>`](https://jakiestfu.github.io/run-blood/docs/#embed-the-editor) with scoped styles, an [example picker](https://jakiestfu.github.io/run-blood/docs/#example-dropdown) and shared JavaScript options
-- [x] Local files, public GitHub files and Gists opened for review
-- [x] [Shiki highlighting](docs/highlighting.md), [VS Code extension](packages/vscode/) and an external formatter interface
+- [x] [Script tags](https://jakiestfu.github.io/run-blood/docs/#script-tags), automatic imports, explicit libraries and dynamic scans
+- [x] [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api) with progress, cancellation, diagnostics and editable projects
+- [x] On-demand Blood Web loading, incremental builds on browsers with JSPI and persistent caches
+- [x] Ahead-of-time builds with Node and Vite
+- [x] [REPL](https://jakiestfu.github.io/run-blood/repl/) with file tabs, GitHub and Gist imports, shareable URLs and HTML export
+- [x] [`<blood-repl>`](https://jakiestfu.github.io/run-blood/docs/#embed-the-editor) with scoped styles, an example picker and shared JavaScript options
+- [x] [Shiki highlighting](docs/highlighting.md) and [VS Code extension](packages/vscode/)
 
 ### Blood
 
@@ -180,7 +158,7 @@ releases and Blood Web revisions. The two projects are versioned independently.
 - [x] Native command output and `u8` exit status
 - [x] Unit tests and parameterized tests through Blood's VM runner
 - [x] [100 standard library examples](docs/stdlib.md) match native Blood in CLI-built and browser-built Wasm
-- [x] [Precompiled WASI commands](examples/wasm/) with text or JSON input and output
+- [x] [Precompiled WASI commands](examples/wasm/) with text input and output
 
 ### Blood Web
 
@@ -209,9 +187,14 @@ releases and Blood Web revisions. The two projects are versioned independently.
 | WASI | Commands have standard streams and exit handling. Filesystems, sockets and subprocesses are outside this host. |
 | Projects and builds | Local namespace paths resolve automatically. Use the Blood CLI to resolve package manifests and build native binaries. |
 | Testing and verification | Run unit and parameterized tests in the browser. Use upstream tools for property tests and verification. |
-| Formatting | Supply a formatter through the API. Built-in formatting depends on Blood. |
 
 ## FAQ
+
+**Is this part of Blood?**
+
+run-blood is an independent project. See the [Blood guides](https://github.com/anomalyco/blood/tree/dev/docs/guide)
+for the language and the [Blood Web tutorial](https://github.com/anomalyco/blood-web/blob/dev/examples/docs/content/tutorial.md)
+for building interactive apps.
 
 **Do I need to install Blood?**
 
@@ -222,7 +205,7 @@ uses the compiler shipped with `run-blood`.
 
 run-blood displays a script's return value for convenience. Native Blood
 commands return `()` or a `u8` exit status and write their own output. See
-[entry points](apps/site/docs/guide.mdx#entry-points) for both forms.
+[entry points](https://jakiestfu.github.io/run-blood/docs/#entry-points) for both forms.
 
 **Where does shared code go?**
 

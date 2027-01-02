@@ -84,7 +84,7 @@ jobs:
           PINS: ${{ toJSON(matrix.pins) }}
         run: |
           {
-            echo "### $LABEL — $RESULT"
+            echo "### $LABEL ($RESULT)"
             echo "$STEPS" | jq -r 'to_entries[] | select(.value.outcome == "failure") | "Failed step: " + .key'
             echo '```json'
             echo "$PINS"

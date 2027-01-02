@@ -1,8 +1,6 @@
 import { createRunner } from "./runtime.js";
 import { toolchain } from "./compiler.js";
 
-export type BloodFormatter = (source: string) => string | Promise<string>;
-
 export type BloodPhase = "downloading" | "compiling" | "linking" | "running" | "testing" | "checking";
 
 export interface ExecutionOptions {
@@ -79,7 +77,6 @@ export interface BloodProject {
   readonly files: Map<string, string>;
   entry: string;
   run(options?: ExecutionOptions): Promise<string>;
-  runJSON(options?: ExecutionOptions): Promise<unknown>;
   test(options?: ExecutionOptions): Promise<TestReport>;
   check(options?: ExecutionOptions): Promise<boolean>;
   diagnostics(options?: ExecutionOptions): Promise<BloodDiagnostic[]>;
@@ -93,16 +90,10 @@ export interface BloodRuntime {
   whenMounted(root: string | HTMLElement, options?: { signal?: AbortSignal }): Promise<BloodIsland>;
   /** Process new text/blood scripts once, in tree order. */
   scan(root?: ParentNode): Promise<void>;
-  /** Pass the source through a caller-supplied formatter. */
-  format(source: string, formatter: BloodFormatter): Promise<string>;
   /** Return Shiki HTML. The highlighter loads on first use. */
   highlight(source: string, language?: "blood" | "html"): Promise<string>;
   /** Run a trusted, precompiled Blood WASI command with text input. */
   runWasm(module: WebAssembly.Module | URL, options?: ExecutionOptions & { stdin?: string }): Promise<string>;
-  /** Send JSON to a WASI command on stdin and parse its JSON output. */
-  runWasmJSON(module: WebAssembly.Module | URL, input: unknown, options?: ExecutionOptions): Promise<unknown>;
-  /** Parse a program's JSON output with the browser's JSON.parse. */
-  runJSON(source: string, options?: RunOptions): Promise<unknown>;
   /** Load and compile the shared Blood compiler without starting a worker. */
   preload(options?: ExecutionOptions): Promise<void>;
   /** Type-check all supplied Blood files without executing them. */
@@ -134,7 +125,10 @@ const compiler = PREBUILT ? {
   () => fetch(new URL("./clang.gz", import.meta.url))
 );
 
-export const { compile, run, test, mount, check, diagnostics, runFile, preload, createProject, ready, whenMounted, scan, format, highlight, runJSON, runWasm, runWasmJSON }: BloodRuntime = createRunner(
+export const {
+  compile, run, runFile, runWasm, test, mount, check, diagnostics,
+  preload, createProject, ready, whenMounted, scan, highlight
+}: BloodRuntime = createRunner(
   compiler,
   () => import("./blood-web.js"),
   () => import("./highlight.js")

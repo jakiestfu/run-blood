@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 import blood from "run-blood/vite";
 import { extractSource, webRoot } from "../../packages/run-blood/scripts/engine.ts";
 import { pinned } from "../../packages/run-blood/scripts/upstream.ts";
-import { guide } from "./guide.ts";
+import { guide } from "./docs/guide.ts";
 
 const cache = "../../.cache/site";
 const publicDir = cache + "/public";
@@ -31,7 +31,7 @@ async function assets() {
   for (const file of ["auto.js", "index.js", "repl.js", "compiler.wasm.gz", "clang.gz", "blood.js", "blood-web.js",
     "highlight.js", "counter.wasm", "sample.wasm"]) await copy(runtime + "/" + file, file);
   await copy(webRoot + "/examples/counter/counter.blood", "counter.blood");
-  await copy("main.blood", "main.blood");
+  await copy("home/examples/main.blood", "main.blood");
   await copy(score, "score.blood");
 }
 

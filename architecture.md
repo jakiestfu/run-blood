@@ -44,7 +44,7 @@ flowchart TD
     Save --> Wasm
     Wasm -->|WASI command| Host["Worker · standard streams and exit"]
     Wasm -->|Freestanding island| Renderer["Blood Web · mountIsland"]
-    Host --> Text["Text or JSON"]
+    Host --> Text["Text output"]
     Renderer --> DOM["DOM and events"]
     Renderer <-->|Scoped JSON broadcasts| JS["Island send and on"]
 ```
@@ -113,7 +113,7 @@ two archives from the installed package. It shares [input validation and diagnos
 with the browser. It returns bytes, a target and a content-derived filename.
 The build never executes a guest program. In the browser `data-wasi` sends a
 compiled command to `runWasm`. An island URL goes to `mount`. These skip both
-compiler downloads. The [homepage](apps/site/main.ts) and [REPL](apps/site/repl/main.ts)
+compiler downloads. The [homepage](apps/site/home/main.ts) and [REPL](apps/site/repl/main.ts)
 use precompiled Wasm for unchanged example programs and Blood Web apps.
 Editing the source, adding a file or changing the mode selects the browser
 compiler. Tests and the intentional type error always use the compiler.
@@ -126,8 +126,11 @@ waits for the initial scan. A visible-only mount snapshots its libraries and
 waits for intersection independently, before fetching the app or renderer.
 `whenMounted()` observes the same result as `mount()`. The scanner records
 errors that occur before mounting, including failed library dependencies.
-Replacing or aborting
-a mount releases its subscriptions and view.
+Replacing or aborting a mount releases its subscriptions and view.
+
+The scanner processes each script once. [`<blood-app>`](packages/run-blood/src/component.ts)
+ties the mount to the element's lifetime. It remounts on source or prop changes
+and cancels pending work or unmounts when disconnected.
 
 For an entry with `@derive(std.Json, web.Wire)` on `Props`, the [compiler
 driver](packages/run-blood/compiler/main.blood) reads Blood’s parsed derivations
@@ -153,14 +156,9 @@ turns each tag into a Wasm URL. The loader mounts that component before any
 example runs. The published pages keep the compiler available on demand
 because visitors can edit and run new programs.
 
-| Component | Blood Web handles | Browser integration |
-| --- | --- | --- |
-| [Homepage](apps/site/home.blood) | Example selection and Run control | [Source buffers, copy, REPL links and execution](apps/site/main.ts) |
-| [Guide](apps/site/components/navigation.blood) | Section links, current heading and mobile menu | [Measure scroll position and run examples](apps/site/docs/main.ts) |
-| [REPL](apps/site/repl/editor.blood) | Toolbar, file dialogs, mode and auto-run toggle | [Sharing, local files and imports](apps/site/repl/main.ts) |
-| [Search](apps/site/components/search.blood) | Query state, filtering and result links | [Mount on open](apps/site/components/search.ts) with the generated guide index, unmount on close |
-
-Both pages consume the same [`<blood-repl>`](packages/run-blood/src/repl.ts)
+The [site README](apps/site/) pairs each component with its browser code.
+The [homepage](apps/site/home/) and [REPL](apps/site/repl/) use the same
+[`<blood-repl>`](packages/run-blood/src/repl.ts)
 export as external sites. Its shadow root contains [file tabs](packages/run-blood/src/tabs.ts),
 an [editor](packages/run-blood/src/editor.ts) and the output panel. Site controls
 call `run()` and `stop()`. A standalone element supplies its own toolbar.

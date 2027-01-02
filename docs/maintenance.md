@@ -105,7 +105,7 @@ on the first run. A reload reuses the stored program.
 Boot includes navigation, page load and the first Blood Web mount. Cold and warm starts measure
 click to output on the first and second run. Reload measures navigation
 through first output. Each run must return 42. The test checks the source
-against `apps/site/inline.blood` and compares the Wasm bytes with the Node build.
+against `apps/site/home/examples/inline.blood` and compares the Wasm bytes with the Node build.
 These measurements exclude internet latency and paint time.
 
 For a first visit over the network, save the README example as `index.html`
@@ -349,10 +349,9 @@ For development, run `pnpm --filter @run-blood/site dev` after `pnpm build`.
 The Vite plugin leaves the page components as Blood source in development.
 In production it precompiles each page’s Blood Web component and keeps
 browser compilation available for the interactive examples and editor.
-The [site architecture](../architecture.md#how-the-site-uses-both-paths) lists the components and their hosts.
+The [site README](../apps/site/) lists the components and their hosts.
 
-
-[apps/site/guide.ts](../apps/site/guide.ts) evaluates the repository's trusted MDX at build
+[apps/site/docs/guide.ts](../apps/site/docs/guide.ts) evaluates the repository's trusted MDX at build
 time with Preact and emits static HTML. Keep each `<Demo />` directly after
 the HTML block it runs. The browser uses run-blood to execute those examples.
 Only trusted project files should be evaluated as MDX. Copied HTML points at the

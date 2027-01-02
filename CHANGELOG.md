@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking change.** Removed `format`, `runJSON`, `project.runJSON`, `runWasmJSON` and the `BloodFormatter` type. Call your formatter directly. For JSON, use `JSON.parse(await run(source))` or pass `JSON.stringify(input)` as `stdin` to `runWasm` and parse the output.
+
 ## 0.8.1
 
 - Give the REPL a single resize handle, remove the editor’s red focus stripe and give Run equal spacing in compact and embedded toolbars.
@@ -15,7 +19,6 @@
 ## 0.7.0
 
 - Load local namespaces automatically. Calling `math.add` finds `math.blood` beside the entry file in the browser, Vite and Node builds with an absolute filename.
-
 - Import `.blood` files with [run-blood/vite](packages/vite/). Imports return Wasm URLs for `mount()` or `runWasm()`. Use `?raw` for source text.
 - Vite production builds omit the compiler by default. Use `blood({ compiler: true })` when the page also runs source supplied at runtime.
 - Mount Blood Web apps with a selector or element. Derive `std.Json` and `web.Wire` on `Props` to accept JSON without writing an adapter.

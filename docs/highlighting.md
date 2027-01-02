@@ -19,7 +19,7 @@ All dependencies are bundled at build time.
 2. [The adapter](../packages/shiki/src/index.ts) registers that grammar as
    `blood` with scope `source.blood`. It extends a copy of Shiki's HTML
    grammar and retains its JavaScript, CSS and existing injection rules.
-3. [The guide renderer](../apps/site/guide.ts) renders the tokens as escaped
+3. [The guide renderer](../apps/site/docs/guide.ts) renders the tokens as escaped
    text in colored spans. Only the displayed example receives markup.
    Copy, Run and Open in REPL read the original source through `textContent`.
 

@@ -1,14 +1,21 @@
 # Run Blood documentation
 
-[Read the guide](https://jakiestfu.github.io/run-blood/docs/) or
-[open the REPL](https://jakiestfu.github.io/run-blood/repl/).
+[Getting started](https://jakiestfu.github.io/run-blood/docs/) · [REPL](https://jakiestfu.github.io/run-blood/repl/) · [Examples](../examples/)
 
-The guide lives in [apps/site/docs/guide.mdx](../apps/site/docs/guide.mdx). Start with
-[script tags](../apps/site/docs/guide.mdx#getting-started) or [JavaScript](../apps/site/docs/guide.mdx#javascript-api).
+## Using run-blood
 
+- [Load files and resolve imports](https://jakiestfu.github.io/run-blood/docs/#load-blood-files)
+- [Mount a Blood Web app](https://jakiestfu.github.io/run-blood/docs/#blood-web)
+- [JavaScript API](https://jakiestfu.github.io/run-blood/docs/#javascript-api)
+- [Embed the editor](https://jakiestfu.github.io/run-blood/docs/#embed-the-editor)
+- [Build with Vite or Node](https://jakiestfu.github.io/run-blood/docs/#ahead-of-time-builds)
+
+For the language and framework, see the [Blood guides](https://github.com/anomalyco/blood/tree/dev/docs/guide) and [Blood Web documentation](https://github.com/anomalyco/blood-web/tree/dev/examples/docs/content).
+
+## Working on run-blood
+
+- [Contributing](../CONTRIBUTING.md) and [guide source](../apps/site/docs/guide.mdx)
 - [Architecture and execution pipeline](../architecture.md)
-- Optional builds with [Node](../apps/site/docs/guide.mdx#build-with-node) or [Vite](../packages/vite/)
-- [Preparing the standard library](compiler-snapshots.md)
-- [Standard library coverage](stdlib.md)
+- [Standard library preparation](compiler-snapshots.md) and [coverage](stdlib.md)
 - [Syntax highlighting](highlighting.md)
 - [Builds, benchmarks and releases](maintenance.md)

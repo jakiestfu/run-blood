@@ -10,7 +10,7 @@ export function showTests(target: HTMLElement, report: TestReport) {
   target.classList.toggle("blood-error", failed > 0);
   target.textContent = [
     ...tests.map(({ name, status, detail }) =>
-      `${status.toUpperCase()}  ${name}${detail ? " — " + detail : ""}`),
+      `${status.toUpperCase()}  ${name}${detail ? "\n  " + detail : ""}`),
     "",
     `${passed} passed, ${failed} failed, ${skipped} skipped`
   ].join("\n");
