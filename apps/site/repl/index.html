@@ -4,8 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0a0a">
-  <title>REPL | Run Blood</title>
-  <meta name="description" content="Write, run and share Blood programs, unit tests and Blood Web apps in your browser.">
   <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="/auto.js"></script>
@@ -13,6 +11,11 @@
   <script type="module" src="./main.ts"></script>
 </head>
 <body class="bg-canvas font-sans text-sm text-stone-100 antialiased">
+  <noscript>
+    <h1>Blood REPL</h1>
+    <p>Enable JavaScript to write, run and share Blood programs in your browser,
+      or <a href="../docs/">read the run-blood guide</a>.</p>
+  </noscript>
   <main class="flex h-dvh flex-col">
     <div id="editor" class="contents"></div>
     <script type="text/blood" src="./editor.blood" data-mount="#editor"></script>

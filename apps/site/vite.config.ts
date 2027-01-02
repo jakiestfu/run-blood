@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 import blood from "run-blood/vite";
 import { extractSource, webRoot } from "../../packages/run-blood/scripts/engine.ts";
 import { pinned } from "../../packages/run-blood/scripts/upstream.ts";
+import { inputs, metadata } from "./metadata.ts";
 import { guide } from "./docs/guide.ts";
 
 const cache = "../../.cache/site";
@@ -37,7 +38,7 @@ async function assets() {
 
 export default defineConfig(async ({ isPreview, command }) => {
   const build = { outDir: "../../dist/site", emptyOutDir: true,
-    rolldownOptions: { input: ["index.html", "docs/index.html", "repl/index.html"] } };
+    rolldownOptions: { input: inputs } };
   if (isPreview) return { build };
   await assets();
   const grammar = cache + "/editors/textmate/blood.tmLanguage.json";
@@ -72,7 +73,7 @@ export default defineConfig(async ({ isPreview, command }) => {
         },
         transformIndexHtml: command === "serve" ? { order: "pre", handler: page } : undefined
       },
-      blood({ compiler: true }), tailwind()
+      blood({ compiler: true }), tailwind(), metadata
     ],
     define: { COUNTER_SOURCE: JSON.stringify(await text(publicDir + "/counter.blood")) }
   };
