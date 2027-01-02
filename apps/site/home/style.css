@@ -96,7 +96,7 @@ blood-repl:not(:defined) {
 blood-repl:not(:defined) button { display: none; }
 blood-repl:not(:defined)::before { content: "index.html"; color: #ddd; font-size: 13px; }
 blood-repl:not(:defined)::after { content: "Loading editor…"; display: block; margin-top: 28px; color: #b6adaf; }
-button { background: none; font: inherit; border: 0; padding: 0; cursor: pointer; }
+button { background: none; color: inherit; font: inherit; border: 0; padding: 0; cursor: pointer; }
 .bar, .actions { padding: 0 var(--inset); background: #ffffff08; }
 .bar { padding-right: 8px; box-shadow: inset 0 -1px #ffffff20; }
 .examples { display: flex; align-self: stretch; column-gap: inherit; min-width: 0; overflow-x: auto; scrollbar-width: none; }
@@ -121,13 +121,29 @@ footer { flex-wrap: wrap; gap: .5em 2ch; font-size: .875em; }
 .credit { margin-left: auto; color: #ff7286; }
 .credit:hover, .credit:focus-visible { color: white; text-decoration: underline; }
 ::selection { background: #dc1f3a; color: #0a0a0a; }
+@media (max-height: 750px) {
+  :root { --gap: 16px; }
+  body { font-size: 14px; line-height: 1.5; }
+}
 @media (max-width: 780px) {
-  :root { --gap: 22px; }
-  footer { font-size: 13px; column-gap: 1.25ch; }
-  .credit { margin-left: 0; width: 100%; }
+  :root {
+    --gap: clamp(8px, 6svh - 30px, 22px);
+    --bs-cap: clamp(30px, 5.5svh, 48px);
+  }
+  body { font-size: clamp(13px, 2.05svh, 15px); line-height: 1.45; }
+  .lead { text-wrap: balance; }
+  main {
+    width: min(75ch, 100vw - 32px);
+    height: min(100svh, 810px);
+    min-height: min-content;
+    grid-template-rows: auto auto minmax(min-content, 1fr) auto;
+  }
+  .example { display: grid; grid-template-rows: auto 1fr auto; }
+  footer { font-size: clamp(11px, 3.2vw, 13px); column-gap: 1.25ch; }
+  footer a { display: flex; align-items: center; min-height: 24px; }
   .bar, .actions { column-gap: 1.25ch; font-size: 13px; }
-  .actions { font-size: 12px; }
-  blood-repl { --editor-size: 13px; height: 410px; }
+  .actions { min-height: 40px; font-size: 12px; }
+  blood-repl { --editor-size: 13px; height: auto; min-height: 250px; }
 }
 @media (max-width: 680px) {
   .lead br { display: none; }
@@ -137,9 +153,5 @@ footer { flex-wrap: wrap; gap: .5em 2ch; font-size: .875em; }
 @media (max-width: 370px) {
   .bar, .actions { column-gap: .7em; padding-inline: 8px; }
   .bar .run-button { font-size: 13px; }
-  footer { font-size: 12px; }
-}
-@media (max-height: 750px) {
-  :root { --gap: 16px; }
-  body { font-size: 14px; line-height: 1.5; }
+  footer { column-gap: 1ch; }
 }
