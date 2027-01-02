@@ -43,8 +43,8 @@ Run `pnpm test` after changing the grammar, Shiki version or rendering.
 
 ## Editor support
 
-The [REPL worker](../apps/site/repl/highlight.ts) uses Shiki's JavaScript regex
-engine and the pinned grammar to color plain Blood without loading another
+The [shared editor worker](../apps/site/components/highlight.ts) uses Shiki's JavaScript regex
+engine to color Blood and HTML on the homepage and in the REPL without loading another
 Wasm module. The textarea stays editable while highlighting is in flight.
 The editor ignores stale results and renders tokens as text.
 

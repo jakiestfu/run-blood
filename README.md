@@ -19,6 +19,9 @@ run-blood loads the official compiler and LLVM in the browser, compiles
 your code to WebAssembly (Wasm) and runs it on the page.
 [Blood Web](https://github.com/anomalyco/blood-web) handles the DOM and events for interactive apps.
 
+[Try the homepage editor](https://jakiestfu.github.io/run-blood/). Choose **Blood Web**,
+open `score.blood` and change the starting score. Press **Run** to try your edit.
+
 ## Getting started
 
 Save this as `index.html` and open it in a browser. The page displays **42**.
@@ -91,7 +94,7 @@ console.log(result); // "42"
 - Precompile commands and apps with the core package or the optional Vite plugin.
 
 <p align="center">
-  <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="Try the same program from source or as prebuilt Wasm on the run-blood homepage."></a>
+  <a href="https://jakiestfu.github.io/run-blood/"><img src="docs/assets/hero.jpg" width="640" alt="The homepage editor showing the Blood Web scorekeeper and its file tabs."></a>
 </p>
 
 ## Build ahead of time
@@ -118,10 +121,10 @@ Median of three fresh sessions per mode with local assets · Chromium 159 · mac
 
 | Measurement | Browser compilation | Prebuilt Wasm | Interval |
 | --- | ---: | ---: | --- |
-| Page boot | **50.9 ms** | **50.7 ms** | Navigation until Run is ready |
-| Cold start | **3.63 s** | **8.6 ms** | First click to output |
-| Warm start | **5.4 ms** | **8.5 ms** | Second click to output |
-| Reload | **40.8 ms** | **37.8 ms** | Reload through first output |
+| Page boot | **49.7 ms** | **52.0 ms** | Navigation until Run is ready |
+| Cold start | **3.63 s** | **18.3 ms** | First click to output |
+| Warm start | **8.1 ms** | **11.1 ms** | Second click to output |
+| Reload | **51.0 ms** | **53.1 ms** | Reload through first output |
 <!-- end benchmark -->
 
 The [benchmark](scripts/benchmark.ts) checks that both paths produce identical

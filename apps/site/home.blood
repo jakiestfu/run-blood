@@ -1,22 +1,30 @@
 namespace home
 
-@derive(Default, std.Json, web.Wire)
-pub struct Props { pub inline: str = "", pub file: str = "" }
-pub struct State { pub code: Props, pub tab: u64, pub prebuilt: bool }
-pub enum Msg { Choose(u64), Prebuilt(bool) }
+@derive(Default, web.Wire)
+pub struct Props {}
+pub struct State { pub tab: u64, pub source: bool, pub prebuilt: bool }
+pub enum Msg { Choose(u64), File(bool), Prebuilt(bool) }
 
-pub fn init(move p: Props) -> State {
-    State { code: move p, tab: 0, prebuilt: false }
+pub fn init(move _p: Props) -> State {
+    State { tab: 0, source: false, prebuilt: false }
 }
 
-pub fn on(mut s: State, move msg: Msg, mut _cmds: web.Cmds<Msg>) {
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     match msg {
-        .Choose(i) => s.tab = i,
+        .Choose(i) => {
+            s.tab = i
+            s.source = false
+            cmds.broadcast("js:example", "$i")
+        },
+        .File(source) => {
+            s.source = source
+            cmds.broadcast("js:file", if source { "true" } else { "false" })
+        },
         .Prebuilt(checked) => s.prebuilt = checked
     }
 }
 
-fn tab(mut v: web.View<Msg>, s: State, i: u64, label: str) {
+fn example(mut v: web.View<Msg>, s: State, i: u64, label: str) {
     v.tag("button") { v =>
         v.aria(.Pressed(s.tab == i))
         v.on_click(.Choose(i))
@@ -24,55 +32,51 @@ fn tab(mut v: web.View<Msg>, s: State, i: u64, label: str) {
     }
 }
 
-fn snippet(mut v: web.View<Msg>, s: State, file: str) {
-    v.cls_text("span", "tag", "<script")
-    v.text(" type=")
-    v.cls_text("span", "string", "\"module\"")
-    v.text("\n  src=")
-    v.cls_text("span", "string", "\"https://unpkg.com/run-blood@latest/dist/auto.js\"")
-    v.cls_text("span", "tag", "></script>\n\n<body>\n")
-    if s.tab == 2 { v.cls_text("span", "tag", "<div id=\"app\"></div>\n") }
-    v.cls_text("span", "tag", "<script")
-    v.text(" type=")
-    v.cls_text("span", "string", "\"text/blood\"")
-    if file.is_empty() {
-        v.cls_text("span", "tag", ">\n")
-        v.text(s.code.inline)
-    } else {
-        if s.tab == 2 { v.text(" data-mount=\"#app\"") }
-        v.text("\n  src=")
-        v.cls_text("span", "string", "\"https://jakiestfu.github.io/run-blood/$file\"")
-        v.cls_text("span", "tag", ">")
+fn file_tab(mut v: web.View<Msg>, label: str, source: bool, selected: bool) {
+    v.tag("button") { v =>
+        v.attr("role", "tab")
+        v.attr("aria-controls", "code")
+        v.attr("aria-selected", if selected { "true" } else { "false" })
+        v.attr("tabindex", if selected { "0" } else { "-1" })
+        v.on_click(.File(source))
+        v.text(label)
     }
-    v.cls_text("span", "tag", "</script>")
 }
 
 pub fn draw(s: State, mut v: web.View<Msg>) {
-    let file = if s.tab == 2 { "score.blood" } else if s.tab == 1 { "main.blood" } else { "" }
-    let source = if s.tab == 0 { s.code.inline.clone() } else { s.code.file.clone() }
-    let hash = if s.tab == 2 { "example=score" } else { "file=main.blood&source=${web.percent_encode(source.trim())}" }
+    let file = if s.tab == 2 { "score.blood" } else { "main.blood" }
+    let name = if s.source { file.clone() } else { "index.html" }
     v.div(class: "bar", role: "group", label: "Choose an example") { v =>
-        tab(mut v, s, 0, "Inline")
-        tab(mut v, s, 1, "External file")
-        tab(mut v, s, 2, "Blood Web")
+        example(mut v, s, 0, "Inline")
+        example(mut v, s, 1, "External file")
+        example(mut v, s, 2, "Blood Web")
+    }
+    v.cls("div", "files") { v =>
+        v.div(role: "tablist", label: "Example files") { v =>
+            file_tab(mut v, "index.html", false, !s.source)
+            if s.tab != 0 { file_tab(mut v, file, true, s.source) }
+        }
+        v.tag("button") { v => v.attr("id", "restore"); v.text("Reset") }
         v.tag("button") { v => v.attr("id", "copy"); v.text("Copy") }
     }
-    v.pre() { v => v.code() { v => snippet(mut v, s, file) } }
+    v.div(class: "editor", role: "tabpanel", label: name) { v =>
+        v.attr("id", "code")
+        v.pre() { v => v.attr("id", "lines"); v.attr("aria-hidden", "true") }
+        v.pre() { v => v.attr("id", "syntax"); v.attr("aria-hidden", "true") }
+        v.el("textarea", label: name) { v =>
+            v.attr("id", "source"); v.attr("wrap", "off"); v.attr("spellcheck", "false")
+            v.attr("autocomplete", "off"); v.attr("autocorrect", "off"); v.attr("autocapitalize", "off")
+            if s.tab != 0 && !s.source { v.attr("readonly", "") }
+        }
+    }
     v.cls("div", "actions") { v =>
         v.tag("button") { v =>
             v.attr("id", "run")
-            v.attr("data-tab", "${s.tab}")
-            v.attr("data-file", file)
-            if s.tab == 2 { v.attr("data-web", "") }
+            v.attr("aria-keyshortcuts", "Control+Enter Meta+Enter")
             v.text("Run")
         }
         v.div(role: "status") { v => v.attr("id", "output") }
-        v.link(file) { v =>
-            v.attr("id", "file")
-            if file.is_empty() { v.attr("hidden", "") }
-            v.text(file)
-        }
-        v.link("./repl/#$hash") { v => v.attr("id", "edit"); v.text("Open in REPL") }
+        v.link("./repl/") { v => v.attr("id", "edit"); v.text("Open in REPL") }
     }
     v.cls("div", "mode") { v =>
         v.label() { v =>

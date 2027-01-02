@@ -154,9 +154,9 @@ because visitors can edit and run new programs.
 
 | Component | Blood Web handles | Browser integration |
 | --- | --- | --- |
-| [Homepage](apps/site/home.blood) | Example selection, snippets, links and build mode | [Copy, run and cancel](apps/site/main.ts) |
+| [Homepage](apps/site/home.blood) | Example and file tabs, editor layout and build mode | [Source buffers, copy, REPL links and execution](apps/site/main.ts) |
 | [Guide](apps/site/components/navigation.blood) | Section links, current heading and mobile menu | [Measure scroll position and run examples](apps/site/docs/main.ts) |
-| [REPL](apps/site/repl/editor.blood) | Editor layout, tabs, file dialogs, mode, live toggle and progress display | [Project buffers, compilation, sharing and file access](apps/site/repl/main.ts), [Shiki worker and browser events](apps/site/repl/browser.ts) |
+| [REPL](apps/site/repl/editor.blood) | Editor layout, tabs, file dialogs, mode, live toggle and progress display | [Project buffers, compilation, sharing and file access](apps/site/repl/main.ts), [shared code editor](apps/site/components/code.ts) and [browser events](apps/site/repl/browser.ts) |
 | [Search](apps/site/components/search.blood) | Query state, filtering and result links | [Mount on open](apps/site/components/search.ts) with the generated guide index, unmount on close |
 
 The REPL sends file metadata and progress through `editor.send()` and

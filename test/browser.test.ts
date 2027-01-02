@@ -70,6 +70,8 @@ test("homepage compiles on demand, links to the same source and can run prebuilt
   }
   await page.getByRole("button", { name: "+5" }).click();
   assert.equal(await page.textContent(".points"), "Score: 15");
+  await page.getByRole("tab", { name: "score.blood" }).click();
+  assert.equal(await page.textContent(".points"), "Score: 15");
   await page.getByRole("button", { name: "Inline" }).click();
   assert.equal(await page.locator(".points").count(), 0);
   const assets = () => page.evaluate(() => performance.getEntriesByType("resource")
@@ -87,6 +89,59 @@ test("homepage compiles on demand, links to the same source and can run prebuilt
   assert.equal((await assets()).filter(path => path.endsWith(".wasm") && path !== component).length, 3);
   await page.uncheck("#prebuilt");
   assert.equal(await page.locator(".points").count(), 0);
+});
+
+test("homepage file tabs show real editable source and copy only the active file", async t => {
+  const page = await openPage(t, "dist/site/index.html");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const source = page.locator("#source");
+  const initial = await source.inputValue();
+  assert.ok(initial.includes('  <script type="text/blood">\n    namespace math\n    pub fn main() -> i64 { 6 * 7 }\n  </script>\n</body>'));
+  await page.locator("#syntax span").first().waitFor({ state: "attached" });
+  await page.check("#prebuilt");
+  await source.fill(initial.replace("6 * 7", "6 * 9"));
+  assert.equal(await page.isChecked("#prebuilt"), false);
+  assert.equal(await page.isDisabled("#prebuilt"), true);
+  await source.press("Control+Enter");
+  await page.waitForSelector("#output:text('54')");
+  await page.click("#restore");
+  assert.equal(await source.inputValue(), initial);
+  assert.equal(await page.isDisabled("#prebuilt"), false);
+  const url = page.url();
+  for (const [example, name, file] of [
+    ["External file", "main.blood", "apps/site/main.blood"],
+    ["Blood Web", "score.blood", "examples/web/score.blood"]
+  ]) {
+    await page.getByRole("button", { name: example, exact: true }).click();
+    assert.ok((await source.inputValue()).includes("/" + name));
+    const html = page.getByRole("tab", { name: "index.html" });
+    await html.press("ArrowRight");
+    const tab = page.getByRole("tab", { name });
+    assert.equal(await tab.getAttribute("aria-selected"), "true");
+    assert.equal(page.url(), url);
+    const text = (await readFile(file, "utf8")).trimEnd();
+    assert.equal(await source.inputValue(), text);
+    await page.click("#copy");
+    await page.waitForSelector("#copy:text('Copied')");
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
+    const edited = name === "score.blood" ? text.replace("10i64", "21i64") : text.replace("Hello", "Edited");
+    await source.fill(edited);
+    await page.click("#run");
+    await page.waitForSelector("#run:enabled");
+    assert.match((await page.textContent("#output"))!, name === "score.blood" ? /Score: 21/ : /Edited from main/);
+    await html.click();
+    assert.ok((await source.inputValue()).includes('src="./' + name + '"'));
+    await tab.click();
+    assert.equal(await source.inputValue(), edited);
+    const link = new URL(await page.locator("#edit").evaluate((a: HTMLAnchorElement) => a.href));
+    assert.equal(new URLSearchParams(link.hash.slice(1)).get("source"), edited);
+    await page.click("#restore");
+    assert.equal(await source.inputValue(), text);
+  }
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
 });
 
 test("docs search mounts precompiled Blood Web on demand and preserves REPL edits", async t => {

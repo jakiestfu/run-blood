@@ -381,8 +381,13 @@ font licenses alongside the page. Keep those files with the site.
 Pull requests run the same tests and package checks with read-only permissions.
 Pushes to `main` also archive the runtime and deploy only the site directory. See the
 [workflow runs](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml).
-The README hero is a screenshot of the built page at 840 × 690 CSS
-pixels, captured at 2× after the fonts load and before pressing **Run**.
-The homepage loads the runtime to mount the demo UI. **Run** compiles the displayed program by default. **Use prebuilt Wasm** loads the output of the Node build
-for the same example. Keep `main.blood` and `score.blood` at the site root
-for the source examples and copied HTML.
+Capture the README hero at 840 × 750 CSS pixels and 2× resolution after
+the fonts load. Choose **Blood Web**, open `score.blood` at `draw`,
+select **Use prebuilt Wasm**, press **Run** and click **+5**.
+
+The homepage and REPL share an editor and syntax worker. **Run** compiles
+the inline Blood block or the example’s source file. File tabs preserve
+the running output. Editing switches to browser compilation until the
+original code is restored. Keep `main.blood` and `score.blood` at the site
+root for the unchanged examples and copied HTML. After an edit the HTML
+references the local filename so the two copied files work together.

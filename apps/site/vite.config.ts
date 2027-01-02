@@ -46,16 +46,13 @@ export default defineConfig(async ({ isPreview, command }) => {
   const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
   if (!filters) throw Error("Upstream ink filters missing");
   const ink = JSON.parse(filters[1]);
-  const props = {
-    home: { inline: await text("inline.blood"), file: await text("main.blood") },
-    navigation: { sections: sections.map(({ id, title, level }) => ({ id, title, level })) }
-  };
+  const navigation = { sections: sections.map(({ id, title, level }) => ({ id, title, level })) };
   function page(html: string) {
     return html.replace("<!-- INK_FILTERS -->", () => ink)
       .replace("<!-- LINKS -->", () => links).replace("<!-- GUIDE -->", () => article)
       .replace("<!-- BLOOD_VERSION -->", pinned.blood.version)
-      .replace(/{{(home|navigation)}}/g, (_, name: keyof typeof props) =>
-        JSON.stringify(props[name]).replaceAll("&", "&amp;").replaceAll("'", "&#39;"));
+      .replace("{{navigation}}", () =>
+        JSON.stringify(navigation).replaceAll("&", "&amp;").replaceAll("'", "&#39;"));
   }
   return {
     base: "./", publicDir, build,

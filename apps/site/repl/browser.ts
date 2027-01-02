@@ -1,7 +1,7 @@
+import { connectCode } from "../components/code.ts";
+
 // Pointer capture, scroll offsets and Shiki operate on native editor elements.
 export function connectEditor(source: HTMLTextAreaElement, layout: string | null) {
-  const syntax = document.querySelector("#syntax")!;
-  const lines = document.querySelector("#lines")!;
   const workspace = document.querySelector<HTMLElement>(".workspace")!;
   const divider = document.querySelector<HTMLElement>('[role="separator"]')!;
   const stacked = matchMedia(layout === "stacked" ? "all" : layout === "columns" ? "not all" : "(width < 48rem)");
@@ -34,38 +34,5 @@ export function connectEditor(source: HTMLTextAreaElement, layout: string | null
     resize(Number(divider.getAttribute("aria-valuenow")) + (event.key === increase ? 5 : -5));
   });
 
-  function syncScroll() {
-    syntax.scrollTo(source.scrollLeft, source.scrollTop);
-    lines.scrollTop = source.scrollTop;
-  }
-
-  const worker = new Worker(new URL("./highlight.ts", import.meta.url), { type: "module" });
-  let paintTimer: number;
-  worker.onmessage = ({ data }: MessageEvent<{ text: string; tokens: {content: string; color: string}[][] }>) => {
-    if (data.text !== source.value) return;
-    const fragment = document.createDocumentFragment();
-    for (const line of data.tokens) {
-      for (const token of line) {
-        const span = document.createElement("span");
-        span.style.color = token.color;
-        span.textContent = token.content;
-        fragment.append(span);
-      }
-      fragment.append("\n");
-    }
-    syntax.replaceChildren(fragment);
-    syncScroll();
-  };
-
-  function highlight() {
-    const text = source.value;
-    lines.textContent = Array.from({ length: text.split("\n").length }, (_, i) => i + 1).join("\n");
-    syntax.textContent = text + "\n";
-    syncScroll();
-    clearTimeout(paintTimer);
-    if (text.length <= 65536) paintTimer = window.setTimeout(() => worker.postMessage(text), 65);
-  }
-
-  source.addEventListener("scroll", syncScroll);
-  return { highlight, syncScroll };
+  return connectCode(source);
 }
