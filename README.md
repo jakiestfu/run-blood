@@ -118,10 +118,10 @@ Median of three fresh sessions per mode with local assets · Chromium 159 · mac
 
 | Measurement | Browser compilation | Prebuilt Wasm | Interval |
 | --- | ---: | ---: | --- |
-| Page boot | **54.6 ms** | **53.4 ms** | Navigation until Run is ready |
-| Cold start | **3.57 s** | **12.6 ms** | First click to output |
-| Warm start | **4.7 ms** | **6.8 ms** | Second click to output |
-| Reload | **44.1 ms** | **41.4 ms** | Reload through first output |
+| Page boot | **50.9 ms** | **50.7 ms** | Navigation until Run is ready |
+| Cold start | **3.63 s** | **8.6 ms** | First click to output |
+| Warm start | **5.4 ms** | **8.5 ms** | Second click to output |
+| Reload | **40.8 ms** | **37.8 ms** | Reload through first output |
 <!-- end benchmark -->
 
 The [benchmark](scripts/benchmark.ts) checks that both paths produce identical

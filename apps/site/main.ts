@@ -8,7 +8,6 @@ import { progressText } from "../../packages/run-blood/src/display.js";
 import type { BloodPhase } from "run-blood";
 
 const programs = [inlineProgram, fileProgram, scoreProgram];
-await pageIsland("#home", "the interactive example");
 const home = document.querySelector<HTMLElement>("#home")!;
 let controller: AbortController | undefined;
 let copyTimer: number;
@@ -68,3 +67,6 @@ home.onclick = async event => {
     if (!signal.aborted) button.disabled = false;
   }
 };
+
+// Attach delegated handlers before the first render can expose the Run button.
+await pageIsland("#home", "the interactive example");
