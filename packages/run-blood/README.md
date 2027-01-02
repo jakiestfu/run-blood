@@ -72,6 +72,31 @@ await mount("#search", search, { load: "visible" });
 The plugin omits the compiler archives in production. Use
 `blood({ compiler: true })` if the page also compiles new source.
 
+## Embed the REPL
+
+Import the native editor once in your browser entry point.
+
+```js
+import "run-blood/repl";
+```
+
+```html
+<blood-repl style="display:block;height:480px"></blood-repl>
+```
+
+```js
+const repl = document.querySelector("blood-repl");
+repl.source = "namespace demo\npub fn main() -> i64 { 6 * 7 }";
+repl.options = { onProgress: phase => console.log(phase) };
+```
+
+Readers press Run to start. To run from JavaScript, use `await repl.run()`.
+`repl.options` accepts the same options as `run`, `test` and `mount`.
+Assign `repl.files` for multiple tabs. Shadow DOM keeps styles local.
+Only run trusted code since it executes on the page’s origin.
+
+[Component options and examples](https://jakiestfu.github.io/run-blood/docs/#embed-the-editor)
+
 For repeatable deployments, pin the CDN loader to the exact version you tested
 or install an exact npm version. When self-hosting, deploy all runtime assets
 from the same build. Interfaces can change between 0.x releases.

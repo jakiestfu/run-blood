@@ -22,11 +22,18 @@ try {
       await page.addInitScript(prebuilt => {
         window.addEventListener("load", async () => {
           await window.RunBlood.ready();
+          while (!document.querySelector("#home[data-ready]")) await new Promise(requestAnimationFrame);
           const run = document.querySelector<HTMLButtonElement>("#run")!;
-          const output = document.querySelector("#output")!;
+          const root = document.querySelector("blood-repl")!.shadowRoot!;
+          const output = root.querySelector("#output")!;
           const boot = performance.now();
-          const toggle = document.querySelector<HTMLInputElement>("#prebuilt")!;
-          if (toggle.checked !== prebuilt) toggle.click();
+          // Edit the indentation to exercise the browser compiler with exactly the original Blood file.
+          const panel = root.querySelector(".output")!;
+          if (!prebuilt) {
+            const editor = root.querySelector<HTMLTextAreaElement>("#source")!;
+            editor.value = editor.value.replace(/^    /gm, "");
+            editor.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+          }
           if (!run || performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))) {
             throw Error("Expected a ready homepage with a lazy compiler");
           }
@@ -34,9 +41,9 @@ try {
             const start = performance.now();
             await new Promise<void>(resolve => {
               const observer = new MutationObserver(() => {
-                if (!run.disabled) { observer.disconnect(); resolve(); }
+                if (/^(done|failed)/.test(panel.getAttribute("status") ?? "")) { observer.disconnect(); resolve(); }
               });
-              observer.observe(run, { attributes: true, attributeFilter: ["disabled"] });
+              observer.observe(panel, { attributes: true, attributeFilter: ["status"] });
               run.click();
             });
             if (output.textContent !== "42") throw Error("Unexpected result: " + output.textContent);

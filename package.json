@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "coverage:stdlib": "pnpm build && node scripts/stdlib.ts",
     "benchmark": "node scripts/benchmark.ts",
+    "test:site": "pnpm build:site && pnpm typecheck && node --test test/site.test.ts",
     "test:budgets": "node scripts/budgets.ts",
     "test:browsers": "pnpm build && BLOOD_BROWSER_MATRIX=1 node --test test/browser-matrix.test.ts",
     "test": "pnpm build:site && pnpm typecheck && node --test test/*.test.ts && node scripts/stdlib.ts"

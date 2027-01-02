@@ -1,0 +1,32 @@
+.run-button {
+  background: #f43852;
+  border: none;
+  border-radius: 5px;
+  color: #100709;
+  min-width: 5.25em;
+  min-height: 36px;
+  padding-inline: 1.15em;
+  font: 700 14px/1.4 system-ui, sans-serif;
+  text-transform: capitalize;
+}
+.run-button:hover { color: #100709; background: #ff5b71; }
+.repl-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 36px;
+  border: 1px solid #413d41;
+  border-radius: 6px;
+  color: #f6f2f4;
+  font: 13px system-ui, sans-serif;
+  padding: 0 34px 0 12px;
+  text-overflow: ellipsis;
+  background: #141315 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4 6 8 10 4' fill='none' stroke='%23d8d5db' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 12px 12px;
+}
+.repl-select:hover { border-color: #78716c; }
+@media (width < 640px) {
+  .run-button { min-width: 4em; padding-inline: .8em; }
+  .repl-select { font-size: 12px; padding-inline: 8px 28px; background-position: right 9px center; }
+}
+@media (forced-colors: active) {
+  .repl-select { appearance: auto; background-image: none; padding-right: 4px; }
+}

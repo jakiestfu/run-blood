@@ -10,3 +10,7 @@ const highlighter = createHighlighterCore({
 export async function highlight(source: string, language: "blood" | "html" = "blood") {
   return (await highlighter).codeToHtml(source, { lang: language, theme: "github-dark" });
 }
+
+export async function tokenize(source: string, lang: "blood" | "html") {
+  return (await highlighter).codeToTokens(source, { lang, theme: "github-dark" }).tokens;
+}

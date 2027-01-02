@@ -2,25 +2,19 @@ namespace home
 
 @derive(Default, web.Wire)
 pub struct Props {}
-pub struct State { pub tab: u64, pub source: bool, pub prebuilt: bool }
-pub enum Msg { Choose(u64), File(bool), Prebuilt(bool) }
+pub struct State { pub tab: u64 }
+pub enum Msg { Choose(u64) }
 
 pub fn init(move _p: Props) -> State {
-    State { tab: 0, source: false, prebuilt: false }
+    State { tab: 0 }
 }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
     match msg {
         .Choose(i) => {
             s.tab = i
-            s.source = false
             cmds.broadcast("js:example", "$i")
-        },
-        .File(source) => {
-            s.source = source
-            cmds.broadcast("js:file", if source { "true" } else { "false" })
-        },
-        .Prebuilt(checked) => s.prebuilt = checked
+        }
     }
 }
 
@@ -32,67 +26,18 @@ fn example(mut v: web.View<Msg>, s: State, i: u64, label: str) {
     }
 }
 
-fn file_tab(mut v: web.View<Msg>, label: str, source: bool, selected: bool) {
-    v.tag("button") { v =>
-        v.attr("role", "tab")
-        v.attr("aria-controls", "code")
-        v.attr("aria-selected", if selected { "true" } else { "false" })
-        v.attr("tabindex", if selected { "0" } else { "-1" })
-        v.on_click(.File(source))
-        v.text(label)
-    }
-}
-
 pub fn draw(s: State, mut v: web.View<Msg>) {
-    let file = if s.tab == 2 { "score.blood" } else { "main.blood" }
-    let name = if s.source { file.clone() } else { "index.html" }
     v.div(class: "bar", role: "group", label: "Choose an example") { v =>
-        example(mut v, s, 0, "Inline")
-        example(mut v, s, 1, "External file")
-        example(mut v, s, 2, "Blood Web")
-    }
-    v.cls("div", "files") { v =>
-        v.div(role: "tablist", label: "Example files") { v =>
-            file_tab(mut v, "index.html", false, !s.source)
-            if s.tab != 0 { file_tab(mut v, file, true, s.source) }
+        v.cls("div", "examples") { v =>
+            example(mut v, s, 0, "Inline")
+            example(mut v, s, 1, "External file")
+            example(mut v, s, 2, "Blood Web")
         }
-        v.tag("button") { v => v.attr("id", "restore"); v.text("Reset") }
-        v.tag("button") { v => v.attr("id", "copy"); v.text("Copy") }
-    }
-    v.div(class: "editor", role: "tabpanel", label: name) { v =>
-        v.attr("id", "code")
-        v.pre() { v => v.attr("id", "lines"); v.attr("aria-hidden", "true") }
-        v.pre() { v => v.attr("id", "syntax"); v.attr("aria-hidden", "true") }
-        v.el("textarea", label: name) { v =>
-            v.attr("id", "source"); v.attr("wrap", "off"); v.attr("spellcheck", "false")
-            v.attr("autocomplete", "off"); v.attr("autocorrect", "off"); v.attr("autocapitalize", "off")
-            if s.tab != 0 && !s.source { v.attr("readonly", "") }
-        }
-    }
-    v.cls("div", "actions") { v =>
-        v.tag("button") { v =>
+        v.cls("button", "run-button") { v =>
             v.attr("id", "run")
             v.attr("aria-keyshortcuts", "Control+Enter Meta+Enter")
             v.text("Run")
         }
-        v.div(role: "status") { v => v.attr("id", "output") }
-        v.link("./repl/") { v => v.attr("id", "edit"); v.text("Open in REPL") }
-    }
-    v.cls("div", "mode") { v =>
-        v.label() { v =>
-            v.tag("input") { v =>
-                v.attr("type", "checkbox")
-                v.attr("id", "prebuilt")
-                v.attr("autocomplete", "off")
-                v.on(web.CHANGE) { e => .Some(.Prebuilt(e.checked)) }
-            }
-            v.text("Use prebuilt Wasm")
-        }
-        v.span() { v =>
-            v.attr("id", "cost")
-            v.text(if s.prebuilt { "Built with run-blood/vite." } else { "First run downloads ~44 MiB." })
-        }
-        v.link("./docs/#ahead-of-time-builds") { v => v.text("Build guide") }
     }
 }
 

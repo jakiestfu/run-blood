@@ -1,6 +1,6 @@
 {
   "name": "run-blood",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Compile and run Blood in the browser with script tags or JavaScript.",
   "homepage": "https://jakiestfu.github.io/run-blood/",
   "bugs": "https://github.com/jakiestfu/run-blood/issues",
@@ -27,6 +27,10 @@
       "run-blood-prebuilt": "./dist/prebuilt-auto.js",
       "default": "./dist/auto.js"
     },
+    "./repl": {
+      "types": "./dist/repl.d.ts",
+      "default": "./dist/repl.js"
+    },
     "./client": { "types": "./client.d.ts" },
     "./compiler.wasm.gz": "./dist/compiler.wasm.gz",
     "./build": {
@@ -39,11 +43,14 @@
     }
   },
   "sideEffects": [
+    "./dist/repl.js",
     "./dist/auto.js",
     "./dist/prebuilt-auto.js"
   ],
   "files": [
     "client.d.ts",
+    "dist/repl.js",
+    "dist/repl.d.ts",
     "dist/prebuilt-auto.js",
     "compiler/props.blood",
     "dist/index.js",

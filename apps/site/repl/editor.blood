@@ -13,17 +13,14 @@ pub struct Project {
     pub live: bool = true
 }
 
-@derive(std.Json)
-pub struct Progress { pub text: str, pub running: bool }
-
 @derive(Copy, Eq)
 pub enum Dialog { Closed, Add, Edit, Import }
 
-pub struct State { pub project: Project, pub status: str, pub dialog: Dialog, pub running: bool }
-pub enum Msg { Run, Open(str), Example(str), Mode(str), Live(bool), Tab(u64), Progress(str), Files(Dialog), Cancel }
+pub struct State { pub project: Project, pub dialog: Dialog, pub running: bool }
+pub enum Msg { Run, Open(str), Example(str), Mode(str), Live(bool), Tab(str), Running(str), Files(Dialog), Cancel }
 
 pub fn init(move _p: Props) -> State {
-    State { project: Project { names: ["main.blood"] }, status: "paused", dialog: .Closed, running: false }
+    State { project: Project { names: ["main.blood"] }, dialog: .Closed, running: false }
 }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
@@ -44,12 +41,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         },
         .Mode(value) => s.project.mode = move value,
         .Live(checked) => s.project.live = checked,
-        .Tab(i) => s.project.tab = i,
-        .Progress(text) => {
-            let update = std.json.decode<Progress>(text) ?? return
-            s.running = update.running
-            s.status = move update.text
+        .Tab(json) => {
+            let tab = std.json.decode<u64>(json) ?? return
+            if tab < s.project.names.len() { s.project.tab = tab }
         },
+        .Running(value) => s.running = value == "true",
         .Files(action) => {
             s.dialog = action
             if action != .Closed { cmds.show_modal(web.Id.root().child("files")) }
@@ -59,8 +55,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
 }
 
 fn controls(p: Project, mut v: web.View<Msg>) {
-    v.div(class: "controls flex items-center gap-2 max-md:order-last max-md:w-full md:border-l md:border-line md:pl-5") { v =>
-        v.select(class: "full-only min-w-0 max-md:flex-1", label: "Example") { v =>
+    v.div(class: "controls flex items-center self-stretch gap-2 py-3 max-md:order-last max-md:w-full md:border-l md:border-line md:pl-5") { v =>
+        v.select(class: "repl-select full-only min-w-0 max-md:flex-1", label: "Example") { v =>
             v.attr("id", "example")
             v.on_change() { move id => .Example(move id) }
             v.option("hello", "Hello Blood", p.example == "hello")
@@ -81,7 +77,7 @@ fn controls(p: Project, mut v: web.View<Msg>) {
                 }
             }
         }
-        v.select(label: "Mode") { v =>
+        v.select(class: "repl-select", label: "Mode") { v =>
             v.attr("id", "mode")
             v.on_change() { move mode => .Mode(move mode) }
             v.option("run", "Program", p.mode == "run")
@@ -96,34 +92,22 @@ fn controls(p: Project, mut v: web.View<Msg>) {
                 if p.live { v.attr("checked", "") }
                 v.on(web.CHANGE) { e => .Some(.Live(e.checked)) }
             }
-            v.text("Live")
+            v.text("Auto-run")
         }
     }
 }
 
-fn files(p: Project, mut v: web.View<Msg>) {
-    v.div(class: "pane-bar file-bar") { v =>
-        v.div(class: "flex min-w-0 gap-3 overflow-x-auto font-mono", label: "Project files") { v =>
-            v.attr("id", "tabs")
-            for i in 0u64..p.names.len() {
-                v.tag("button") { v =>
-                    let active = i == p.tab
-                    let role = if i == 0 { "Entry point" } else { "Library" }
-                    let action = if active { "File settings" } else { "Switch file" }
-                    v.attr("title", "$role · $action")
-                    v.aria(.Pressed(active))
-                    if active { v.attr("id", "filename") }
-                    if i == 0 && p.names.len() > 1 { v.attr("data-entry", "") }
-                    if active { v.on_click(.Files(.Edit)) } else { v.on_click(.Tab(i)) }
-                    v.text(p.names[i])
-                }
-            }
-        }
+fn files(mut v: web.View<Msg>) {
+    v.tag("blood-repl") { v =>
+        v.attr("controls", "external")
         v.cls("button", "full-only") { v =>
             v.on_click(.Files(.Add))
-            v.attr("id", "add"); v.aria(.Label("Add file")); v.attr("title", "Add a library file"); v.text("+")
+            v.attr("id", "add"); v.aria(.Label("Add file")); v.attr("title", "Add a library file"); v.text("New file")
         }
-        v.cls("button", "full-only ml-auto") { v => v.attr("id", "open"); v.text("Open file") }
+        v.cls("button", "full-only") { v =>
+            v.attr("id", "settings"); v.on_click(.Files(.Edit)); v.text("File settings")
+        }
+        v.cls("button", "full-only") { v => v.attr("id", "open"); v.text("Open file") }
         v.cls("button", "full-only") { v => v.on_click(.Files(.Import)); v.attr("id", "github"); v.text("Import") }
         v.tag("input") { v =>
             v.attr("id", "file"); v.attr("type", "file"); v.attr("accept", ".blood")
@@ -176,22 +160,23 @@ fn file_dialog(s: State, mut v: web.View<Msg>) {
 
 fn listen(_s: State, mut sub: web.Subs<Msg>) {
     sub.broadcast("js:project") { move json => .Open(move json) }
-    sub.broadcast("js:progress") { move text => .Progress(move text) }
+    sub.broadcast("js:tab") { move json => .Tab(move json) }
+    sub.broadcast("js:running") { move value => .Running(move value) }
 }
 
 pub fn draw(s: State, mut v: web.View<Msg>) {
-    v.header(class: "flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 py-3 sm:px-5 lg:gap-5") { v =>
+    v.header(class: "flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 sm:px-5 lg:gap-5") { v =>
         v.h1(class: "full-only sm:mr-1") { v =>
             v.link("../") { v =>
                 v.cls("img", "w-28 sm:w-34") { v => v.attr("src", "../run-blood.svg"); v.attr("alt", "Run Blood") }
             }
         }
         controls(s.project, mut v)
-        v.div(class: "ml-auto flex items-center gap-3") { v =>
+        v.div(class: "ml-auto flex items-center gap-3 py-3") { v =>
             v.cls("button", "full-only rounded-md border border-line px-3 py-2 hover:bg-white/5") { v =>
                 v.attr("id", "share"); v.text("Share")
             }
-            v.cls("button", "min-w-16 rounded-md border border-transparent bg-crimson px-4 py-2 font-semibold text-white capitalize hover:bg-rose-600 md:min-w-22") { v =>
+            v.cls("button", "run-button") { v =>
                 v.on_click(.Run)
                 v.attr("id", "run"); v.attr("aria-keyshortcuts", "Control+Enter Meta+Enter")
                 v.attr("title", "Run or stop (Ctrl / Cmd + Enter)")
@@ -199,34 +184,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
             }
         }
     }
-    v.div(class: "workspace grid min-h-0 flex-1") { v =>
-        v.section(class: "flex min-h-0 min-w-0 flex-col", label: "Editor") { v =>
-            files(s.project, mut v)
-            v.div(class: "editor relative flex-1 font-mono") { v =>
-                v.pre() { v => v.attr("id", "lines"); v.attr("aria-hidden", "true") }
-                v.pre() { v => v.attr("id", "syntax"); v.attr("aria-hidden", "true") }
-                v.el("textarea", label: "Blood source") { v =>
-                    v.attr("id", "source"); v.attr("wrap", "off"); v.attr("spellcheck", "false")
-                    v.attr("autocomplete", "off"); v.attr("autocorrect", "off"); v.attr("autocapitalize", "off")
-                }
-            }
-        }
-        v.div(role: "separator", label: "Resize editor", title: "Drag to resize or double-click to reset") { v =>
-            v.attr("tabindex", "0"); v.attr("aria-controls", "source")
-            v.attr("aria-valuemin", "20"); v.attr("aria-valuemax", "80")
-        }
-        v.section(class: "flex min-h-0 min-w-0 flex-col bg-[#0f0f11]", label: "Output") { v =>
-            v.div(class: "pane-bar") { v =>
-                v.h2() { v => v.text("Output") }
-                v.span(class: "ml-auto text-xs text-muted", role: "status") { v =>
-                    v.attr("id", "status"); v.text(s.status)
-                }
-            }
-            v.div(class: "flex-1 overflow-auto p-4 font-mono whitespace-pre-wrap wrap-anywhere md:p-6") { v =>
-                v.attr("id", "output"); v.attr("aria-live", "polite")
-            }
-        }
-    }
+    files(mut v)
     file_dialog(s, mut v)
 }
 

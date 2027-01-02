@@ -90,7 +90,7 @@ console.log(result); // "42"
 - [Exchange messages](https://jakiestfu.github.io/run-blood/docs/#exchange-messages) between JavaScript and a mounted app.
 - Check types, run tests and get diagnostics with filenames and line numbers.
 - Reuse compiled programs across reloads and [unchanged work between edits](architecture.md#automatic-incremental-compilation).
-- Edit, share and embed examples in the [REPL](https://jakiestfu.github.io/run-blood/repl/).
+- Edit and share projects in the [REPL](https://jakiestfu.github.io/run-blood/repl/). Embed the same editor with [`<blood-repl>`](packages/run-blood/README.md#embed-the-repl) from `run-blood/repl`.
 - Precompile commands and apps with the core package or the optional Vite plugin.
 
 <p align="center">
@@ -121,10 +121,10 @@ Median of three fresh sessions per mode with local assets · Chromium 159 · mac
 
 | Measurement | Browser compilation | Prebuilt Wasm | Interval |
 | --- | ---: | ---: | --- |
-| Page boot | **49.7 ms** | **52.0 ms** | Navigation until Run is ready |
-| Cold start | **3.63 s** | **18.3 ms** | First click to output |
-| Warm start | **8.1 ms** | **11.1 ms** | Second click to output |
-| Reload | **51.0 ms** | **53.1 ms** | Reload through first output |
+| Page boot | **67.1 ms** | **71.8 ms** | Navigation until Run is ready |
+| Cold start | **3.55 s** | **9.2 ms** | First click to output |
+| Warm start | **4.8 ms** | **6.0 ms** | Second click to output |
+| Reload | **52.6 ms** | **52.2 ms** | Reload through first output |
 <!-- end benchmark -->
 
 The [benchmark](scripts/benchmark.ts) checks that both paths produce identical
@@ -169,7 +169,8 @@ releases and Blood Web revisions. The two projects are versioned independently.
 - [x] [Incremental builds](architecture.md#automatic-incremental-compilation) with a live standard-library index on browsers with JSPI
 - [x] Persistent Wasm and LLVM object caches, including on browsers without JSPI
 - [x] TypeScript API for compilation, checking, diagnostics, cancellation, testing and editable projects
-- [x] [REPL and embeds](https://jakiestfu.github.io/run-blood/docs/#repl-and-embeds) with multi-file editing, diagnostic jumps, shareable URLs and HTML export
+- [x] [REPL and embeds](https://jakiestfu.github.io/run-blood/docs/#repl-and-embeds) with file tabs, diagnostic jumps, shareable URLs and HTML export
+- [x] Native [`<blood-repl>`](https://jakiestfu.github.io/run-blood/docs/#embed-the-editor) with scoped styles and shared JavaScript options
 - [x] Local files, public GitHub files and Gists opened for review
 - [x] [Shiki highlighting](docs/highlighting.md), [VS Code extension](packages/vscode/) and an external formatter interface
 

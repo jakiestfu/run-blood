@@ -3,9 +3,16 @@ name: Build and deploy Run Blood
 on:
   push:
     branches: [main]
+    paths-ignore: ["apps/site/**"]
   pull_request:
     branches: [main]
+    paths-ignore: ["apps/site/**"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      site_only:
+        required: true
+        type: boolean
 
 permissions:
   contents: read
@@ -32,13 +39,19 @@ jobs:
           path: .cache/blood
           key: ${{ runner.os }}-${{ runner.arch }}-blood-${{ hashFiles('packages/run-blood/upstream.json', 'packages/run-blood/scripts/upstream.ts', 'packages/run-blood/scripts/compiler.ts', 'packages/run-blood/scripts/engine.ts', 'packages/run-blood/compiler/**', 'packages/run-blood/src/wasi.ts', 'examples/wasm/**') }}
       - run: pnpm exec playwright install chromium --only-shell
+      - run: pnpm test:site
+        if: inputs.site_only
       - run: pnpm test
+        if: ${{ !inputs.site_only }}
       - run: pnpm test:budgets
+        if: ${{ !inputs.site_only }}
       - run: pnpm benchmark
+        if: ${{ !inputs.site_only }}
       - name: Test both npm archives in an isolated Vite project
+        if: ${{ !inputs.site_only }}
         run: node scripts/packed.ts
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !inputs.site_only
         with:
           name: npm-packages
           path: |
@@ -48,12 +61,13 @@ jobs:
           compression-level: 0
           overwrite: true
       - uses: actions/upload-artifact@v7
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && !inputs.site_only
         with:
           name: run-blood
           path: |
             dist/blood.js
             dist/auto.js
+            dist/repl.js
             dist/index.js
             dist/blood-web.js
             dist/highlight.js

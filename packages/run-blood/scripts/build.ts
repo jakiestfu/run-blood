@@ -31,7 +31,7 @@ const options: BuildOptions = {
   bundle: true,
   banner: { js: "/*!\n" + license + "*/" },
   target: "es2022",
-  loader: { ".gz": "binary" }
+  loader: { ".gz": "binary", ".css": "text" }
 };
 await build({ ...options, entryPoints: ["src/index.ts"], format: "esm", outdir: "dist", external: ["./blood-web.js", "./highlight.js"] });
 // Strip the compiler and its asset URLs before Vite inspects the automatic loader.
@@ -45,7 +45,7 @@ for (const ext of ["js", "d.ts"]) {
 }
 // Keep the auto entry on the same module cache as an explicit import of run.
 await build({
-  ...options, entryPoints: ["src/auto.ts"], format: "esm", outdir: "dist",
+  ...options, entryPoints: ["src/auto.ts", "src/repl.ts"], format: "esm", outdir: "dist",
   external: ["./index.js"]
 });
 

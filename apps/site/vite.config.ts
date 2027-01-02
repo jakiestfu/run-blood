@@ -28,7 +28,7 @@ async function assets() {
   await copy(runtime + "/notices/BLOOD-WEB-LICENSE.txt", "BLOOD-WEB-LICENSE.txt");
   await cp(runtime + "/notices", publicDir + "/notices", { recursive: true });
   // Keep the documented, self-hosted URLs for the loader and examples.
-  for (const file of ["auto.js", "index.js", "compiler.wasm.gz", "clang.gz", "blood.js", "blood-web.js",
+  for (const file of ["auto.js", "index.js", "repl.js", "compiler.wasm.gz", "clang.gz", "blood.js", "blood-web.js",
     "highlight.js", "counter.wasm", "sample.wasm"]) await copy(runtime + "/" + file, file);
   await copy(webRoot + "/examples/counter/counter.blood", "counter.blood");
   await copy("main.blood", "main.blood");
@@ -66,7 +66,6 @@ export default defineConfig(async ({ isPreview, command }) => {
     ],
     define: {
       SECTIONS: JSON.stringify(sections),
-      BLOOD_GRAMMAR: await text(grammar),
       COUNTER_SOURCE: JSON.stringify(await text(publicDir + "/counter.blood"))
     }
   };

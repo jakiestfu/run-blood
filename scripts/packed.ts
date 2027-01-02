@@ -16,6 +16,7 @@ try {
   execFileSync("pnpm", ["add", "--prefer-offline", "--ignore-scripts", "./run-blood.tgz", "./vite-plugin-run-blood.tgz", "vite@" + version],
     { cwd: root, stdio: "inherit" });
   for (const file of ["index.html", "main.ts", "answer.blood", "math.blood", "vite.config.ts"]) await copyFile("examples/vite/" + file, join(root, file));
+  const entry = join(root, "main.ts");
   await build({ root, logLevel: "silent" });
   const archives = async () => (await readdir(join(root, "dist"), { recursive: true })).filter(f => f.endsWith(".gz"));
   assert.deepEqual(await archives(), []);
@@ -31,11 +32,16 @@ try {
     assert.equal(await page.locator("script[data-wasi]").count(), 1);
     assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))), false);
     await assert.rejects(page.evaluate(() => window.RunBlood.preload()), /compiler: true/);
+    await writeFile(entry, 'import "run-blood/repl";\ndocument.body.append(document.createElement("blood-repl"));\n' + await readFile(entry, "utf8"));
     const config = join(root, "vite.config.ts");
     await writeFile(config, (await readFile(config, "utf8")).replace("blood()", "blood({ compiler: true })"));
     await build({ root, logLevel: "silent" });
     assert.equal((await archives()).length, 2);
     await page.reload();
+    const repl = page.locator("blood-repl");
+    await repl.locator(".syntax span").first().waitFor({ state: "attached" });
+    await repl.getByRole("button", { name: "Run" }).click();
+    await repl.locator("#output:text('42')").waitFor();
     await page.waitForSelector(".blood-output:text('Hello from Blood!')");
     assert.equal(await page.evaluate(async () => {
       const source = "namespace demo\npub fn main() -> i64 { 42 }";

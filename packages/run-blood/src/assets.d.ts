@@ -26,3 +26,8 @@ declare module "blood-web/host" {
     close(): void;
   };
 }
+
+declare module "*.css" {
+  const css: string;
+  export default css;
+}

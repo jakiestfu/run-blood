@@ -16,13 +16,9 @@
   --font-mono: OpenMono, ui-monospace, monospace;
 }
 @layer base {
-  :root { color-scheme: dark; }
+  :root { color-scheme: dark; --editor-font: var(--font-mono); }
   button, select { @apply cursor-pointer; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-rose-400; }
-  select {
-    @apply h-9 appearance-none rounded-md border border-line bg-canvas pr-8 pl-3 text-[13px] hover:border-stone-500;
-    background: var(--color-canvas) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23c7c5cc' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 10px center no-repeat;
-  }
   ::selection { background: #bb294b66; }
 }
 #live {
@@ -33,69 +29,29 @@
   @apply absolute top-0.5 left-0.5 size-3 rounded-full bg-white motion-safe:transition-transform;
 }
 #live:checked::before { transform: translateX(.75rem); }
-.pane-bar { @apply flex h-11 shrink-0 items-center gap-3 border-b border-line bg-[#19181b] px-4 text-[13px] sm:px-5; }
-.file-bar { @apply gap-3 px-3; }
-.file-bar button { @apply shrink-0 text-muted; }
-.file-bar button:hover, footer :is(a, button):hover { color: white; }
-#tabs { scrollbar-width: none; }
-#tabs button { @apply border-b-2 border-transparent px-1 leading-10; }
-#tabs #filename { @apply border-crimson text-white; }
-#tabs [data-entry]::before { content: "●"; @apply mr-1 text-[10px] text-rose-400; }
-#add { @apply text-xl; }
-
-.workspace { grid-template-columns: minmax(0, var(--split, 55%)) 7px minmax(0, 1fr); }
-[role="separator"] {
-  @apply relative flex touch-none cursor-col-resize items-center justify-center border-x border-line bg-panel outline-none;
+footer :is(a, button):hover { color: white; }
+footer :is(button, a) { padding-block: 8px; }
+@media (width < 480px) {
+  header label { white-space: nowrap; }
+  .controls select { min-width: 0; }
+  .controls label { margin: 0; gap: 5px; }
 }
-[role="separator"]::before { content: ""; @apply absolute inset-y-0 -inset-x-1 z-10; }
-[role="separator"]::after { content: ""; @apply h-8 w-0.5 rounded-full bg-stone-500; }
-[role="separator"]:is(:hover, :active, :focus-visible) { @apply border-crimson bg-crimson; }
-.workspace.stacked {
-  grid-template-columns: 1fr;
-  grid-template-rows: minmax(0, var(--split, 55%)) 7px minmax(0, 1fr);
-  [role="separator"] { @apply cursor-row-resize border-x-0 border-y; }
-  [role="separator"]::before { @apply inset-x-0 -inset-y-1; }
-  [role="separator"]::after { @apply h-0.5 w-8; }
-}
-
-.editor, #output { font-size: clamp(13px, 1.25vw, 16px); line-height: 1.75; }
-.editor { --gutter: 5ch; }
-.editor > * {
-  position: absolute; inset: 0 0 0 var(--gutter);
-  width: calc(100% - var(--gutter)); height: 100%;
-  padding: 1.25em 1ch 1.25em 0; font: inherit;
-  white-space: pre; overflow: hidden; tab-size: 4;
-}
-#lines { left: 0; width: var(--gutter); text-align: right; padding-right: 1.5ch; color: #827e89; }
-#source { @apply resize-none overflow-auto bg-transparent text-transparent caret-white outline-none; }
-#source::selection { color: transparent; }
-#syntax { pointer-events: none; }
-.blood-error { color: #ff7284; }
-mark { @apply bg-rose-400 text-black; }
-#output.blood-error button { @apply w-full text-left whitespace-pre-wrap wrap-anywhere; }
-#output.blood-error button::before { content: "Jump to source"; @apply mb-2 block font-sans text-sm text-stone-300 underline; }
-#output[data-bw-hydrated] { white-space: normal; }
-#output[data-bw-hydrated] button { @apply m-1 rounded-md bg-crimson px-3 py-1 text-white hover:bg-rose-600; }
-#output :is(.counter, .score) { @apply text-center; }
-#output :is(.counter__val, .points) { @apply px-3 align-middle text-2xl; }
-
-.output-only .workspace { display: flex; }
-.output-only .workspace > :last-child { flex: 1; }
-.output-only .workspace > :not(:last-child),
+#editor:empty { display: grid; flex: 1; place-items: center; color: #c5bec2; }
+#editor:empty::after { content: "Loading editor…"; }
+blood-repl { display: block; flex: 1; min-height: 0; --editor-font: var(--font-mono); }
 .output-only .controls, .readonly .controls { display: none; }
 .embedded .full-only { display: none; }
 .embedded .controls { @apply order-first w-auto border-0 pl-0; }
 .embedded #expand { display: block; }
-.embedded :is(header, footer) { @apply py-2; }
-.embedded .pane-bar { @apply h-8; }
-.embedded #output, .embedded .editor > * { padding-block: 8px; }
+.embedded header > *, .embedded footer { @apply py-2; }
+@media (width < 48rem) {
+  header { row-gap: 0; }
+  .controls { padding-top: 0; }
+}
 @media (width < 26rem) {
   header { @apply gap-2 text-xs; }
-  select { @apply pr-7 pl-2 text-xs; }
   header img { width: 108px; }
   #share { @apply px-2; }
-  .editor { --gutter: 3.5ch; }
-  #lines { padding-right: 1ch; }
 }
 
 #editor:empty ~ footer button.full-only { display: none; }

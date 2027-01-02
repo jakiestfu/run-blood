@@ -19,6 +19,8 @@ import "run-blood/auto";
 
 Enable the plugin in `vite.config.ts`. Choose `blood()` for fixed programs
 or `blood({ compiler: true })` for pages that also compile source at runtime.
+Importing `run-blood/repl` includes the browser compiler assets for editable
+programs. The editor downloads them when it needs to compile source.
 The dev server always has a compiler. Test production with `vite preview`.
 
 ```ts

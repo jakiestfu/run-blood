@@ -37,13 +37,13 @@ Run `pnpm test` after changing the grammar, Shiki version or rendering.
 - [Scope tests](../test/highlighting.test.ts) check quoted, unquoted and
   multiline attributes, neighboring JavaScript, ordinary HTML and a
   `data-type` lookalike.
-- [Browser tests](../test/browser.test.ts) compare the text of every
+- [Browser tests](../test/site.test.ts) compare the text of every
   rendered block with the original MDX, check highlighting in both kinds
   of examples and exercise the interactive demos.
 
 ## Editor support
 
-The [shared editor worker](../apps/site/components/highlight.ts) uses Shiki's JavaScript regex
+The [shared editor worker](../packages/run-blood/src/editor.ts) uses Shiki's JavaScript regex
 engine to color Blood and HTML on the homepage and in the REPL without loading another
 Wasm module. The textarea stays editable while highlighting is in flight.
 The editor ignores stale results and renders tokens as text.

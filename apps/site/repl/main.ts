@@ -1,14 +1,15 @@
 import { pageIsland } from "../components/page.ts";
 import "../components/search.ts";
 import { isWebApp } from "../../../packages/run-blood/src/entry.js";
-import type { BloodError, BloodPhase } from "run-blood";
-import { showError, showTests } from "../../../packages/run-blood/src/display.js";
 import { checkFiles, chooseEntry, detectMode, githubFiles, sharedFiles, type FileSource } from "./project.ts";
-import { connectEditor } from "./browser.ts";
 import score from "../../../examples/web/score.blood?raw";
+import scoreProgram from "../../../examples/web/score.blood";
 
 declare const COUNTER_SOURCE: string;
 const sources = import.meta.glob<string>("./examples/*.blood", { query: "?raw", import: "default", eager: true });
+const commands = import.meta.glob<URL>(["./examples/*.blood", "!./examples/tests.blood", "!./examples/error.blood"],
+  { import: "default", eager: true });
+
 function exampleSource(id: string) {
   if (id === "counter") return COUNTER_SOURCE;
   if (id === "score") return score;
@@ -22,126 +23,62 @@ function change(input: HTMLSelectElement, value: string) {
   input.value = value;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }
-function progress(text: string) {
-  editor.send("progress", { text, running: Boolean(active) });
-}
-
-const source = document.querySelector("textarea")!;
+await customElements.whenDefined("blood-repl");
+const repl = document.querySelector("blood-repl")!;
 const example = document.querySelector<HTMLSelectElement>("#example")!;
 const mode = document.querySelector<HTMLSelectElement>("#mode")!;
 const live = () => document.querySelector<HTMLInputElement>("#live")!;
-const output = document.querySelector<HTMLElement>("#output")!;
 const notice = document.querySelector("#notice")!;
 const expand = document.querySelector<HTMLAnchorElement>("#expand")!;
 const query = new URLSearchParams(location.search);
 const embedded = query.has("embed");
 const layout = embedded ? query.get("layout") : null;
-source.readOnly = embedded && query.has("readonly");
-document.body.classList.toggle("readonly", source.readOnly);
+repl.toggleAttribute("readonly", embedded && query.has("readonly"));
+document.body.classList.toggle("readonly", repl.hasAttribute("readonly"));
 document.body.classList.toggle("embedded", embedded);
 
-const { highlight, syncScroll } = connectEditor(source, layout);
-const tabs = document.querySelector<HTMLElement>("#tabs")!;
 let files: FileSource[] = [["main.blood", ""]];
-function selected() {
-  return Array.from(tabs.children).indexOf(tabs.querySelector("#filename")!);
-}
+function selected() { return files.findIndex(([name]) => name === repl.activeFile); }
 const picker = document.querySelector<HTMLInputElement>("#file")!;
-let active: AbortController | undefined;
 let timer: number;
 let revision = 0;
+let running = false;
+repl.addEventListener("blood:status", () => {
+  if (running === repl.running) return;
+  running = repl.running;
+  editor.send("running", running);
+});
+repl.addEventListener("blood:tab", () => {
+  editor.send("tab", selected());
+  if (embedded) expand.href = shareURL().href;
+});
 
 function stop(status = "stopped") {
   clearTimeout(timer);
-  active?.abort();
-  active = undefined;
-  if (status) progress(status);
+  repl.stop(status);
 }
 
-function showDiagnostic(error: unknown) {
-  const location = (error as BloodError)?.location;
-  if (!location) return showError(output, error);
-  const jump = document.createElement("button");
-  jump.type = "button";
-  jump.title = "Jump to source";
-  showError(jump, error);
-  output.classList.add("blood-error");
-  output.replaceChildren(jump);
-  jump.addEventListener("click", () => {
-    const index = files.findIndex(([name]) => name === location.filename);
-    if (index >= 0 && index !== selected()) {
-      tabs.querySelectorAll("button")[index].click();
-    }
-    source.focus();
-    source.setSelectionRange(location.start, location.end);
-    const height = parseFloat(getComputedStyle(source).lineHeight);
-    source.scrollTop = (location.line - 1) * height - source.clientHeight / 2;
-    syncScroll();
-  });
+function originalExample() {
+  const id = example.value;
+  return id && files.length === 1 && exampleSource(id) === files[0][1] &&
+    mode.value === detectMode([id + ".blood", files[0][1]]) ? id : "";
 }
 
-async function run() {
-  stop("");
-  const controller = new AbortController();
-  active = controller;
-  const project = window.RunBlood.createProject(Object.fromEntries(files), files[0][0]);
-  const options = {
-    signal: controller.signal,
-    onProgress(phase: BloodPhase) {
-      if (active === controller) progress(phase + "…");
-    }
-  };
-  let interactive = false;
-  progress("preparing…");
-  output.replaceChildren();
-  output.classList.remove("blood-error");
-  const start = performance.now();
-  try {
-    if (mode.value === "web") {
-      await project.mount(output, {
-        ...options,
-        onError(error) {
-          if (active !== controller) return;
-          stop("failed");
-          showDiagnostic(error);
-        }
-      });
-      if (active === controller) {
-        interactive = true;
-        progress("mounted");
-      }
-      return;
-    }
-    const result = mode.value === "test" ? await project.test(options) : await project.run(options);
-    if (active !== controller) return;
-    if (typeof result === "string") output.textContent = result;
-    else showTests(output, result);
-  } catch (error) {
-    if (active === controller) showDiagnostic(error);
-  } finally {
-    if (active === controller && !interactive) {
-      active = undefined;
-      progress(output.classList.contains("blood-error") ? "failed" : `done · ${Math.round(performance.now() - start)} ms`);
-    }
-  }
+function run() {
+  clearTimeout(timer);
+  const id = originalExample();
+  const wasm = id === "score" ? scoreProgram : id === "counter" ? new URL("../counter.wasm", document.baseURI)
+    : commands["./examples/" + id + ".blood"];
+  return repl.run({}, wasm).catch(() => {}); // The component displays diagnostics.
 }
 
 function changed() {
   revision++;
+  repl.mode = mode.value as typeof repl.mode;
   stop(live().checked ? "waiting…" : "paused");
-  output.replaceChildren();
-  output.classList.remove("blood-error");
   notice.textContent = "";
   if (embedded) expand.href = shareURL().href;
   if (live().checked) timer = window.setTimeout(run, 450);
-}
-
-function displayFile() {
-  source.value = files[selected()][1];
-  source.scrollTop = source.scrollLeft = 0;
-  tabs.querySelector("#filename")!.scrollIntoView({ block: "nearest", inline: "nearest" });
-  highlight();
-  if (embedded) expand.href = shareURL().href;
 }
 
 function projectChanged(tab: number, options: { mode?: string; label?: string; live?: boolean } = {}) {
@@ -150,13 +87,15 @@ function projectChanged(tab: number, options: { mode?: string; label?: string; l
     names: files.map(([name]) => name), tab, example: label ? "" : example.value,
     label, mode: options.mode ?? mode.value, live: options.live ?? live().checked
   });
-  displayFile();
+  repl.files = Object.fromEntries(files);
+  repl.activeFile = files[tab][0];
   changed();
 }
 
 function loadExample() {
-  files = [[tabs.querySelector("#filename")!.textContent, exampleSource(example.value)]];
-  displayFile();
+  const id = example.value;
+  files = [[id === "counter" || id === "score" ? id + ".blood" : "main.blood", exampleSource(id)]];
+  repl.files = Object.fromEntries(files);
   changed();
   if (live().checked) void run();
 }
@@ -165,7 +104,7 @@ function review(project: FileSource[], label: string, selectedMode = detectMode(
   files = project;
   projectChanged(files[index] ? index : 0, { label, mode: selectedMode, live: false });
   const origin = label === "Local file" ? "local file" : label === "GitHub" ? "GitHub import" : "shared source";
-  output.textContent = `Review this ${origin}, then press run.`;
+  repl.stop("paused", `Review this ${origin}, then press Run.`);
 }
 
 async function openProject(load: () => Promise<FileSource[]>, label: string) {
@@ -177,7 +116,7 @@ async function openProject(load: () => Promise<FileSource[]>, label: string) {
     if (current === revision) review(project, label);
   } catch (error) {
     if (current !== revision) return;
-    progress("paused");
+    stop("paused");
     notice.textContent = (error as Error).message;
   }
 }
@@ -221,7 +160,7 @@ fileDialog.onsubmit = event => {
   files = project;
   fileDialog.close();
   projectChanged(entry ? 0 : index, { mode: entry ? detectMode(files[0]) : mode.value });
-  source.focus();
+  repl.focus();
 };
 
 document.querySelector("#open")!.addEventListener("click", () => picker.click());
@@ -229,31 +168,24 @@ picker.addEventListener("change", () => {
   if (picker.files) localFiles(picker.files);
   picker.value = "";
 });
-source.addEventListener("dragover", event => {
+repl.addEventListener("dragover", event => {
   if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
 });
-source.addEventListener("drop", event => {
-  if (source.readOnly || !event.dataTransfer?.files.length) return;
+repl.addEventListener("drop", event => {
+  if (repl.hasAttribute("readonly") || !event.dataTransfer?.files.length) return;
   event.preventDefault();
   localFiles(event.dataTransfer.files);
 });
 
-source.addEventListener("input", () => {
-  files[selected()][1] = source.value;
-  highlight();
-  if (!selected() && mode.value === "run" && isWebApp(source.value)) change(mode, "web");
+repl.addEventListener("blood:edit", () => {
+  files[selected()][1] = repl.files[repl.activeFile];
+  if (!selected() && mode.value === "run" && isWebApp(repl.source)) change(mode, "web");
   else changed();
 });
 // Blood Web handles the controls at the island root before events reach document.
 document.addEventListener("change", event => {
   if (event.target === example) loadExample();
   if (event.target === mode || (event.target as Element).id === "live") changed();
-});
-tabs.addEventListener("click", event => {
-  if (source.readOnly && (event.target as Element).id === "filename") event.stopPropagation();
-});
-document.addEventListener("click", event => {
-  if (tabs.contains(event.target as Node) && !fileDialog.open) displayFile();
 });
 editor.on<boolean>("run", running => {
   if (running) void run();
@@ -264,7 +196,7 @@ document.addEventListener("keydown", event => {
   if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     void run();
-  } else if (event.key === "Escape" && active) stop();
+  } else if (event.key === "Escape" && repl.running) stop();
 });
 
 let noticeTimer: number;
@@ -283,8 +215,7 @@ async function copy(text: string, message: string) {
 function shareURL(embed = false) {
   const url = new URL(location.href);
   url.search = embed ? "?embed" : "";
-  if (example.value && exampleSource(example.value) === files[0][1] && files.length === 1 &&
-      mode.value === detectMode([example.value + ".blood", files[0][1]])) {
+  if (originalExample()) {
     url.hash = "example=" + example.value;
   } else {
     const params = new URLSearchParams({ mode: mode.value });
@@ -323,8 +254,8 @@ document.querySelector("#embed")!.addEventListener("click", () => {
   paused.checked = paused.disabled = custom;
   embedLayout.querySelector<HTMLOptionElement>("[value=output]")!.disabled = custom;
   embedForm.querySelector("p")!.textContent = custom
-    ? "Readers see your source and press Run to start. Anyone with the iframe can read the code."
-    : "This example runs in the reader’s browser. Responsive layout stacks the panes on small screens.";
+    ? "Readers see your source and press Run to start. Anyone with the embed can read the code."
+    : "The component runs on your page. The hosted iframe runs separately and can load the precompiled example.";
   updateEmbedOptions();
   embedDialog.showModal();
 });
@@ -335,6 +266,19 @@ embedForm.onsubmit = event => {
   if (readOnly.checked && !readOnly.disabled) url.searchParams.set("readonly", "1");
   if (paused.checked && !paused.disabled) url.searchParams.set("paused", "1");
   const height = embedForm.querySelector<HTMLInputElement>("[name=height]")!.valueAsNumber;
+  if ((event.submitter as HTMLButtonElement)?.value === "component") {
+    const tag = document.createElement("blood-repl");
+    tag.style.height = height + "px";
+    tag.mode = repl.mode;
+    tag.setAttribute("layout", embedLayout.value);
+    tag.toggleAttribute("readonly", readOnly.checked && !readOnly.disabled);
+    tag.toggleAttribute("autorun", !paused.checked);
+    tag.setAttribute("files", JSON.stringify(repl.files));
+    const loader = '<script type="module" src="https://unpkg.com/run-blood@latest/dist/repl.js"></script>';
+    embedDialog.close();
+    void copy(loader + "\n" + tag.outerHTML, "Embed copied. Paste the component into your page.");
+    return;
+  }
   const frame = document.createElement("iframe");
   frame.title = "Run Blood REPL";
   frame.loading = "lazy";
@@ -365,7 +309,7 @@ ${files[0][1]}
 });
 document.querySelector("#download")!.addEventListener("click", () => {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([source.value], { type: "text/plain;charset=utf-8" }));
+  link.href = URL.createObjectURL(new Blob([repl.files[repl.activeFile]], { type: "text/plain;charset=utf-8" }));
   link.download = files[selected()][0];
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -376,6 +320,7 @@ function openLink() {
   const custom = params.has("source") || params.has("github");
   // Shared programs must remain visible for review before execution.
   document.body.classList.toggle("output-only", layout === "output" && !custom);
+  repl.setAttribute("layout", layout === "output" && custom ? "auto" : layout ?? "auto");
   if (!params.has("source") && params.has("github")) {
     void openProject(() => githubFiles(params.get("github")!), "GitHub");
     return;
@@ -388,7 +333,7 @@ function openLink() {
   }
   const requestedMode = params.get("mode");
   try {
-    review(sharedFiles(params), "Shared code", requestedMode === "web" || requestedMode === "test" ? requestedMode : "run",
+    review(sharedFiles(params), "Shared code", requestedMode === "web" || requestedMode === "test" || requestedMode === "run" ? requestedMode : undefined,
       Number(params.get("tab")));
   } catch (error) {
     stop();

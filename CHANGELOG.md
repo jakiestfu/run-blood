@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Embed a native `<blood-repl>` with `run-blood/repl`. The editor uses Shadow DOM and the runtime’s JavaScript options. Projects open paused by default.
+- Share file tabs, output and Run/Stop behavior across both editors. Built-in programs and Blood Web examples load precompiled Wasm until edited.
+- Reserve space while the homepage editor loads. Scroll file tabs horizontally or set `tab-overflow="wrap"`.
+- Use a shorter GitHub Pages workflow for site-only changes. Release both packages together to keep their peer ranges aligned.
+
 ## 0.7.0
 
 - Load local namespaces automatically. Calling `math.add` finds `math.blood` beside the entry file in the browser, Vite and Node builds with an absolute filename.

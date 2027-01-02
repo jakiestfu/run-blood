@@ -1,0 +1,43 @@
+name: Site only
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/site/**"]
+  pull_request:
+    branches: [main]
+    paths: ["apps/site/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      site_only: ${{ steps.diff.outputs.site_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Mixed changes already run the full workflow. Never deploy twice.
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git cat-file -e "$BASE^{commit}"
+          if git diff --quiet "$BASE" HEAD -- . ':(exclude)apps/site/**'; then
+            echo "site_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  site:
+    needs: scope
+    if: needs.scope.outputs.site_only == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      site_only: true

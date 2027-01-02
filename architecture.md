@@ -113,9 +113,10 @@ two archives from the installed package. It shares [input validation and diagnos
 with the browser. It returns bytes, a target and a content-derived filename.
 The build never executes a guest program. In the browser `data-wasi` sends a
 compiled command to `runWasm`. An island URL goes to `mount`. These skip both
-compiler downloads. The [homepage](apps/site/main.ts) compiles on **Run** unless you
-select **Use prebuilt Wasm**. That option loads the same examples compiled
-through [Vite imports](apps/site/main.ts).
+compiler downloads. The [homepage](apps/site/main.ts) and [REPL](apps/site/repl/main.ts)
+use precompiled Wasm for unchanged example programs and Blood Web apps.
+Editing the source, adding a file or changing the mode selects the browser
+compiler. Tests and the intentional type error always use the compiler.
 
 ## Mount lifecycle
 
@@ -154,14 +155,28 @@ because visitors can edit and run new programs.
 
 | Component | Blood Web handles | Browser integration |
 | --- | --- | --- |
-| [Homepage](apps/site/home.blood) | Example and file tabs, editor layout and build mode | [Source buffers, copy, REPL links and execution](apps/site/main.ts) |
+| [Homepage](apps/site/home.blood) | Example selection and Run control | [Source buffers, copy, REPL links and execution](apps/site/main.ts) |
 | [Guide](apps/site/components/navigation.blood) | Section links, current heading and mobile menu | [Measure scroll position and run examples](apps/site/docs/main.ts) |
-| [REPL](apps/site/repl/editor.blood) | Editor layout, tabs, file dialogs, mode, live toggle and progress display | [Project buffers, compilation, sharing and file access](apps/site/repl/main.ts), [shared code editor](apps/site/components/code.ts) and [browser events](apps/site/repl/browser.ts) |
+| [REPL](apps/site/repl/editor.blood) | Toolbar, file dialogs, mode and auto-run toggle | [Sharing, local files and imports](apps/site/repl/main.ts) |
 | [Search](apps/site/components/search.blood) | Query state, filtering and result links | [Mount on open](apps/site/components/search.ts) with the generated guide index, unmount on close |
 
-The REPL sends file metadata and progress through `editor.send()` and
-receives run and stop requests through `editor.on()`. Typing leaves file contents in the browser buffers until run-blood
-needs a project snapshot. A running example mounts in its own output element.
+Both pages consume the same [`<blood-repl>`](packages/run-blood/src/repl.ts)
+export as external sites. Its shadow root contains [file tabs](packages/run-blood/src/tabs.ts),
+an [editor](packages/run-blood/src/editor.ts) and the output panel. Site controls
+call `run()` and `stop()`. A standalone element supplies its own toolbar.
+The homepage reserves the compact panel’s height before the module loads.
+
+`repl.options` uses `MountOptions`, which extends `RunOptions`. For each run
+the element snapshots the entry and libraries, combines cancellation signals
+and delegates to `run`, `test`, `mount` or `runWasm`. The site passes a precompiled
+URL for unchanged example programs. A new run, edit or disconnect cancels
+active work. Each instance releases its own highlighting worker when removed.
+
+The site loads `auto.js` and `repl.js` from the same build. Both import `index.js`,
+so all editors on a page share the runtime’s compiler queue and cache.
+The shadow root isolates styles. Code executes with the host page’s origin.
+The optional hosted iframe uses the same component on the REPL page.
+Only the full site handles URL fragments, GitHub imports and sharing.
 
 ## Automatic incremental compilation
 

@@ -96,9 +96,11 @@ The Pages workflow records every run in its job summary.
 
 [The benchmark](../scripts/benchmark.ts) opens three fresh Chromium contexts
 per mode and serves the built files locally. It clicks **Run** twice, then
-reloads and clicks again. The default path must fetch both compiler archives
-on its first run. A reload reuses the stored program. With **Use prebuilt Wasm**
-selected, the page must fetch Wasm and skip both compiler archives.
+reloads and clicks again. With the example unchanged, the page fetches Wasm and
+skips both compiler archives. The browser compilation run removes the
+inline code’s indentation before each first click to exercise the edit
+path with the original file contents. It must fetch both compiler archives
+on the first run. A reload reuses the stored program.
 
 Boot includes navigation, page load and the first Blood Web mount. Cold and warm starts measure
 click to output on the first and second run. Reload measures navigation
@@ -378,15 +380,20 @@ The layout, mark, ink filters and typefaces come from the pinned
 The site build copies Anomaly's MIT notice and the OpenMono and Anton
 font licenses alongside the page. Keep those files with the site.
 
-Pull requests run the same tests and package checks with read-only permissions.
-Pushes to `main` also archive the runtime and deploy only the site directory. See the
+Changes confined to `apps/site/` use the [site workflow](../.github/workflows/site.yml).
+It calls the same Pages build with `site_only`. `pnpm test:site` builds the
+distributions, type-checks the workspace and runs [the site tests](../test/site.test.ts).
+Mixed changes use the full build, including runtime tests, benchmarks and package
+verification. Only that workflow produces npm archives. Pull requests run checks
+without deploying. Pushes to `main` deploy `dist/site/`. See the
 [workflow runs](https://github.com/jakiestfu/run-blood/actions/workflows/pages.yml).
 Capture the README hero at 840 × 750 CSS pixels and 2× resolution after
 the fonts load. Choose **Blood Web**, open `score.blood` at `draw`,
-select **Use prebuilt Wasm**, press **Run** and click **+5**.
+press **Run** and click **+5**.
 
-The homepage and REPL share an editor and syntax worker. **Run** compiles
-the inline Blood block or the example’s source file. File tabs preserve
+The homepage and REPL share file tabs, an editor, an output panel and a
+runner. Each editor owns its syntax worker. **Run** loads precompiled
+Wasm for unchanged programs and Blood Web examples. File tabs preserve
 the running output. Editing switches to browser compilation until the
 original code is restored. Keep `main.blood` and `score.blood` at the site
 root for the unchanged examples and copied HTML. After an edit the HTML
