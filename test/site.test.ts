@@ -251,9 +251,7 @@ test("highlighted guide code preserves every MDX example for copying and executi
 test("repl examples, editing, tests, sharing, HTML export and download", async t => {
   const page = await openPage(t, "dist/site/repl/index.html");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  const waitFor = async (part: string) => {
-    await page.waitForFunction(part => document.querySelector("blood-repl")!.shadowRoot!.querySelector("#output")?.textContent.includes(part), part);
-  };
+  const waitFor = (part: string) => page.locator("#output").filter({ hasText: part }).waitFor();
   await waitFor("Hello from Blood!");
   for (const [label, expected] of [
     ["Dice & JSON", "[2,2,1,1,5,1]"], ["Strings", "red + green + blue"],
@@ -278,7 +276,7 @@ test("repl examples, editing, tests, sharing, HTML export and download", async t
   await page.waitForSelector("#notice:text('Link copied')");
   const shared = await page.evaluate(() => navigator.clipboard.readText());
   assert.equal(page.url(), shared);
-  await page.reload();
+  await page.reload({ waitUntil: "commit" });
   await waitFor("Review this shared source");
   assert.equal(await page.isChecked("#live"), false);
   assert.equal(await page.inputValue("#source"), edited);
@@ -292,7 +290,7 @@ test("repl examples, editing, tests, sharing, HTML export and download", async t
 
 test("repl opens local files paused, selects diagnostic ranges, stops and reruns", async t => {
   const page = await openPage(t, "dist/site/repl/index.html");
-  await page.waitForFunction(() => document.querySelector("blood-repl")!.shadowRoot!.querySelector("#output")!.textContent.includes("Hello from Blood!"));
+  await page.locator("#output").filter({ hasText: "Hello from Blood!" }).waitFor();
   const source = 'namespace demo\n' + '// café 💧\n'.repeat(32) + 'pub fn main() -> i64 { "érr" }';
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.click("#open")]);
   await chooser.setFiles({ name: "demo.blood", mimeType: "text/plain", buffer: Buffer.from(source) });
@@ -316,7 +314,7 @@ test("repl opens local files paused, selects diagnostic ranges, stops and reruns
   });
   assert.equal(await page.locator(".output [role=status]").textContent(), "stopped");
   await page.click("#run");
-  await page.waitForFunction(() => document.querySelector("blood-repl")!.shadowRoot!.querySelector("#output")!.textContent === "42");
+  await page.locator("#output").filter({ hasText: /^42$/ }).waitFor();
   await page.setInputFiles("#file", { name: "large.blood", mimeType: "text/plain", buffer: Buffer.alloc(65537) });
   assert.match(await page.locator("#notice").innerText(), /64 KiB/);
   assert.equal(await page.inputValue("#source"), source.replace('"érr"', "42"));
