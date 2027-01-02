@@ -5,6 +5,8 @@
   --accent: #ff586d;
   --width: min(1100px, 92vw);
   --mono: OpenMono, monospace;
+  --header-fade: 30px;
+  --nav-height: 66px;
   scroll-padding-top: 92px;
 }
 * { box-sizing: border-box; }
@@ -12,15 +14,33 @@ body { margin: 0; background: #131214; color: #d4d1d7; font: 16px/1.7 system-ui,
 a { color: var(--accent); text-decoration: none; }
 a:hover, button:hover { color: white; }
 button { background: none; border: 0; color: inherit; font: inherit; padding: 0; cursor: pointer; }
-header { background: #181719; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2; }
+header { position: sticky; top: 0; z-index: 2; }
+/* Fade the stronger blur first so text comes into focus below the navigation. */
+header::before, header::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--header-fade));
+  z-index: -1;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+  mask-image: linear-gradient(black 62%, transparent);
+}
+header::after {
+  background: #131214ed;
+  backdrop-filter: blur(16px);
+  mask-image: linear-gradient(black calc(100% - 36px), transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  header::before, header::after { backdrop-filter: none; }
+}
 header nav, main { width: var(--width); margin: auto; }
-header nav { display: flex; align-items: center; height: 66px; gap: 28px; font-size: 14px; }
+header nav { display: flex; align-items: center; height: var(--nav-height); gap: 28px; font-size: 14px; }
 header img { display: block; width: clamp(102px, 18vw, 148px); }
 header a:first-child { margin-right: auto; }
 header a:not([aria-current]), aside a { color: #b8b4bf; }
 header a:hover, aside a:hover { color: white; }
 main { position: relative; display: grid; grid-template-columns: 235px minmax(0, 1fr); gap: 6%; align-items: start; }
-aside { position: sticky; top: 67px; padding: 48px 0; max-height: calc(100dvh - 67px); overflow: auto; }
+aside { position: sticky; top: var(--nav-height); padding: 48px 0; max-height: calc(100dvh - var(--nav-height)); overflow: auto; }
 aside #navigation button { display: none; }
 aside nav::before { content: "Documentation"; display: block; color: white; font-weight: 600; margin-bottom: 14px; }
 aside a { display: block; border-left: 1px solid var(--line); padding: 5px 14px; font-size: 14px; }
@@ -60,11 +80,12 @@ td:first-child { overflow-wrap: normal; }
   td:first-child { padding: 12px 0 4px; border: 0; font-weight: 600; }
 }
 @media (max-width: 800px) {
-  :root { scroll-padding-top: 108px; }
+  :root { --nav-height: 56px; --header-fade: 64px; scroll-padding-top: 116px; }
   body { font-size: 15px; }
   main { display: block; }
-  header nav { height: 56px; gap: min(3vw, 14px); font-size: 13px; }
-  aside { top: 57px; max-height: calc(100dvh - 57px); padding: 9px 0; background: #131214; border-bottom: 1px solid var(--line); }
+  header nav { gap: min(3vw, 14px); font-size: 13px; }
+  aside { z-index: 3; padding: 9px 0; }
+  aside:has([aria-expanded=true]) { background: #131214; }
   aside #navigation button { display: flex; width: 100%; justify-content: space-between; }
   aside #navigation button::after { content: "+"; color: var(--accent); }
   aside #navigation button[aria-expanded=true]::after { content: "−"; }
