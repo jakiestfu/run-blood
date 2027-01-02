@@ -498,7 +498,7 @@ test("REPL imports public GitHub sources and Gists paused, rejects other hosts a
     route.fulfill({ body: main, headers: { "Access-Control-Allow-Origin": "*" } }));
   await page.route("https://api.github.com/gists/abcdef1234", route =>
     route.fulfill({ json: { files: {
-      lib: { filename: "math.blood", content: math }, entry: { filename: "main.blood", content: main },
+      lib: { filename: "math.blood", content: math }, entry: { filename: "Main.BLOOD", content: main },
       other: { filename: "README.md", content: "Ignored" }
     } }, headers: { "Access-Control-Allow-Origin": "*" } }));
   await page.click("#github");
@@ -509,7 +509,8 @@ test("REPL imports public GitHub sources and Gists paused, rejects other hosts a
   assert.equal(await page.isChecked("#live"), false);
   await page.evaluate(() => { location.hash = "github=https://gist.github.com/demo/abcdef1234"; });
   await page.waitForSelector("#tabs button:text('math.blood')");
-  assert.equal(await page.textContent("#filename"), "main.blood");
+  assert.equal(await page.textContent("#filename"), "Main.BLOOD");
+  assert.equal(await page.textContent("#tabs [data-entry]"), "Main.BLOOD");
   assert.equal(await page.isChecked("#live"), false);
   await page.click("#run");
   await page.waitForSelector("#output:text('42')");

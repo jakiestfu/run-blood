@@ -1,6 +1,6 @@
 import { parseProps } from "./component.js";
 import { progressText, showError, showTests } from "./display.js";
-import { isWebApp } from "./entry.js";
+import { isBloodFile, isWebApp } from "./entry.js";
 import type { BloodPhase, BloodRuntime } from "./index.js";
 import { fetchSource } from "./source.js";
 
@@ -101,7 +101,7 @@ export function createScanner(runtime: BloodRuntime, expectMore: () => void,
         if (missing !== undefined && !library) {
           throw Error(`Missing Blood library: ${missing}`);
         }
-        const source = url && (compiled || mount && /\.blood$/i.test(url.pathname)) ? url
+        const source = url && (compiled || mount && isBloodFile(url.pathname)) ? url
           : url ? await fetchSource(url, filename) : tag.text;
         if (mount || json !== null || source instanceof URL || (!textOnly && isWebApp(source))) {
           web = true;

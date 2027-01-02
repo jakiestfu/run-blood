@@ -1,5 +1,6 @@
 import type { BloodIsland, BloodRuntime } from "./index.js";
 import { abortable } from "./compiler.js";
+import { isBloodFile } from "./entry.js";
 import { fetchSource } from "./source.js";
 
 function container(target: string | HTMLElement) {
@@ -76,7 +77,7 @@ export function createMounts(
         if (options.load === "visible") await visible(root, signal);
         signal.throwIfAborted();
         const settings = { baseURL: source instanceof URL ? source : undefined, ...options, signal };
-        const program = source instanceof URL && /\.blood$/i.test(source.pathname)
+        const program = source instanceof URL && isBloodFile(source.pathname)
           ? fetchSource(source, settings.filename ?? source.href, signal) : source;
         const [web, input] = await Promise.all([loadWeb(), program]);
         signal.throwIfAborted();

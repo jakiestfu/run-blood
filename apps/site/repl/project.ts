@@ -1,13 +1,9 @@
-import { isWebApp } from "../../../packages/run-blood/src/entry.js";
+import { isBloodFile } from "../../../packages/run-blood/src/entry.js";
 
 export type FileSource = [name: string, text: string];
 
-export function validName(name: string) {
+function validName(name: string) {
   return /^[\p{L}\p{N} _.-]{1,200}\.blood$/iu.test(name);
-}
-
-export function detectMode([name, text]: FileSource) {
-  return /(?:^|[._-])tests?\.blood$/i.test(name) ? "test" : isWebApp(text) ? "web" : "run";
 }
 
 export function checkFiles(files: FileSource[], drafts = false) {
@@ -74,7 +70,7 @@ export async function githubFiles(link: string): Promise<FileSource[]> {
     if (data.truncated) throw Error("This Gist is too large to open.");
     const files: FileSource[] = [];
     for (const file of Object.values<{filename: string; content: string; truncated: boolean}>(data.files)) {
-      if (!/\.blood$/i.test(file.filename)) continue;
+      if (!isBloodFile(file.filename)) continue;
       if (file.truncated || typeof file.content !== "string") throw Error("Incomplete Blood file in Gist.");
       files.push([file.filename, file.content]);
     }

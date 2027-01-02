@@ -1,6 +1,6 @@
 import { pageIsland } from "../components/page.ts";
-import { isWebApp } from "../../../packages/run-blood/src/entry.js";
-import { checkFiles, chooseEntry, detectMode, githubFiles, sharedFiles, type FileSource } from "./project.ts";
+import { detectMode, isBloodFile, isWebApp } from "../../../packages/run-blood/src/entry.js";
+import { checkFiles, chooseEntry, githubFiles, sharedFiles, type FileSource } from "./project.ts";
 import score from "../../../examples/web/score.blood?raw";
 import scoreProgram from "../../../examples/web/score.blood";
 
@@ -71,7 +71,7 @@ function stop(status = "stopped") {
 function originalExample() {
   const id = repl.example;
   return id && files.length === 1 && exampleSource(id) === files[0][1] &&
-    mode.value === detectMode([id + ".blood", files[0][1]]) ? id : "";
+    mode.value === detectMode(id + ".blood", files[0][1]) ? id : "";
 }
 
 function run() {
@@ -107,7 +107,7 @@ repl.addEventListener("blood:example", () => {
   if (live().checked) void run();
 });
 
-function review(project: FileSource[], label: string, selectedMode = detectMode(project[0]), index = 0) {
+function review(project: FileSource[], label: string, selectedMode = detectMode(...project[0]), index = 0) {
   files = project;
   projectChanged(files[index] ? index : 0, { mode: selectedMode, live: false });
   const origin = label === "Local file" ? "local file" : label === "GitHub" ? "GitHub import" : "shared source";
@@ -144,7 +144,7 @@ fileDialog.onclick = event => {
   if (!confirm("Delete " + files[index][0] + " from the project?")) return;
   files.splice(index, 1);
   fileDialog.close();
-  projectChanged(0, { mode: index ? mode.value : detectMode(files[0]) });
+  projectChanged(0, { mode: index ? mode.value : detectMode(...files[0]) });
 };
 fileDialog.onsubmit = event => {
   event.preventDefault();
@@ -157,7 +157,7 @@ fileDialog.onsubmit = event => {
     return;
   }
   const project = files.slice();
-  const name = /\.blood$/i.test(value) ? value : value + ".blood";
+  const name = isBloodFile(value) ? value : value + ".blood";
   const index = action === "edit" ? selected() : files.length;
   project[index] = [name, files[index]?.[1] ?? ""];
   try { checkFiles(project, true); }
@@ -166,7 +166,7 @@ fileDialog.onsubmit = event => {
   if (entry) project.unshift(...project.splice(index, 1));
   files = project;
   fileDialog.close();
-  projectChanged(entry ? 0 : index, { mode: entry ? detectMode(files[0]) : mode.value });
+  projectChanged(entry ? 0 : index, { mode: entry ? detectMode(...files[0]) : mode.value });
   repl.focus();
 };
 

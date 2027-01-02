@@ -1,5 +1,5 @@
 import { mount, run, runWasm, test, type BloodError, type BloodIsland, type MountOptions, type TestReport } from "./index.js";
-import { isWebApp } from "./entry.js";
+import { detectMode, isBloodFile } from "./entry.js";
 import { progressText, showError, showTests } from "./display.js";
 import { connectDivider, Editor } from "./editor.js";
 import { scrollTabs } from "./tabs.js";
@@ -72,7 +72,10 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
     private get tabs() { return this.root.querySelector<HTMLElement>("#tabs")!; }
     private get output() { return this.root.querySelector<HTMLElement>("#output")!; }
     private get button() { return this.root.querySelector("button")!; }
-    private get entry() { return Object.keys(this.project).find(name => name.endsWith(".blood")) ?? Object.keys(this.project)[0]; }
+    private get entry() {
+      const names = Object.keys(this.project);
+      return names.find(isBloodFile) ?? names[0];
+    }
     private resize = new ResizeObserver(() => this.layout());
 
     constructor() {
@@ -158,8 +161,7 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
     get mode(): Mode {
       const mode = this.getAttribute("mode");
       if (mode === "web" || mode === "test" || mode === "run") return mode;
-      if (/(?:^|[._-])tests?\.blood$/i.test(this.entry)) return "test";
-      return isWebApp(this.source) ? "web" : "run";
+      return detectMode(this.entry, this.source);
     }
     set mode(value: Mode) {
       if (value !== this.getAttribute("mode")) this.setAttribute("mode", value);
@@ -199,9 +201,8 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
       const names = Object.keys(value);
       if (!names.length || names.some(name => !name || typeof value[name] !== "string")) throw TypeError("Expected named source files.");
       // Updating an HTML companion tab must not tear down a running Blood Web app.
-      const previewOnly = this.entry.endsWith(".blood") && Object.keys(this.project).length === names.length &&
+      const previewOnly = names.find(isBloodFile) === this.entry && Object.keys(this.project).length === names.length &&
         names.every(name => Object.hasOwn(this.project, name) && (name.endsWith(".html") || value[name] === this.project[name])) &&
-        names.find(name => name.endsWith(".blood")) === this.entry &&
         names.some(name => name.endsWith(".html") && value[name] !== this.project[name]);
       this.examplePicker.value = "";
       this.project = { ...value };
@@ -223,7 +224,7 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
       this.tabScroll?.disconnect();
       const names = Object.keys(this.project);
       const entry = this.entry;
-      const multiple = names.filter(n => n.endsWith(".blood")).length > 1;
+      const multiple = names.filter(isBloodFile).length > 1;
       this.tabs.replaceChildren(...names.map(name => {
         const tab = document.createElement("button");
         tab.textContent = name;
