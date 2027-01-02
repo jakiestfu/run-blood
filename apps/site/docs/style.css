@@ -5,7 +5,7 @@
   --accent: #ff586d;
   --width: min(1100px, 92vw);
   --mono: OpenMono, monospace;
-  --header-fade: 30px;
+  --blur-extent: 30px;
   --nav-height: 66px;
   scroll-padding-top: 92px;
 }
@@ -19,19 +19,25 @@ header { position: sticky; top: 0; z-index: 2; }
 header::before, header::after {
   content: "";
   position: absolute;
-  inset: 0 0 calc(-1 * var(--header-fade));
+  inset: 0 0 calc(-1 * var(--blur-extent));
   z-index: -1;
   pointer-events: none;
-  backdrop-filter: blur(4px);
-  mask-image: linear-gradient(black 62%, transparent);
+  backdrop-filter: blur(5px);
+  mask-image: linear-gradient(black calc(100% - 24px), transparent);
 }
 header::after {
-  background: linear-gradient(#131214 calc(100% - 30px), transparent);
-  backdrop-filter: blur(16px);
-  mask-image: linear-gradient(black calc(100% - 30px), transparent);
+  backdrop-filter: blur(20px);
+  mask-image: linear-gradient(black calc(100% - 48px), transparent calc(100% - 10px));
+}
+/* Keep labels legible when the browser skips backdrop compositing. */
+header a, aside button span, aside button::after {
+  background: #131214;
+  border-radius: .5em;
+  box-shadow: 0 0 14px 8px #131214;
 }
 @media (prefers-reduced-transparency: reduce) {
-  header::before, header::after { backdrop-filter: none; }
+  header::before, header::after { content: none; }
+  header, aside { background: #131214; }
 }
 header nav, main { width: var(--width); margin: auto; }
 header nav { display: flex; align-items: center; height: var(--nav-height); gap: 28px; font-size: 14px; }
@@ -80,7 +86,7 @@ td:first-child { overflow-wrap: normal; }
   td:first-child { padding: 12px 0 4px; border: 0; font-weight: 600; }
 }
 @media (max-width: 800px) {
-  :root { --nav-height: 56px; --header-fade: 64px; scroll-padding-top: 116px; }
+  :root { --nav-height: 56px; --blur-extent: 64px; scroll-padding-top: 116px; }
   body { font-size: 15px; }
   main { display: block; }
   header nav { gap: min(3vw, 14px); font-size: 13px; }

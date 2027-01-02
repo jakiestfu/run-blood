@@ -29,7 +29,7 @@ pub fn draw(s: State, mut v: web.View<Msg>) {
     v.tag("button") { v =>
         v.aria(.Expanded(s.expanded))
         v.on_click(.Toggle)
-        v.text("On this page")
+        v.tag("span") { v => v.text("On this page") }
     }
     v.nav(label: "On this page") { v =>
         for item in s.sections {
