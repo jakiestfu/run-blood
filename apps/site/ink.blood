@@ -1,0 +1,61 @@
+namespace bl_app
+
+// Vite supplies the ink simulation and GPU draw routine from Blood's own hero.
+@derive(Default, web.Wire)
+pub struct Props {}
+
+pub struct HeroState {
+    pub ink: HeroInkField
+    pub w: f32 = 0.0
+    pub h: f32 = 0.0
+    pub dpr: f32 = 1.0
+    pub time: f32 = 0.0
+    pub stir: f32 = 0.0
+    pub reduced: bool = false
+    pub gpu_init: bool = false
+    pub drop_x: f32 = 0.0
+    pub drop_y: f32 = 0.0
+}
+
+pub fn hero_drop_at(s: HeroState) -> (f32, f32) { (s.drop_x, s.drop_y) }
+pub fn hero_emerge(_t: f32) -> f32 { 1.0 }
+
+@derive(std.Json)
+pub struct Frame { pub w: f32, pub h: f32, pub dpr: f32, pub time: f32, pub x: f32, pub y: f32, pub press: bool }
+pub enum Msg { Paint(str) }
+
+pub fn init(move _p: Props) -> HeroState { HeroState { ink: hero_ink_new() } }
+
+pub fn on(mut s: HeroState, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match move msg {
+        .Paint(json) => {
+            let f = std.json.decode<Frame>(json) ?? return
+            let dt = std.f32.min(0.05, f.time - s.time)
+            s.time = f.time
+            s.w = f.w
+            s.h = f.h
+            s.dpr = f.dpr
+            if f.press {
+                hero_ink_emit(mut s.ink, f.x, f.y, 1.45, HERO_INK_HERO_KICK, f.time)
+            } else {
+                s.drop_x = f.x
+                s.drop_y = f.y
+            }
+            hero_ink_stir(mut s.ink, dt, f.w, f.h, f.time)
+            let g = web.GpuBuffer.new()
+            hero_draw_gpu(mut s, mut g)
+            let bytes = g.to_vec()
+            cmds.gpu("canvas", move bytes)
+        }
+    }
+}
+
+fn listen(_s: HeroState, mut sub: web.Subs<Msg>) {
+    sub.broadcast("js:frame") { move json => .Paint(move json) }
+}
+
+pub fn draw(_s: HeroState, mut v: web.View<Msg>) { v.tag("canvas") { _v => } }
+
+pub fn app() -> web.App<HeroState, Msg, Props> {
+    web.App.from("ink", init, draw, on).listen(listen)
+}

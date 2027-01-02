@@ -2,7 +2,7 @@
 
 ## 0.8.1
 
-- Give the REPL a single resize handle, remove the editor’s red focus stripe and align Run with the toolbar edge.
+- Give the REPL a single resize handle, remove the editor’s red focus stripe and give Run equal spacing in compact and embedded toolbars.
 
 ## 0.8.0
 

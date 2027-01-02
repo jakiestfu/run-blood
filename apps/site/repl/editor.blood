@@ -137,15 +137,15 @@ fn listen(_s: State, mut sub: web.Subs<Msg>) {
 }
 
 pub fn draw(s: State, mut v: web.View<Msg>) {
-    v.header(class: "flex flex-wrap items-center gap-3 border-b border-line bg-panel pl-3 sm:pl-5 lg:gap-5") { v =>
+    v.header(class: "flex flex-wrap items-center gap-3 border-b border-line bg-panel px-3 sm:px-5 lg:gap-5") { v =>
         v.h1(class: "full-only sm:mr-1") { v =>
             v.link("../") { v =>
                 v.cls("img", "w-28 sm:w-34") { v => v.attr("src", "../run-blood.svg"); v.attr("alt", "Run Blood") }
             }
         }
         controls(s.project, mut v)
-        v.div(class: "ml-auto flex items-center self-stretch gap-3") { v =>
-            v.cls("button", "full-only my-3 rounded-md border border-line px-3 py-2 hover:bg-white/5") { v =>
+        v.div(class: "ml-auto flex items-center gap-3 py-3") { v =>
+            v.cls("button", "full-only rounded-md border border-line px-3 py-2 hover:bg-white/5") { v =>
                 v.attr("id", "share"); v.text("Share")
             }
             v.cls("button", "run-button") { v =>

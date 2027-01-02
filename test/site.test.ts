@@ -10,7 +10,7 @@ test("homepage runs unedited examples without downloading the compiler and links
   assert.ok(await page.locator("#run").evaluate(button => {
     const bar = button.parentElement!.getBoundingClientRect();
     const run = button.getBoundingClientRect();
-    return run.right === bar.right && run.height === bar.height;
+    return run.top - bar.top === 8 && bar.bottom - run.bottom === 8 && bar.right - run.right === 8;
   }));
   assert.equal(await page.locator("#prebuilt").count(), 0);
   assert.equal(await page.locator("footer .credit").innerText(), "Built with run-blood");
@@ -50,6 +50,20 @@ test("homepage runs unedited examples without downloading the compiler and links
   assert.match(component, /^\/dist\/site\/assets\/blood-[a-f0-9]+\.wasm$/);
   assert.equal(programs.length, 3);
   assert.ok(programs.every(path => path.endsWith(".wasm")));
+});
+
+test("the homepage loads Blood's ink effect only on background presses with motion enabled", async t => {
+  const page = await openPage(t, "dist/site/index.html");
+  await page.waitForSelector("#home[data-ready]");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.mouse.click(20, 20);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.click("#source");
+  assert.equal(await page.locator("#ink canvas").count(), 0);
+  await page.mouse.click(20, 20);
+  await page.waitForSelector("#ink canvas");
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+    .some(resource => resource.name.endsWith(".gz"))), false);
 });
 
 test("homepage file tabs show real editable source and copy only the active file", async t => {
@@ -418,7 +432,6 @@ test("repl fills the viewport and resizes both pane layouts", async t => {
     const stacked = width < 768;
     await page.waitForSelector('[aria-orientation="' + (stacked ? "horizontal" : "vertical") + '"]');
     assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]), [width, height]);
-    assert.equal(await page.locator("#run").evaluate(b => b.getBoundingClientRect().right), width);
     await page.focus("#source");
     assert.equal(await page.locator(".editor").evaluate(el => getComputedStyle(el).boxShadow), "none");
     await divider.hover();
@@ -722,7 +735,12 @@ test("blood-repl accepts a plain example map or labeled programs without executi
   await picker.selectOption("Score bonus");
   assert.match(await page.inputValue("#source"), /20/);
   assert.equal(await page.evaluate(() => document.querySelector("blood-repl")!.example), "Score bonus");
-  assert.ok(await page.locator("blood-repl header").evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.ok(await page.locator("blood-repl header").evaluate(el => {
+    const bar = el.getBoundingClientRect();
+    const run = el.querySelector("button")!.getBoundingClientRect();
+    return el.scrollWidth <= el.clientWidth && run.top - bar.top === 10 &&
+      bar.bottom - run.bottom === 10 && bar.right - run.right === 10;
+  }));
   await page.evaluate(() => {
     const el = document.querySelector("blood-repl")!;
     el.examples = {

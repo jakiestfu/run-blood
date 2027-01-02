@@ -15,7 +15,7 @@ const score = "../../examples/web/score.blood";
 const text = (path: string) => readFile(path, "utf8");
 
 async function assets() {
-  await extractSource(cache, ["site/builder/main.blood", "site/public/favicon.svg",
+  await extractSource(cache, ["site/builder/main.blood", "site/app/ex_hero_ink.blood", "site/public/favicon.svg",
     "editors/textmate/blood.tmLanguage.json", ...files.map(file => fonts + file)]);
   await rm(publicDir, { recursive: true, force: true });
   await mkdir(publicDir, { recursive: true });
@@ -46,6 +46,13 @@ export default defineConfig(async ({ isPreview, command }) => {
   const filters = builder.match(/^priv const SITE_INK_SVG: str = (.+)$/m);
   if (!filters) throw Error("Upstream ink filters missing");
   const ink = JSON.parse(filters[1]);
+  // Keep Blood's ink simulation, shader and draw routine. Skip the measurements
+  // for the rest of its masthead and use our pinned Blood Web GPU API.
+  const field = (await text(cache + "/site/app/ex_hero_ink.blood"))
+    .replace(/pub fn hero_measure_apply[\s\S]*?(?=pub fn hero_draw_gpu)/, "")
+    .replace(/web\.GpuBuf\b/, "web.GpuBuffer")
+    .replace("view_of(), true, true)", "view_of(), web.TextureOptions { repeat: true })")
+    .replace("view_of(), true, false)", "view_of())");
   const navigation = { sections: sections.map(({ id, title, level }) => ({ id, title, level })) };
   function page(html: string) {
     return html.replace("<!-- INK_FILTERS -->", () => ink)
@@ -56,10 +63,14 @@ export default defineConfig(async ({ isPreview, command }) => {
   }
   return {
     base: "./", publicDir, build,
+    resolve: { alias: { "blood-web/gpu": webRoot + "/js/blood-gpu.js" } },
     plugins: [
       // Fill page props before run-blood/vite reads the source tags.
       { name: "site-html", enforce: "pre",
-        transform(html: string, id: string) { if (command === "build" && id.endsWith(".html")) return page(html); },
+        transform(source: string, id: string) {
+          if (id.endsWith("/ink.blood")) return source.replace("namespace bl_app", () => field);
+          if (command === "build" && id.endsWith(".html")) return page(source);
+        },
         transformIndexHtml: command === "serve" ? { order: "pre", handler: page } : undefined
       },
       blood({ compiler: true }), tailwind()

@@ -44,7 +44,8 @@ blood-repl { display: block; flex: 1; min-height: 0; --editor-font: var(--font-m
 .embedded .full-only { display: none; }
 .embedded .controls { @apply order-first w-auto border-0 pl-0; }
 .embedded #expand { display: block; }
-.embedded .controls, .embedded footer { @apply py-2; }
+.embedded header { padding-right: 8px; }
+.embedded header > *, .embedded footer { @apply py-2; }
 @media (width < 48rem) {
   header { row-gap: 0; }
   .controls { padding-top: 0; }

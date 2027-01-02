@@ -120,3 +120,14 @@ home.parentElement!.onkeydown = event => {
   if (event.key === "Escape" && repl.running) repl.stop();
 };
 home.dataset.ready = "";
+
+window.addEventListener("pointerdown", async event => {
+  if (event.button || (event.target as Element).closest(".example, a, button, dialog") ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  try {
+    const { splash } = await import("./background.ts");
+    splash(event.clientX, event.clientY);
+  } catch (error) {
+    console.warn("Could not load the ink background", error);
+  }
+});

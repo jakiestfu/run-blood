@@ -1,7 +1,7 @@
 .run-button {
   background: #dc1f3a;
   border: none;
-  align-self: stretch;
+  border-radius: 5px;
   color: #fff;
   min-width: 5.25em;
   min-height: 36px;
