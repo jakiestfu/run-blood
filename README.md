@@ -170,7 +170,7 @@ releases and Blood Web revisions. The two projects are versioned independently.
 - [x] Persistent Wasm and LLVM object caches, including on browsers without JSPI
 - [x] TypeScript API for compilation, checking, diagnostics, cancellation, testing and editable projects
 - [x] [REPL and embeds](https://jakiestfu.github.io/run-blood/docs/#repl-and-embeds) with file tabs, diagnostic jumps, shareable URLs and HTML export
-- [x] Native [`<blood-repl>`](https://jakiestfu.github.io/run-blood/docs/#embed-the-editor) with scoped styles and shared JavaScript options
+- [x] Native [`<blood-repl>`](https://jakiestfu.github.io/run-blood/docs/#embed-the-editor) with scoped styles, an [example picker](https://jakiestfu.github.io/run-blood/docs/#example-dropdown) and shared JavaScript options
 - [x] Local files, public GitHub files and Gists opened for review
 - [x] [Shiki highlighting](docs/highlighting.md), [VS Code extension](packages/vscode/) and an external formatter interface
 

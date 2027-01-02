@@ -7,11 +7,22 @@ import controls from "./controls.css";
 import styles from "./repl.css";
 
 type Mode = "run" | "test" | "web";
+export type BloodExamples = Record<string, string | {
+  source: string;
+  label?: string;
+  filename?: string;
+  mode?: Mode;
+}>;
 type Result = string | TestReport | BloodIsland;
 
 /** A local editor. The first Blood file runs, independently of the visible tab. */
 export interface BloodRepl extends HTMLElement {
   options: MountOptions;
+  examples: BloodExamples;
+  /** Selected example key, or an empty string for a custom project. */
+  example: string;
+  /** Hosts with external controls can place the same picker in their own toolbar. */
+  readonly examplePicker: HTMLSelectElement;
   source: string;
   files: Record<string, string>;
   activeFile: string;
@@ -29,7 +40,8 @@ declare global {
 
 const template = `<style>${styles}${controls}</style>
 <header>
-  <select class="repl-select" aria-label="Mode"><option value="run">Program</option><option value="web">Web</option><option value="test">Tests</option></select>
+  <select class="repl-select" id="example" aria-label="Example" hidden></select>
+  <select class="repl-select" id="mode" aria-label="Mode"><option value="run">Program</option><option value="web">Web</option><option value="test">Tests</option></select>
   <button class="run-button" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
 </header>
 <div class="workspace">
@@ -46,8 +58,10 @@ const template = `<style>${styles}${controls}</style>
 
 if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) {
   customElements.define("blood-repl", class extends HTMLElement implements BloodRepl {
-    static observedAttributes = ["source", "files", "filename", "mode", "layout", "readonly", "autorun"];
+    static observedAttributes = ["examples", "source", "files", "filename", "mode", "layout", "readonly", "autorun"];
     declare options: MountOptions;
+    readonly examplePicker: HTMLSelectElement;
+    private presets: BloodExamples = {};
     private project: Record<string, string> = { "main.blood": "namespace demo\npub fn main() -> i64 { 6 * 7 }" };
     private selected = "main.blood";
     private controller?: AbortController;
@@ -65,6 +79,8 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
       super();
       this.options ??= {};
       this.root.innerHTML = template;
+      this.examplePicker = this.root.querySelector<HTMLSelectElement>("#example")!;
+      this.examplePicker.onchange = () => { this.example = this.examplePicker.value; };
       this.editor = new Editor(this.root.querySelector("#code")!);
       this.editor.input.oninput = () => {
         this.project[this.selected] = this.editor.input.value;
@@ -72,7 +88,7 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
         this.emit("blood:edit", this.selected);
       };
       this.button.onclick = () => this.running ? this.stop() : this.start();
-      this.root.querySelector("select")!.onchange = event => {
+      this.root.querySelector<HTMLSelectElement>("#mode")!.onchange = event => {
         this.mode = (event.target as HTMLSelectElement).value as Mode;
       };
       this.addEventListener("keydown", event => {
@@ -100,7 +116,7 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
 
     connectedCallback() {
       // Replay values assigned by a host before customElements.define().
-      for (const key of ["source", "files", "activeFile", "mode", "tabOverflow"] as const) {
+      for (const key of ["examples", "example", "source", "files", "activeFile", "mode", "tabOverflow"] as const) {
         if (!Object.hasOwn(this, key)) continue;
         const value = this[key];
         Reflect.deleteProperty(this, key);
@@ -119,7 +135,8 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
       this.stop();
     }
     attributeChangedCallback(name: string) {
-      if (name === "source") this.source = this.getAttribute(name) ?? "";
+      if (name === "examples") this.examples = JSON.parse(this.getAttribute(name) ?? "{}");
+      else if (name === "source") this.source = this.getAttribute(name) ?? "";
       else if (name === "files" && this.hasAttribute("files")) this.files = JSON.parse(this.getAttribute("files")!);
       else if (name === "filename" && Object.keys(this.project).length === 1) this.source = this.source;
       else if (name === "layout") this.layout();
@@ -147,6 +164,34 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
     set mode(value: Mode) {
       if (value !== this.getAttribute("mode")) this.setAttribute("mode", value);
     }
+    get examples() { return this.presets; }
+    set examples(value: BloodExamples) {
+      const entries = Object.entries(value);
+      const options = entries.map(([key, item]) => {
+        if (!key || typeof (typeof item === "string" ? item : item?.source) !== "string") {
+          throw TypeError("Expected named examples with Blood source.");
+        }
+        return new Option(typeof item === "string" ? key : item.label ?? key, key);
+      });
+      const custom = new Option("Custom project", "");
+      custom.disabled = custom.hidden = true;
+      this.presets = { ...value };
+      this.examplePicker.replaceChildren(custom, ...options);
+      this.examplePicker.hidden = !options.length;
+      if (options.length) this.example = options[0].value;
+    }
+    get example() { return this.examplePicker.value; }
+    set example(key: string) {
+      if (!Object.hasOwn(this.presets, key)) throw RangeError("Unknown example: " + key);
+      const value = this.presets[key];
+      const item = typeof value === "string" ? { source: value } : value;
+      if (item.mode) this.mode = item.mode;
+      else this.removeAttribute("mode");
+      this.files = { [item.filename || this.getAttribute("filename") || "main.blood"]: item.source };
+      this.examplePicker.value = key;
+      this.emit("blood:example", key);
+    }
+
     get source() { return this.project[this.entry]; }
     set source(text: string) { this.files = { [this.getAttribute("filename") || "main.blood"]: text }; }
     get files() { return { ...this.project }; }
@@ -158,6 +203,7 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
         names.every(name => Object.hasOwn(this.project, name) && (name.endsWith(".html") || value[name] === this.project[name])) &&
         names.find(name => name.endsWith(".blood")) === this.entry &&
         names.some(name => name.endsWith(".html") && value[name] !== this.project[name]);
+      this.examplePicker.value = "";
       this.project = { ...value };
       this.selected = names[0];
       this.renderTabs();
@@ -218,7 +264,7 @@ if (typeof customElements !== "undefined" && !customElements.get("blood-repl")) 
     }
     private changed() {
       if (!this.isConnected) return;
-      this.root.querySelector("select")!.value = this.mode;
+      this.root.querySelector<HTMLSelectElement>("#mode")!.value = this.mode;
       const auto = this.hasAttribute("autorun");
       this.stop(auto ? "waiting…" : "ready");
       if (auto) this.timer = window.setTimeout(() => this.start(), 450);

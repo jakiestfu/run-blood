@@ -3,6 +3,7 @@
 ## 0.8.0
 
 - Embed a native `<blood-repl>` with `run-blood/repl`. The editor uses Shadow DOM and the runtime’s JavaScript options. Projects open paused by default.
+- Pass a label-to-source map to `repl.examples` to add an example picker. The full REPL uses the same control.
 - Share file tabs, output and Run/Stop behavior across both editors. Built-in programs and Blood Web examples load precompiled Wasm until edited.
 - Reserve space while the homepage editor loads. Scroll file tabs horizontally or set `tab-overflow="wrap"`.
 - Use a shorter GitHub Pages workflow for site-only changes. Release both packages together to keep their peer ranges aligned.

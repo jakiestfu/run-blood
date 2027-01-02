@@ -691,3 +691,43 @@ test("REPL header borders, select chevrons and component export work at desktop 
   assert.equal(await page.locator("#output").innerText(), "");
   assert.equal(await page.locator("iframe").count(), 0);
 });
+
+test("blood-repl accepts a plain example map or labeled programs without executing on selection", async t => {
+  const page = await openPage(t, "empty.html");
+  await page.setViewportSize({ width: 320, height: 660 });
+  await page.evaluate(async () => {
+    const el = document.createElement("blood-repl");
+    el.examples = {
+      "Hello, Blood": "namespace hello\npub fn main() -> i64 { 42 }",
+      "Score bonus": "namespace score\npub fn main() -> i64 { 20 }"
+    };
+    document.body.append(el);
+    await import("/dist/repl.js");
+  });
+  const picker = page.getByRole("combobox", { name: "Example" });
+  assert.equal(await picker.inputValue(), "Hello, Blood");
+  assert.match(await page.inputValue("#source"), /42/);
+  await picker.selectOption("Score bonus");
+  assert.match(await page.inputValue("#source"), /20/);
+  assert.equal(await page.evaluate(() => document.querySelector("blood-repl")!.example), "Score bonus");
+  assert.ok(await page.locator("blood-repl header").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.evaluate(() => {
+    const el = document.querySelector("blood-repl")!;
+    el.examples = {
+      hello: "namespace hello\npub fn main() -> i64 { 42 }",
+      checks: { label: "Unit checks", filename: "suite.blood", mode: "test", source: 'namespace checks\ntest "pass" { assert true }' }
+    };
+    el.example = "checks";
+  });
+  assert.equal(await picker.inputValue(), "checks");
+  assert.equal(await page.locator("#filename").innerText(), "suite.blood");
+  assert.equal(await page.locator("#mode").inputValue(), "test");
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource").some(r => r.name.endsWith(".gz"))), false);
+  await page.getByRole("button", { name: "Run" }).click();
+  await page.locator("#output:text('1 passed')").waitFor();
+  await picker.selectOption("hello");
+  assert.equal(await page.locator("#output").textContent(), "");
+  assert.equal(await page.locator("#mode").inputValue(), "run");
+  await page.evaluate(() => { document.querySelector("blood-repl")!.examples = {}; });
+  assert.equal(await picker.isVisible(), false);
+});

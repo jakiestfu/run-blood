@@ -133,10 +133,16 @@ header {
   background: #1c1b1e;
   border-bottom: 1px solid #353438;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
   padding-inline: var(--inset, 14px);
 }
 .workspace { display: grid; grid-template-columns: minmax(0,var(--split)) 7px minmax(0,1fr); height: calc(100% - 56px); }
+header #example { min-width: 0; max-width: 50%; }
+header .run-button { margin-left: auto; flex: none; }
+header #mode { flex: none; }
+@media (width < 420px) {
+  header { padding-inline: 10px; gap: 6px; }
+}
 :host([controls=external]) header { display: none; }
 :host([controls=external]) .workspace { height: 100%; }
 section { display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; }

@@ -25,7 +25,18 @@ function change(input: HTMLSelectElement, value: string) {
 }
 await customElements.whenDefined("blood-repl");
 const repl = document.querySelector("blood-repl")!;
-const example = document.querySelector<HTMLSelectElement>("#example")!;
+repl.examples = {
+  hello: { label: "Hello Blood", source: exampleSource("hello") },
+  counter: { label: "Web counter", source: COUNTER_SOURCE, filename: "counter.blood" },
+  score: { label: "Web score", source: score, filename: "score.blood" },
+  dice: { label: "Dice & JSON", source: exampleSource("dice") },
+  collections: { label: "JSON & collections", source: exampleSource("collections") },
+  strings: { label: "Strings", source: exampleSource("strings") },
+  calendar: { label: "Leap years", source: exampleSource("calendar") },
+  tests: { label: "Unit tests", source: exampleSource("tests"), mode: "test" },
+  error: { label: "Type error", source: exampleSource("error") }
+};
+document.querySelector("#examples")!.append(repl.examplePicker);
 const mode = document.querySelector<HTMLSelectElement>("#mode")!;
 const live = () => document.querySelector<HTMLInputElement>("#live")!;
 const notice = document.querySelector("#notice")!;
@@ -59,7 +70,7 @@ function stop(status = "stopped") {
 }
 
 function originalExample() {
-  const id = example.value;
+  const id = repl.example;
   return id && files.length === 1 && exampleSource(id) === files[0][1] &&
     mode.value === detectMode([id + ".blood", files[0][1]]) ? id : "";
 }
@@ -81,28 +92,25 @@ function changed() {
   if (live().checked) timer = window.setTimeout(run, 450);
 }
 
-function projectChanged(tab: number, options: { mode?: string; label?: string; live?: boolean } = {}) {
-  const label = options.label ?? (example.value ? "" : example.selectedOptions[0].text);
+function projectChanged(tab: number, options: { mode?: string; live?: boolean } = {}) {
   editor.send("project", {
-    names: files.map(([name]) => name), tab, example: label ? "" : example.value,
-    label, mode: options.mode ?? mode.value, live: options.live ?? live().checked
+    names: files.map(([name]) => name), tab, mode: options.mode ?? mode.value, live: options.live ?? live().checked
   });
   repl.files = Object.fromEntries(files);
   repl.activeFile = files[tab][0];
   changed();
 }
 
-function loadExample() {
-  const id = example.value;
-  files = [[id === "counter" || id === "score" ? id + ".blood" : "main.blood", exampleSource(id)]];
-  repl.files = Object.fromEntries(files);
+repl.addEventListener("blood:example", () => {
+  files = Object.entries(repl.files);
+  editor.send("project", { names: Object.keys(repl.files), tab: 0, mode: repl.mode, live: live().checked });
   changed();
   if (live().checked) void run();
-}
+});
 
 function review(project: FileSource[], label: string, selectedMode = detectMode(project[0]), index = 0) {
   files = project;
-  projectChanged(files[index] ? index : 0, { label, mode: selectedMode, live: false });
+  projectChanged(files[index] ? index : 0, { mode: selectedMode, live: false });
   const origin = label === "Local file" ? "local file" : label === "GitHub" ? "GitHub import" : "shared source";
   repl.stop("paused", `Review this ${origin}, then press Run.`);
 }
@@ -184,7 +192,6 @@ repl.addEventListener("blood:edit", () => {
 });
 // Blood Web handles the controls at the island root before events reach document.
 document.addEventListener("change", event => {
-  if (event.target === example) loadExample();
   if (event.target === mode || (event.target as Element).id === "live") changed();
 });
 editor.on<boolean>("run", running => {
@@ -216,7 +223,7 @@ function shareURL(embed = false) {
   const url = new URL(location.href);
   url.search = embed ? "?embed" : "";
   if (originalExample()) {
-    url.hash = "example=" + example.value;
+    url.hash = "example=" + repl.example;
   } else {
     const params = new URLSearchParams({ mode: mode.value });
     for (const [name, text] of files) {
@@ -329,7 +336,8 @@ function openLink() {
     const id = params.get("example") || "hello";
     const shouldRun = !embedded || !query.has("paused");
     if (live().checked !== shouldRun) live().click();
-    return change(example, exampleSource(id) ? id : "hello");
+    repl.example = Object.hasOwn(repl.examples, id) ? id : "hello";
+    return;
   }
   const requestedMode = params.get("mode");
   try {

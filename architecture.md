@@ -164,6 +164,7 @@ Both pages consume the same [`<blood-repl>`](packages/run-blood/src/repl.ts)
 export as external sites. Its shadow root contains [file tabs](packages/run-blood/src/tabs.ts),
 an [editor](packages/run-blood/src/editor.ts) and the output panel. Site controls
 call `run()` and `stop()`. A standalone element supplies its own toolbar.
+The full REPL places the component’s `examplePicker` in the Blood Web toolbar.
 The homepage reserves the compact panel’s height before the module loads.
 
 `repl.options` uses `MountOptions`, which extends `RunOptions`. For each run

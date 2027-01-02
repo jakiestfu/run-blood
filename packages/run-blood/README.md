@@ -86,10 +86,14 @@ import "run-blood/repl";
 
 ```js
 const repl = document.querySelector("blood-repl");
-repl.source = "namespace demo\npub fn main() -> i64 { 6 * 7 }";
+repl.examples = {
+  Answer: "namespace demo\npub fn main() -> i64 { 6 * 7 }",
+  Greeting: 'namespace hello\npub fn main() -> str { "Hello!" }'
+};
 repl.options = { onProgress: phase => console.log(phase) };
 ```
 
+Use `repl.source` for a single program or `repl.examples` for a dropdown.
 Readers press Run to start. To run from JavaScript, use `await repl.run()`.
 `repl.options` accepts the same options as `run`, `test` and `mount`.
 Assign `repl.files` for multiple tabs. Shadow DOM keeps styles local.

@@ -7,8 +7,6 @@ pub struct Props {}
 pub struct Project {
     pub names: Vec<str> = []
     pub tab: u64 = 0
-    pub example: str = "hello"
-    pub label: str = ""
     pub mode: str = "run"
     pub live: bool = true
 }
@@ -17,7 +15,7 @@ pub struct Project {
 pub enum Dialog { Closed, Add, Edit, Import }
 
 pub struct State { pub project: Project, pub dialog: Dialog, pub running: bool }
-pub enum Msg { Run, Open(str), Example(str), Mode(str), Live(bool), Tab(str), Running(str), Files(Dialog), Cancel }
+pub enum Msg { Run, Open(str), Mode(str), Live(bool), Tab(str), Running(str), Files(Dialog), Cancel }
 
 pub fn init(move _p: Props) -> State {
     State { project: Project { names: ["main.blood"] }, dialog: .Closed, running: false }
@@ -32,12 +30,6 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
         .Open(json) => {
             let p = std.json.decode<Project>(json) ?? return
             if p.tab < p.names.len() { s.project = move p }
-        },
-        .Example(id) => {
-            let web_app = id == "counter" || id == "score"
-            let name = if web_app { "${id}.blood" } else { "main.blood" }
-            let mode = if web_app { "web" } else if id == "tests" { "test" } else { "run" }
-            s.project = Project { names: [move name], example: move id, live: s.project.live, mode: move mode }
         },
         .Mode(value) => s.project.mode = move value,
         .Live(checked) => s.project.live = checked,
@@ -56,27 +48,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
 
 fn controls(p: Project, mut v: web.View<Msg>) {
     v.div(class: "controls flex items-center self-stretch gap-2 py-3 max-md:order-last max-md:w-full md:border-l md:border-line md:pl-5") { v =>
-        v.select(class: "repl-select full-only min-w-0 max-md:flex-1", label: "Example") { v =>
-            v.attr("id", "example")
-            v.on_change() { move id => .Example(move id) }
-            v.option("hello", "Hello Blood", p.example == "hello")
-            v.option("counter", "Web counter", p.example == "counter")
-            v.option("score", "Web score", p.example == "score")
-            v.option("dice", "Dice & JSON", p.example == "dice")
-            v.option("collections", "JSON & collections", p.example == "collections")
-            v.option("strings", "Strings", p.example == "strings")
-            v.option("calendar", "Leap years", p.example == "calendar")
-            v.option("tests", "Unit tests", p.example == "tests")
-            v.option("error", "Type error", p.example == "error")
-            if !p.label.is_empty() {
-                v.tag("option") { v =>
-                    v.attr("value", "")
-                    v.attr("disabled", "")
-                    v.attr("selected", "")
-                    v.text(p.label)
-                }
-            }
-        }
+        v.cls("div", "full-only min-w-0 max-md:flex-1") { v => v.attr("id", "examples") }
         v.select(class: "repl-select", label: "Mode") { v =>
             v.attr("id", "mode")
             v.on_change() { move mode => .Mode(move mode) }

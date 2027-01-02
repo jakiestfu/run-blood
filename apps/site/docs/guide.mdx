@@ -127,8 +127,46 @@ For plain HTML, load the module directly. The example opens ready to run.
   source="namespace demo&#10;pub fn main() -> i64 { 6 * 7 }"></blood-repl>
 ```
 
-Assign a string to `.source` to replace the editor contents from an example
-picker. For a project, assign a new `.files` object. The first Blood file runs.
+### Example dropdown
+
+Assign `.examples` to show a picker beside the mode and Run controls.
+Pass an existing map of labels to source strings directly. The first
+example opens immediately. Selecting a program replaces the current
+edits and clears the output. Run stays manual unless you enable `autorun`.
+
+```js
+const repl = document.querySelector("blood-repl");
+repl.examples = {
+  "Answer": "namespace math\npub fn main() -> i64 { 6 * 7 }",
+  "Greeting": 'namespace hello\npub fn main() -> str { "Hello!" }'
+};
+```
+
+For stable keys, use a descriptor with `source` and optional `label`,
+`filename` and `mode`. The editor detects the mode when omitted.
+
+```js
+repl.examples = {
+  answer: { label: "Answer", source: "namespace math\npub fn main() -> i64 { 42 }" },
+  checks: {
+    label: "Unit tests",
+    filename: "checks.blood",
+    mode: "test",
+    source: 'namespace checks\ntest "sum" { assert 2 + 2 == 4 }'
+  }
+};
+repl.example = "checks";
+```
+
+Read `repl.example` for the selected key. Listen for `blood:example`
+to receive the key in `event.detail`. Assign `{}` to hide the picker.
+Hosts with external controls can move `repl.examplePicker` into their
+own toolbar, as the [full REPL](https://github.com/jakiestfu/run-blood/blob/main/apps/site/repl/main.ts) does.
+
+### Files and execution options
+
+Assign a string to `.source` to replace the program, or assign a new
+`.files` object for a project. The first Blood file runs.
 Changing `.activeFile` switches tabs without changing the entry point.
 
 ```js
