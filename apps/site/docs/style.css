@@ -26,9 +26,9 @@ header::before, header::after {
   mask-image: linear-gradient(black 62%, transparent);
 }
 header::after {
-  background: #131214ed;
+  background: linear-gradient(#131214 calc(100% - 30px), transparent);
   backdrop-filter: blur(16px);
-  mask-image: linear-gradient(black calc(100% - 36px), transparent);
+  mask-image: linear-gradient(black calc(100% - 30px), transparent);
 }
 @media (prefers-reduced-transparency: reduce) {
   header::before, header::after { backdrop-filter: none; }
