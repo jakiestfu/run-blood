@@ -203,37 +203,6 @@ test("homepage reserves the editor before either module or Blood Web arrives", a
   }
 });
 
-test("docs search mounts precompiled Blood Web on demand and preserves REPL edits", async t => {
-  for (const path of ["", "docs/", "repl/#file=main.blood&source=hello"]) {
-    const page = await openPage(t, "dist/site/" + path);
-    const downloads = () => page.evaluate(() => performance.getEntriesByType("resource")
-      .map(r => new URL(r.name).pathname).filter(p => /\.(wasm|gz)$/.test(p)));
-    const [component] = await downloads();
-    assert.match(component, /^\/dist\/site\/assets\/blood-[a-f0-9]+\.wasm$/);
-    assert.deepEqual(await downloads(), [component]);
-    await page.click("#find-docs");
-    const input = page.locator("#docs-search input");
-    const results = page.locator("#docs-search a");
-    await input.fill("no matching search");
-    await page.waitForSelector("#docs-search p");
-    await input.fill("  RunWasm  ");
-    await results.first().waitFor();
-    assert.equal(await results.first().textContent(), "Run a precompiled command");
-    assert.equal(await results.first().getAttribute("href"), "https://example.test/dist/site/docs/#run-a-precompiled-command");
-    assert.match((await downloads()).slice(1).join(","), /^\/dist\/site\/assets\/blood-[a-f0-9]+\.wasm$/);
-    if (path.startsWith("repl")) {
-      assert.equal(await results.first().getAttribute("target"), "_blank");
-      await input.press("Escape");
-      await input.waitFor({ state: "detached" });
-      assert.equal(await page.inputValue("textarea"), "hello");
-    } else {
-      await input.press("Enter");
-      await page.waitForURL("**/docs/#run-a-precompiled-command");
-      await page.waitForSelector("#run-a-precompiled-command");
-    }
-  }
-});
-
 test("the Blood Web editor manages project tabs and file dialogs without compiling shared source", async t => {
   const page = await openPage(t, "dist/site/repl/#file=demo.blood&source=hello");
   await page.click("#add");
@@ -305,7 +274,7 @@ test("repl examples, editing, tests, sharing, HTML export and download", async t
 
   await page.route("https://example.test/copied", route => route.fulfill({ contentType: "text/html", body: html }));
   await page.goto("https://example.test/copied");
-  assert.match((await outputs(page, 1))[0], /FAIL  math.doubles.*assertion_failed/);
+  assert.match((await outputs(page, 1))[0], /FAIL  math\.doubles\n  assertion_failed/);
 });
 
 test("repl opens local files paused, selects diagnostic ranges, stops and reruns", async t => {
@@ -486,6 +455,7 @@ test("REPL highlights and shares a project while keeping the entry point separat
   const page = await openPage(t, "dist/site/repl/index.html");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.waitForSelector(".editor .syntax span:text('fn')");
+  assert.equal(await page.getByRole("link", { name: "Docs" }).getAttribute("target"), "_blank");
   await page.uncheck("#live");
   const main = "namespace app\npub fn main() -> i64 { math.add(20, 22) }";
   const math = "namespace math\npub fn add(a: i64, b: i64) -> i64 { a + b }";

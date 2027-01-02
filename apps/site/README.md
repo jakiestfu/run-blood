@@ -10,7 +10,7 @@ edit in the playground.
 | --- | --- | --- |
 | [Home](index.html) | [Example toolbar](home/toolbar.blood) | [Switch examples and run edits](home/main.ts) |
 | [REPL](repl/) | [Project controls and dialogs](repl/editor.blood) | [Open, import and share projects](repl/main.ts) |
-| [Docs](docs/guide.mdx) | [Navigation](components/navigation.blood) and [search](components/search.blood) | [Run examples in the guide](docs/main.ts) |
+| [Docs](docs/guide.mdx) | [Table of contents](components/navigation.blood) | [Run examples in the guide](docs/main.ts) |
 
 Both editors use the [`<blood-repl>` component](../../packages/run-blood/src/repl.ts).
 The [scorekeeper](../../examples/web/score.blood) is the same file on both pages.

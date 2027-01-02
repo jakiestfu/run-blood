@@ -1,6 +1,5 @@
 import { scrollTabs } from "../../../packages/run-blood/src/tabs.js";
 import { pageIsland } from "../components/page.ts";
-import "../components/search.ts";
 import inline from "./examples/inline.blood?raw";
 import main from "./examples/main.blood?raw";
 import score from "../../../examples/web/score.blood?raw";

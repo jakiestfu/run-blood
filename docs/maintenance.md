@@ -358,11 +358,8 @@ Only trusted project files should be evaluated as MDX. Copied HTML points at the
 latest npm loader on UNPKG. Pages serves only the current build. Use a pinned npm
 version for stable CDN URLs.
 
-The same headings feed the table of contents and [docs search](../apps/site/components/search.blood).
-The build adds inline code terms to each section. [search.ts](../apps/site/components/search.ts)
-imports the Blood Web component directly, mounts it when the dialog becomes
-visible and passes the index as props. The compiler supplies the JSON adapter.
-Keep section titles plain text so both lists pick them up.
+The guide renderer uses plain-text headings for the [table of contents](../apps/site/components/navigation.blood)
+and its static HTML fallback.
 
 The Tailwind Vite plugin scans the REPL HTML and `editor.blood` for classes. The landing page has its own stylesheet.
 Neither Tailwind nor the site's CSS ships in the runtime package.

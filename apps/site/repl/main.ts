@@ -1,5 +1,4 @@
 import { pageIsland } from "../components/page.ts";
-import "../components/search.ts";
 import { isWebApp } from "../../../packages/run-blood/src/entry.js";
 import { checkFiles, chooseEntry, detectMode, githubFiles, sharedFiles, type FileSource } from "./project.ts";
 import score from "../../../examples/web/score.blood?raw";

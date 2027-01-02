@@ -53,13 +53,12 @@ export default defineConfig(async ({ isPreview, command }) => {
     .replace(/web\.GpuBuf\b/, "web.GpuBuffer")
     .replace("view_of(), true, true)", "view_of(), web.TextureOptions { repeat: true })")
     .replace("view_of(), true, false)", "view_of())");
-  const navigation = { sections: sections.map(({ id, title, level }) => ({ id, title, level })) };
   function page(html: string) {
     return html.replace("<!-- INK_FILTERS -->", () => ink)
       .replace("<!-- LINKS -->", () => links).replace("<!-- GUIDE -->", () => article)
       .replace("<!-- BLOOD_VERSION -->", pinned.blood.version)
       .replace("{{navigation}}", () =>
-        JSON.stringify(navigation).replaceAll("&", "&amp;").replaceAll("'", "&#39;"));
+        JSON.stringify({ sections }).replaceAll("&", "&amp;").replaceAll("'", "&#39;"));
   }
   return {
     base: "./", publicDir, build,
@@ -75,9 +74,6 @@ export default defineConfig(async ({ isPreview, command }) => {
       },
       blood({ compiler: true }), tailwind()
     ],
-    define: {
-      SECTIONS: JSON.stringify(sections),
-      COUNTER_SOURCE: JSON.stringify(await text(publicDir + "/counter.blood"))
-    }
+    define: { COUNTER_SOURCE: JSON.stringify(await text(publicDir + "/counter.blood")) }
   };
 });

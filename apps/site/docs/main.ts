@@ -1,5 +1,4 @@
 import { pageIsland } from "../components/page.ts";
-import "../components/search.ts";
 import { progressText, showError, showTests } from "../../../packages/run-blood/src/display.js";
 import type { BloodIsland, BloodPhase } from "run-blood";
 

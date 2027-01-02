@@ -67,9 +67,9 @@ enabled you can also import an app directly.
 ```ts
 /// <reference types="run-blood/client" />
 import { mount } from "run-blood";
-import search from "./search.blood";
+import counter from "./counter.blood";
 
-await mount("#search", search, { load: "visible" });
+await mount("#counter", counter, { load: "visible" });
 ```
 
 The plugin omits the compiler archives for fixed programs in production.
