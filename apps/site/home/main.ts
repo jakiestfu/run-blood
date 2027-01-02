@@ -1,5 +1,5 @@
 import { scrollTabs } from "../../../packages/run-blood/src/tabs.js";
-import { pageIsland } from "../components/page.ts";
+import { enableInk, pageIsland } from "../components/page.ts";
 import inline from "./examples/inline.blood?raw";
 import main from "./examples/main.blood?raw";
 import score from "../../../examples/web/score.blood?raw";
@@ -122,15 +122,5 @@ home.parentElement!.onkeydown = event => {
   }
   if (event.key === "Escape" && repl.running) repl.stop();
 };
+enableInk("pointerdown");
 home.dataset.ready = "";
-
-window.addEventListener("pointerdown", async event => {
-  if (event.button || (event.target as Element).closest(".example, a, button, dialog") ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  try {
-    const { splash } = await import("./background.ts");
-    splash(event.clientX, event.clientY);
-  } catch (error) {
-    console.warn("Could not load the ink background", error);
-  }
-});

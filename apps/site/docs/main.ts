@@ -1,7 +1,8 @@
-import { pageIsland } from "../components/page.ts";
+import { enableInk, pageIsland } from "../components/page.ts";
 import { progressText, showError, showTests } from "../../../packages/run-blood/src/display.js";
 import type { BloodIsland, BloodPhase } from "run-blood";
 
+enableInk("click");
 void pageIsland("#navigation", "the table of contents").then(navigation => {
   const headings = Array.from(document.querySelectorAll("article h2, article h3"));
   let current = "";

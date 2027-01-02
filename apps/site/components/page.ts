@@ -31,3 +31,18 @@ export async function pageIsland(selector: string, label: string): Promise<Blood
     }
   }
 }
+
+// Wait for a click in the guide so selecting text or scrolling never starts the shader.
+export function enableInk(trigger: "click" | "pointerdown") {
+  window.addEventListener(trigger, async event => {
+    if (event.button || event.defaultPrevented || window.getSelection()?.isCollapsed === false ||
+        (event.target as Element).closest("a, button, dialog, header, pre, code, .example, .demo, .code-bar") ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    try {
+      const { splash } = await import("./background.ts");
+      splash(event.clientX, event.clientY);
+    } catch (error) {
+      console.warn("Could not load the ink background", error);
+    }
+  });
+}

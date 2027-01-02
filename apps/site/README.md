@@ -15,6 +15,10 @@ edit in the playground.
 Both editors use the [`<blood-repl>` component](../../packages/run-blood/src/repl.ts).
 The [scorekeeper](../../examples/web/score.blood) is the same file on both pages.
 
+The homepage and docs share [Blood’s ink effect](components/ink.blood).
+The [browser code](components/background.ts) loads on the first background
+press or click and respects reduced motion.
+
 From the repository root, follow the [setup instructions](../../CONTRIBUTING.md#local-checks) and run
 `pnpm --filter @run-blood/site dev`. To test the production build, run
 `pnpm test:site` followed by `pnpm --filter @run-blood/site preview`.

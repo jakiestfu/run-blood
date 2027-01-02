@@ -19,7 +19,7 @@ header img { display: block; width: clamp(102px, 18vw, 148px); }
 header a:first-child { margin-right: auto; }
 header a:not([aria-current]), aside a { color: #b8b4bf; }
 header a:hover, aside a:hover { color: white; }
-main { display: grid; grid-template-columns: 235px minmax(0, 1fr); gap: 6%; align-items: start; }
+main { position: relative; display: grid; grid-template-columns: 235px minmax(0, 1fr); gap: 6%; align-items: start; }
 aside { position: sticky; top: 67px; padding: 48px 0; max-height: calc(100dvh - 67px); overflow: auto; }
 aside #navigation button { display: none; }
 aside nav::before { content: "Documentation"; display: block; color: white; font-weight: 600; margin-bottom: 14px; }
