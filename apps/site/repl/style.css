@@ -8,9 +8,9 @@
   font-display: swap;
 }
 @theme {
-  --color-canvas: #141315;
-  --color-panel: #1c1b1e;
-  --color-line: #353438;
+  --color-canvas: #0a0a0a;
+  --color-panel: #151515;
+  --color-line: #303030;
   --color-muted: #b6b3bc;
   --color-crimson: #dc1f3a;
   --font-mono: OpenMono, ui-monospace, monospace;
@@ -19,7 +19,7 @@
   :root { color-scheme: dark; --editor-font: var(--font-mono); }
   button, select { @apply cursor-pointer; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-rose-400; }
-  ::selection { background: #bb294b66; }
+  ::selection { background: #dc1f3a66; }
 }
 #examples select { display: block; width: 100%; }
 #live {
@@ -44,7 +44,7 @@ blood-repl { display: block; flex: 1; min-height: 0; --editor-font: var(--font-m
 .embedded .full-only { display: none; }
 .embedded .controls { @apply order-first w-auto border-0 pl-0; }
 .embedded #expand { display: block; }
-.embedded header > *, .embedded footer { @apply py-2; }
+.embedded .controls, .embedded footer { @apply py-2; }
 @media (width < 48rem) {
   header { row-gap: 0; }
   .controls { padding-top: 0; }

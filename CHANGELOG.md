@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- Give the REPL a single resize handle, remove the editor’s red focus stripe and align Run with the toolbar edge.
+
 ## 0.8.0
 
 - Embed a native `<blood-repl>` with `run-blood/repl`. The editor uses Shadow DOM and the runtime’s JavaScript options. Projects open paused by default.

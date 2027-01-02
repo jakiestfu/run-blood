@@ -75,9 +75,9 @@ footer, .bar, .actions {
 .example {
   --inset: clamp(12px, 3vw, 20px);
   min-width: 0;
-  border: 1px solid #654046;
+  border: 1px solid #383838;
   border-radius: 7px;
-  background: #0b0809cc;
+  background: #0a0a0acc;
   overflow: hidden;
 }
 #home, .bar { height: 52px; }
@@ -97,7 +97,7 @@ blood-repl:not(:defined)::before { content: "index.html"; color: #ddd; font-size
 blood-repl:not(:defined)::after { content: "Loading editor…"; display: block; margin-top: 28px; color: #b6adaf; }
 button { background: none; font: inherit; border: 0; padding: 0; cursor: pointer; }
 .bar, .actions { padding: 0 var(--inset); background: #ffffff08; }
-.bar { box-shadow: inset 0 -1px #ffffff20; }
+.bar { padding-right: 0; box-shadow: inset 0 -1px #ffffff20; }
 .examples { display: flex; align-self: stretch; column-gap: inherit; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .examples::-webkit-scrollbar { display: none; }
 .bar [aria-pressed] { white-space: nowrap; }
@@ -134,7 +134,7 @@ footer span { color: #968e91; }
   blood-repl { --editor-size: 12px; }
 }
 @media (max-width: 370px) {
-  .bar { column-gap: .7em; padding-inline: 8px; }
+  .bar { column-gap: .7em; padding-left: 8px; }
   .bar .run-button { font-size: 13px; }
   footer { font-size: 12px; }
 }

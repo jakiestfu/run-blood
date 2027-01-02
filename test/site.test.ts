@@ -6,6 +6,12 @@ import { openPage, outputs } from "./browser.ts";
 test("homepage runs unedited examples without downloading the compiler and links to their source", async t => {
   const page = await openPage(t, "dist/site/index.html");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.locator("#run").waitFor();
+  assert.ok(await page.locator("#run").evaluate(button => {
+    const bar = button.parentElement!.getBoundingClientRect();
+    const run = button.getBoundingClientRect();
+    return run.right === bar.right && run.height === bar.height;
+  }));
   assert.equal(await page.locator("#prebuilt").count(), 0);
   assert.equal(await page.locator("footer .credit").innerText(), "Built with run-blood");
   assert.doesNotMatch(await page.locator("footer").innerText(), /unofficial/);
@@ -412,6 +418,14 @@ test("repl fills the viewport and resizes both pane layouts", async t => {
     const stacked = width < 768;
     await page.waitForSelector('[aria-orientation="' + (stacked ? "horizontal" : "vertical") + '"]');
     assert.deepEqual(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]), [width, height]);
+    assert.equal(await page.locator("#run").evaluate(b => b.getBoundingClientRect().right), width);
+    await page.focus("#source");
+    assert.equal(await page.locator(".editor").evaluate(el => getComputedStyle(el).boxShadow), "none");
+    await divider.hover();
+    assert.ok(await divider.evaluate(el => {
+      const style = getComputedStyle(el);
+      return style.borderWidth === "0px" && getComputedStyle(el, "::after").backgroundColor === "rgb(220, 31, 58)";
+    }));
     await divider.press(stacked ? "ArrowDown" : "ArrowRight");
     assert.equal(await divider.getAttribute("aria-valuenow"), "60");
     const box = (await divider.boundingBox())!;
